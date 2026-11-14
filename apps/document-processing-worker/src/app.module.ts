@@ -7,7 +7,7 @@ import {
   RedactionPolicyService,
   RetentionPolicyService
 } from '@document-parser/shared-kernel';
-import { RuntimeResourceRegistry } from '@document-parser/shared-infrastructure';
+import { RuntimeResourceRegistry, RuntimeResourceShutdownService } from '@document-parser/shared-infrastructure';
 import { ProcessingJobConsumer } from './adapters/in/queue/processing-job.consumer';
 import {
   ProcessingJobListenerLifecycleService,
@@ -40,7 +40,6 @@ import {
   type QueuePublicationDispatcherRuntime
 } from './application/services/queue-publication-outbox-dispatcher.service';
 import { ProcessingSuccessPersister } from './application/services/processing-success-persister.service';
-import { RuntimeResourceShutdownService } from './application/services/runtime-resource-shutdown.service';
 import { ProcessJobMessageUseCase } from './application/use-cases/process-job-message.use-case';
 import type {
   AuditPort,

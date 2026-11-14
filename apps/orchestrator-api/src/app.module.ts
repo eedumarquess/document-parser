@@ -6,7 +6,7 @@ import {
   JsonConsoleTracingAdapter,
   RedactionPolicyService
 } from '@document-parser/shared-kernel';
-import { RuntimeResourceRegistry } from '@document-parser/shared-infrastructure';
+import { RuntimeResourceRegistry, RuntimeResourceShutdownService } from '@document-parser/shared-infrastructure';
 import { DeadLettersController } from './adapters/in/http/dead-letters.controller';
 import { DevConvenienceController } from './adapters/in/http/dev-convenience.controller';
 import { DocumentJobsController } from './adapters/in/http/document-jobs.controller';
@@ -46,7 +46,6 @@ import {
 import { ReplayDeadLetterUseCase } from './application/use-cases/replay-dead-letter.use-case';
 import { ReprocessDocumentUseCase } from './application/use-cases/reprocess-document.use-case';
 import { SubmitDocumentUseCase } from './application/use-cases/submit-document.use-case';
-import { RuntimeResourceShutdownService } from './application/services/runtime-resource-shutdown.service';
 import {
   DEFAULT_DEV_CONVENIENCE_RUNTIME,
   type DevConvenienceRuntime,

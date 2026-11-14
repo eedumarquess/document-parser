@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@document-parser/shared-kernel": "workspace:*",
+    "@nestjs/common": "^10.4.15",
     "amqplib": "^0.10.5",
     "mongodb": "^6.16.0"
   }

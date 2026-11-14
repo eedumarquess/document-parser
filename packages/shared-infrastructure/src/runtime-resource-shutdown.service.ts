@@ -1,5 +1,5 @@
 import { Injectable, OnApplicationShutdown, OnModuleDestroy } from '@nestjs/common';
-import { RuntimeResourceRegistry } from '@document-parser/shared-infrastructure';
+import { RuntimeResourceRegistry } from './runtime';
 
 @Injectable()
 export class RuntimeResourceShutdownService implements OnApplicationShutdown, OnModuleDestroy {

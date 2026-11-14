@@ -6,3 +6,4 @@ export * from './pdf/poppler-pdf-tools';
 export * from './mongodb';
 export * from './rabbitmq-job-publisher.adapter';
 export * from './runtime';
+export * from './runtime-resource-shutdown.service';

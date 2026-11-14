@@ -157,6 +157,9 @@ importers:
       '@document-parser/shared-kernel':
         specifier: workspace:*
         version: link:../shared-kernel
+      '@nestjs/common':
+        specifier: ^10.4.15
+        version: 10.4.22(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       amqplib:
         specifier: ^0.10.5
         version: 0.10.9

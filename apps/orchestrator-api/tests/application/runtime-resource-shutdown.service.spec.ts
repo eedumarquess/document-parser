@@ -1,5 +1,4 @@
-import { RuntimeResourceRegistry } from '@document-parser/shared-infrastructure';
-import { RuntimeResourceShutdownService } from '../../src/application/services/runtime-resource-shutdown.service';
+import { RuntimeResourceRegistry, RuntimeResourceShutdownService } from '@document-parser/shared-infrastructure';
 
 describe('RuntimeResourceShutdownService', () => {
   it('closes registered runtime resources only once', async () => {
