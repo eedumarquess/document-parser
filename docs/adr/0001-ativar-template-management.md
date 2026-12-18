@@ -1,6 +1,6 @@
 # ADR 0001: Ativar o contexto Template Management
 
-- Status: proposto (aguarda revisão do Eduardo no PR)
+- Status: aceito (aprovado pelo Eduardo em 2026-12-18)
 - Data: 2026-12-17
 
 ## Contexto
