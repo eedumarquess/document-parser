@@ -37,6 +37,7 @@ export class ProcessingResultEntity {
       promptVersion: input.outcome.promptVersion,
       modelVersion: input.outcome.modelVersion,
       normalizationVersion: input.outcome.normalizationVersion,
+      ...(input.outcome.templateMatch ? { templateMatch: input.outcome.templateMatch } : {}),
       createdAt: input.now,
       updatedAt: input.now,
       retentionUntil: input.retentionUntil

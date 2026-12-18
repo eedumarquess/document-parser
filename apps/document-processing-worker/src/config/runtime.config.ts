@@ -10,7 +10,13 @@ import {
   resolveRuntimeMode,
   type RuntimeMode
 } from '@document-parser/shared-infrastructure';
-import type { BinaryStoragePort, JobPublisherPort } from '../contracts/ports';
+import { MongoTemplateRepository } from '@document-parser/template-management';
+import type {
+  BinaryStoragePort,
+  JobPublisherPort,
+  TemplateClassificationMode,
+  TemplateClassificationRuntime
+} from '../contracts/ports';
 import type { WorkerQueueListenerRuntime } from '../adapters/in/queue/processing-job-listener-lifecycle.service';
 import { InMemoryQueuePublicationOutboxRepository } from '../adapters/out/repositories/in-memory.repositories';
 import {
@@ -57,7 +63,8 @@ export function buildWorkerRuntimeBootstrapFromEnv(): WorkerRuntimeBootstrap {
         storage: createNoopStorage(),
         publisher: createNoopPublisher(),
         queuePublicationOutbox: new InMemoryQueuePublicationOutboxRepository(),
-        queuePublicationDispatcherRuntime: buildQueuePublicationDispatcherRuntimeFromEnv()
+        queuePublicationDispatcherRuntime: buildQueuePublicationDispatcherRuntimeFromEnv(),
+        templateClassificationRuntime: buildTemplateClassificationRuntimeFromEnv()
       }
     };
   }
@@ -99,6 +106,8 @@ export function buildWorkerRuntimeBootstrapFromEnv(): WorkerRuntimeBootstrap {
       telemetry: new MongoTelemetryEventRepositoryAdapter(mongoProvider, sessionContext),
       publisher: createRegisteredRabbitMqJobPublisher(rabbitMqUrl, queueName, runtimeResources),
       queuePublicationDispatcherRuntime: buildQueuePublicationDispatcherRuntimeFromEnv(),
+      templates: new MongoTemplateRepository(mongoProvider),
+      templateClassificationRuntime: buildTemplateClassificationRuntimeFromEnv(),
       unitOfWork: new MongoUnitOfWorkAdapter(mongoProvider, sessionContext)
     }
   };
@@ -138,4 +147,19 @@ function buildQueuePublicationDispatcherRuntimeFromEnv() {
       DEFAULT_QUEUE_PUBLICATION_DISPATCHER_RUNTIME.leaseMs
     )
   };
+}
+
+const TEMPLATE_CLASSIFICATION_MODES: readonly TemplateClassificationMode[] = ['disabled', 'optional', 'required'];
+
+export function buildTemplateClassificationRuntimeFromEnv(
+  env: NodeJS.ProcessEnv = process.env
+): TemplateClassificationRuntime {
+  const raw = env.TEMPLATE_CLASSIFICATION_MODE?.trim().toLowerCase() || 'disabled';
+  if (!(TEMPLATE_CLASSIFICATION_MODES as readonly string[]).includes(raw)) {
+    throw new Error(
+      `Invalid TEMPLATE_CLASSIFICATION_MODE "${raw}". Expected one of: ${TEMPLATE_CLASSIFICATION_MODES.join(', ')}`
+    );
+  }
+
+  return { mode: raw as TemplateClassificationMode };
 }

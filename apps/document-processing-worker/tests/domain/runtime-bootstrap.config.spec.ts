@@ -1,5 +1,9 @@
 import { RuntimeResourceRegistry } from '@document-parser/shared-infrastructure';
-import { buildWorkerRuntimeBootstrapFromEnv } from '../../src/config/runtime.config';
+import { MongoTemplateRepository } from '@document-parser/template-management';
+import {
+  buildTemplateClassificationRuntimeFromEnv,
+  buildWorkerRuntimeBootstrapFromEnv
+} from '../../src/config/runtime.config';
 
 describe('worker runtime bootstrap config', () => {
   const originalEnv = process.env;
@@ -52,5 +56,27 @@ describe('worker runtime bootstrap config', () => {
       rabbitMqUrl: 'amqp://guest:guest@localhost:5672'
     });
     expect(bootstrap.runtimeResources).toBeInstanceOf(RuntimeResourceRegistry);
+    expect(bootstrap.overrides.templates).toBeInstanceOf(MongoTemplateRepository);
+    expect(bootstrap.overrides.templateClassificationRuntime).toEqual({ mode: 'disabled' });
+  });
+
+  it('parses TEMPLATE_CLASSIFICATION_MODE with disabled as default', () => {
+    expect(buildTemplateClassificationRuntimeFromEnv({})).toEqual({ mode: 'disabled' });
+    expect(buildTemplateClassificationRuntimeFromEnv({ TEMPLATE_CLASSIFICATION_MODE: ' Optional ' })).toEqual({
+      mode: 'optional'
+    });
+    expect(buildTemplateClassificationRuntimeFromEnv({ TEMPLATE_CLASSIFICATION_MODE: 'required' })).toEqual({
+      mode: 'required'
+    });
+    expect(() => buildTemplateClassificationRuntimeFromEnv({ TEMPLATE_CLASSIFICATION_MODE: 'always' })).toThrow(
+      'Invalid TEMPLATE_CLASSIFICATION_MODE'
+    );
+  });
+
+  it('uses the template classification mode in memory mode too', () => {
+    process.env.DOCUMENT_PARSER_RUNTIME_MODE = 'memory';
+    process.env.TEMPLATE_CLASSIFICATION_MODE = 'optional';
+
+    expect(buildWorkerRuntimeBootstrapFromEnv().overrides.templateClassificationRuntime).toEqual({ mode: 'optional' });
   });
 });

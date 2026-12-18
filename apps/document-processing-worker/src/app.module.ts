@@ -8,6 +8,7 @@ import {
   RetentionPolicyService
 } from '@document-parser/shared-kernel';
 import { RuntimeResourceRegistry, RuntimeResourceShutdownService } from '@document-parser/shared-infrastructure';
+import { InMemoryTemplateRepository, type TemplateRepositoryPort } from '@document-parser/template-management';
 import { ProcessingJobConsumer } from './adapters/in/queue/processing-job.consumer';
 import {
   ProcessingJobListenerLifecycleService,
@@ -30,6 +31,7 @@ import {
   InMemoryTelemetryEventRepository,
   InMemoryUnitOfWork
 } from './adapters/out/repositories/in-memory.repositories';
+import { TemplateManagementClassificationAdapter } from './adapters/out/templates/template-management-classification.adapter';
 import { AuditEventRecorder } from './application/services/audit-event-recorder.service';
 import { AttemptExecutionCoordinator } from './application/services/attempt-execution-coordinator.service';
 import { ProcessingContextLoader } from './application/services/processing-context-loader.service';
@@ -40,6 +42,7 @@ import {
   type QueuePublicationDispatcherRuntime
 } from './application/services/queue-publication-outbox-dispatcher.service';
 import { ProcessingSuccessPersister } from './application/services/processing-success-persister.service';
+import { TemplateClassificationStage } from './application/services/template-classification.stage';
 import { ProcessJobMessageUseCase } from './application/use-cases/process-job-message.use-case';
 import type {
   AuditPort,
@@ -58,6 +61,8 @@ import type {
   ProcessingResultRepositoryPort,
   QueuePublicationOutboxRepositoryPort,
   TelemetryEventRepositoryPort,
+  TemplateClassificationPort,
+  TemplateClassificationRuntime,
   TracingPort,
   UnitOfWorkPort
 } from './contracts/ports';
@@ -93,6 +98,9 @@ export type WorkerProviderOverrides = Partial<{
   llmExtraction: LlmExtractionPort;
   extraction: ExtractionPipelinePort;
   queuePublicationDispatcherRuntime: QueuePublicationDispatcherRuntime;
+  templates: TemplateRepositoryPort;
+  templateClassification: TemplateClassificationPort;
+  templateClassificationRuntime: TemplateClassificationRuntime;
   serviceName: string;
   runtimeResources: RuntimeResourceRegistry;
   listenerRuntime: WorkerQueueListenerRuntime;
@@ -170,6 +178,18 @@ export class DocumentProcessingWorkerModule {
         provide: TOKENS.QUEUE_LISTENER_FACTORY,
         useValue: overrides.listenerFactory ?? createRabbitMqProcessingJobListener
       },
+      {
+        provide: TOKENS.TEMPLATE_CLASSIFICATION_RUNTIME,
+        useValue: overrides.templateClassificationRuntime ?? ({ mode: 'disabled' } satisfies TemplateClassificationRuntime)
+      },
+      {
+        provide: TOKENS.TEMPLATE_CLASSIFICATION,
+        useFactory: (clock: ClockPort) =>
+          overrides.templateClassification ??
+          new TemplateManagementClassificationAdapter(overrides.templates ?? new InMemoryTemplateRepository(), clock),
+        inject: [TOKENS.CLOCK]
+      },
+      TemplateClassificationStage,
       ProcessingOutcomePolicy,
       RetryPolicyService,
       RetentionPolicyService,

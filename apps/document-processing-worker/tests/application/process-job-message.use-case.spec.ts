@@ -13,7 +13,16 @@ import {
   RetentionPolicyService,
   Role
 } from '@document-parser/shared-kernel';
+import {
+  InMemoryTemplateRepository,
+  createTemplate,
+  publishTemplateVersion,
+  saveDraftVersion
+} from '@document-parser/template-management';
 import { FixedClock, IncrementalIdGenerator, buildActor } from '@document-parser/testkit';
+import { TemplateManagementClassificationAdapter } from '../../src/adapters/out/templates/template-management-classification.adapter';
+import { TemplateClassificationStage } from '../../src/application/services/template-classification.stage';
+import type { TemplateClassificationMode } from '../../src/contracts/ports';
 import { createDefaultExtractionPipeline } from '../../src/adapters/out/extraction/default-extraction.factory';
 import {
   InMemoryAuditRepository,
@@ -78,6 +87,37 @@ type WorkerContextOptions = {
   mimeType?: string;
   originalFileName?: string;
   pageCount?: number;
+  templateClassification?: { mode: TemplateClassificationMode; publishFichaTemplate?: boolean };
+};
+
+const buildTemplateStage = async (
+  clock: FixedClock,
+  metrics: InMemoryMetricsAdapter,
+  options: NonNullable<WorkerContextOptions['templateClassification']>
+) => {
+  const templates = new InMemoryTemplateRepository();
+  if (options.publishFichaTemplate) {
+    const now = clock.now();
+    const draft = saveDraftVersion(
+      createTemplate({ templateId: 'template-ficha', name: 'Ficha clinica', now }),
+      {
+        matchingRules: { requiredAnchors: ['ficha clinica'], optionalAnchors: [], minScore: 0 },
+        fields: [
+          { key: 'patient_name', label: 'Paciente', type: 'TEXT', required: true },
+          { key: 'birth_date', label: 'Nascimento', type: 'DATE', required: true }
+        ],
+        checkboxes: []
+      },
+      now
+    );
+    await templates.insert(publishTemplateVersion(draft, 1, now));
+  }
+  return new TemplateClassificationStage(
+    new TemplateManagementClassificationAdapter(templates, clock),
+    { mode: options.mode },
+    new ProcessingOutcomePolicy(),
+    metrics
+  );
 };
 
 const createWorkerContext = async (buffer: Buffer, optionsOrAttemptNumber: WorkerContextOptions | number = 1) => {
@@ -193,7 +233,16 @@ const createWorkerContext = async (buffer: Buffer, optionsOrAttemptNumber: Worke
       tracing,
       redactionPolicy,
       new ProcessingContextLoader(jobs, documents, attempts),
-      new AttemptExecutionCoordinator(storage, jobs, attempts, unitOfWork, extraction),
+      new AttemptExecutionCoordinator(
+        storage,
+        jobs,
+        attempts,
+        unitOfWork,
+        extraction,
+        options.templateClassification
+          ? await buildTemplateStage(clock, metrics, options.templateClassification)
+          : undefined
+      ),
       new ProcessingSuccessPersister(
         idGenerator,
         jobs,
@@ -371,6 +420,55 @@ describe('ProcessJobMessageUseCase', () => {
       })
     ]);
     await expect(context.outbox.list()).resolves.toEqual([]);
+  });
+
+  it('attaches the matched template snapshot and marks missing required fields as PARTIAL', async () => {
+    const context = await createWorkerContext(Buffer.from('FICHA CLINICA\nPaciente: Ana Souza'), {
+      templateClassification: { mode: 'optional', publishFichaTemplate: true }
+    });
+
+    await executeMessage(context);
+
+    const result = await context.results.findByJobId(context.jobId);
+    expect(result).toMatchObject({
+      status: JobStatus.PARTIAL,
+      templateMatch: {
+        status: 'MATCHED',
+        templateId: 'template-ficha',
+        templateVersion: 1,
+        missingRequired: ['birth_date']
+      }
+    });
+    expect(result?.warnings).toContain(ExtractionWarning.TEMPLATE_REQUIRED_FIELD_MISSING);
+    expect(result?.templateMatch?.fields).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'patient_name', value: 'Ana Souza' })])
+    );
+  });
+
+  it('keeps the result without template data when classification is disabled', async () => {
+    const context = await createWorkerContext(Buffer.from('FICHA CLINICA\nPaciente: Ana Souza'), {
+      templateClassification: { mode: 'disabled', publishFichaTemplate: true }
+    });
+
+    await executeMessage(context);
+
+    const result = await context.results.findByJobId(context.jobId);
+    expect(result?.status).toBeDefined();
+    expect(result?.templateMatch).toBeUndefined();
+  });
+
+  it('fails the job into DLQ when classification is required and no template matches', async () => {
+    const context = await createWorkerContext(Buffer.from('conteudo extraido'), {
+      templateClassification: { mode: 'required' }
+    });
+
+    await expect(executeMessage(context)).rejects.toThrow('Document did not match any published template');
+
+    expect(await context.results.findByJobId(context.jobId)).toBeUndefined();
+    expect(await context.jobs.findById(context.jobId)).toMatchObject({ status: JobStatus.FAILED });
+    const deadLetters = await context.deadLetters.list();
+    expect(deadLetters).toHaveLength(1);
+    expect(deadLetters[0]).toMatchObject({ reasonCode: ErrorCode.FATAL_FAILURE });
   });
 
   it('ignores duplicate messages when the job and attempt already advanced', async () => {
