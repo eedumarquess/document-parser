@@ -169,6 +169,18 @@ importers:
 
   packages/shared-kernel: {}
 
+  packages/template-management:
+    dependencies:
+      '@document-parser/shared-infrastructure':
+        specifier: workspace:*
+        version: link:../shared-infrastructure
+      '@document-parser/shared-kernel':
+        specifier: workspace:*
+        version: link:../shared-kernel
+      mongodb:
+        specifier: ^6.16.0
+        version: 6.21.0
+
   packages/testkit:
     dependencies:
       '@document-parser/document-processing-domain':

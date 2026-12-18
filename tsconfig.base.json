@@ -25,6 +25,9 @@
       "@document-parser/document-processing-domain": [
         "packages/document-processing-domain/src"
       ],
+      "@document-parser/template-management": [
+        "packages/template-management/src"
+      ],
       "@document-parser/testkit": [
         "packages/testkit/src"
       ]

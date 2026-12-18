@@ -24,6 +24,7 @@ COPY apps/orchestrator-api/package.json ./apps/orchestrator-api/package.json
 COPY apps/document-processing-worker/package.json ./apps/document-processing-worker/package.json
 COPY packages/shared-kernel/package.json ./packages/shared-kernel/package.json
 COPY packages/document-processing-domain/package.json ./packages/document-processing-domain/package.json
+COPY packages/template-management/package.json ./packages/template-management/package.json
 COPY packages/testkit/package.json ./packages/testkit/package.json
 
 RUN pnpm install --frozen-lockfile
@@ -44,6 +45,7 @@ COPY apps/orchestrator-api/package.json ./apps/orchestrator-api/package.json
 COPY apps/document-processing-worker/package.json ./apps/document-processing-worker/package.json
 COPY packages/shared-kernel/package.json ./packages/shared-kernel/package.json
 COPY packages/document-processing-domain/package.json ./packages/document-processing-domain/package.json
+COPY packages/template-management/package.json ./packages/template-management/package.json
 COPY packages/testkit/package.json ./packages/testkit/package.json
 
 RUN pnpm install --prod --frozen-lockfile

@@ -3,7 +3,8 @@ import type {
   JobStatus,
   AuditActor,
   FallbackReason,
-  JobWarning
+  JobWarning,
+  TemplateMatchSnapshot
 } from '@document-parser/shared-kernel';
 
 export type IngestionTransitionRecord = {
@@ -83,6 +84,7 @@ export type ProcessingResultRecord = {
   modelVersion?: string;
   normalizationVersion?: string;
   sourceJobId?: string;
+  templateMatch?: TemplateMatchSnapshot;
   createdAt: Date;
   updatedAt: Date;
   retentionUntil: Date;

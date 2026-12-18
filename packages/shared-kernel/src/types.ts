@@ -79,6 +79,44 @@ export type ArtifactReference = {
   metadata?: Record<string, unknown>;
 };
 
+/**
+ * Immutable snapshot of a template classification, stored with the processing result.
+ * Produced by the Template Management context; other contexts only carry it.
+ */
+export type TemplateMatchStatus = 'MATCHED' | 'UNKNOWN' | 'AMBIGUOUS';
+
+export type TemplateFieldValueSnapshot = {
+  key: string;
+  label: string;
+  type: 'TEXT' | 'DATE' | 'NUMBER';
+  required: boolean;
+  status: 'FOUND' | 'MISSING' | 'ILLEGIBLE' | 'INVALID';
+  value?: string | number;
+  rawValue?: string;
+  handwritten: boolean;
+};
+
+export type TemplateCheckboxValueSnapshot = {
+  key: string;
+  label: string;
+  required: boolean;
+  status: 'CHECKED' | 'UNCHECKED' | 'ILLEGIBLE' | 'MISSING';
+};
+
+export type TemplateMatchSnapshot = {
+  status: TemplateMatchStatus;
+  reason?: 'NO_PUBLISHED_TEMPLATES' | 'NO_TEMPLATE_MATCHED' | 'TIED_TEMPLATES';
+  templateId?: string;
+  templateName?: string;
+  templateVersion?: number;
+  score?: number;
+  matchedAnchors?: string[];
+  fields: TemplateFieldValueSnapshot[];
+  checkboxes: TemplateCheckboxValueSnapshot[];
+  missingRequired: string[];
+  classifiedAt: string;
+};
+
 export type ProcessingOutcome = {
   status: JobStatus.COMPLETED | JobStatus.PARTIAL;
   engineUsed: string;
@@ -93,4 +131,5 @@ export type ProcessingOutcome = {
   normalizationVersion?: string;
   totalLatencyMs: number;
   attemptStatus?: AttemptStatus;
+  templateMatch?: TemplateMatchSnapshot;
 };
