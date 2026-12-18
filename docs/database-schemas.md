@@ -98,8 +98,11 @@ Indices sugeridos: `attemptId` unico, `jobId`, `status`, `pipelineVersion`.
 | `totalLatencyMs` | `number` | Sim | Latencia fim a fim |
 | `warnings` | `array<string>` | Nao | Warnings funcionais |
 | `payload` | `string` | Nao | Texto consolidado com marcacoes semanticas |
+| `templateMatch` | `object` | Nao | Snapshot imutavel da classificacao por template (ADR 0001). So existe quando o worker roda com `TEMPLATE_CLASSIFICATION_MODE` diferente de `disabled`. Campos: `status` (`MATCHED`, `UNKNOWN`, `AMBIGUOUS`), `reason?`, `templateId?`, `templateName?`, `templateVersion?`, `score?`, `matchedAnchors?`, `fields[]`, `checkboxes[]`, `missingRequired[]`, `classifiedAt` (ISO). Resultado reaproveitado copia o snapshot do job de origem |
 | `createdAt` | `date` | Sim | Data de criacao |
 | `updatedAt` | `date` | Sim | Data de atualizacao |
+
+`templateMatch` nao participa da `compatibilityKey`.
 
 Indices sugeridos: `resultId` unico, `jobId`, `documentId`, `status`, `compatibilityKey + createdAt`, `pipelineVersion`, `createdAt`.
 
@@ -210,8 +213,25 @@ O read path agrega `processing_jobs`, `job_attempts`, `processing_results`, `aud
 
 As previas de artefatos sao calculadas em leitura e devem excluir `rawText`, `rawPayload`, `promptText` e `responseText` do payload retornado.
 
-## Fora do MVP
+## `templates`
 
-`Template Management` fica fora do contrato e do schema do MVP.
+Colecao do contexto `Template Management` (ADR 0001), mantida por `packages/template-management` (`MongoTemplateRepository`). A API escreve (`/v1/templates`); o worker so le os templates publicados para classificar.
 
-Nao existem neste schema as colecoes `templates` ou `template_versions`.
+| Campo | Tipo | Obrigatorio | Descricao |
+| --- | --- | --- | --- |
+| `_id` | `ObjectId` | Sim | Identificador interno |
+| `templateId` | `string` | Sim | ID publico do template |
+| `name` | `string` | Sim | Nome exibido (ate 120 caracteres) |
+| `nameKey` | `string` | Sim | Nome normalizado sem caixa/acento, usado para unicidade |
+| `description` | `string` | Nao | Descricao livre |
+| `documentType` | `string` | Nao | Tipo de documento informado pelo cadastro |
+| `status` | `string` | Sim | `ACTIVE` ou `ARCHIVED` |
+| `versions` | `array<object>` | Sim | Versoes embutidas: `version`, `status` (`DRAFT`, `PUBLISHED`, `DEPRECATED`), `matchingRules` (`requiredAnchors`, `optionalAnchors`, `minScore`), `fields[]` (`key`, `label`, `aliases?`, `type` `TEXT`/`DATE`/`NUMBER`, `required`), `checkboxes[]` (`key`, `label`, `aliases?`, `required`), `createdAt`, `updatedAt`, `publishedAt?`, `deprecatedAt?` |
+| `revision` | `number` | Sim | Revisao para concorrencia otimista (update filtra pela revisao anterior) |
+| `createdAt` | `date` | Sim | Data de criacao |
+| `updatedAt` | `date` | Sim | Data de atualizacao |
+| `archivedAt` | `date` | Nao | Data de arquivamento |
+
+Invariantes: no maximo uma versao `DRAFT` e uma `PUBLISHED` por template; versoes publicadas nao mudam (nova regra = novo draft + publicacao). Nao ha colecao separada para versoes.
+
+Indices: `templateId` unico, `nameKey` unico.

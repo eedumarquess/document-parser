@@ -10,6 +10,7 @@ import {
   resolveRuntimeMode,
   type RuntimeMode
 } from '@document-parser/shared-infrastructure';
+import { MongoTemplateRepository } from '@document-parser/template-management';
 import {
   InMemoryAuditRepository,
   InMemoryDocumentRepository,
@@ -103,6 +104,7 @@ export function buildOrchestratorRuntimeBootstrapFromEnv(): OrchestratorRuntimeB
       artifacts: new MongoPageArtifactRepositoryAdapter(mongoProvider, sessionContext),
       deadLetters: new MongoDeadLetterRepositoryAdapter(mongoProvider, sessionContext),
       queuePublicationOutbox: new MongoQueuePublicationOutboxRepositoryAdapter(mongoProvider, sessionContext),
+      templates: new MongoTemplateRepository(mongoProvider),
       compatibleResults: results,
       telemetry: new MongoTelemetryEventRepositoryAdapter(mongoProvider, sessionContext),
       publisher: createRegisteredRabbitMqJobPublisher(

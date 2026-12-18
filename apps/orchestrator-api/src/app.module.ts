@@ -7,11 +7,13 @@ import {
   RedactionPolicyService
 } from '@document-parser/shared-kernel';
 import { RuntimeResourceRegistry, RuntimeResourceShutdownService } from '@document-parser/shared-infrastructure';
+import { InMemoryTemplateRepository, type TemplateRepositoryPort } from '@document-parser/template-management';
 import { DeadLettersController } from './adapters/in/http/dead-letters.controller';
 import { DevConvenienceController } from './adapters/in/http/dev-convenience.controller';
 import { DocumentJobsController } from './adapters/in/http/document-jobs.controller';
 import { HealthController } from './adapters/in/http/health.controller';
 import { OperationalJobsController } from './adapters/in/http/operational-jobs.controller';
+import { TemplatesController } from './adapters/in/http/templates.controller';
 import { SimpleRbacAuthorizationAdapter } from './adapters/out/auth/simple-rbac.adapter';
 import { RandomIdGeneratorAdapter } from './adapters/out/clock/random-id-generator.adapter';
 import { SystemClockAdapter } from './adapters/out/clock/system-clock.adapter';
@@ -38,6 +40,7 @@ import { AuditEventRecorder } from './application/services/audit-event-recorder.
 import { ArtifactPreviewService } from './application/services/artifact-preview.service';
 import { DerivedJobOrchestrator } from './application/services/derived-job-orchestrator.service';
 import { QueuePublicationFailureHandler } from './application/services/queue-publication-failure-handler.service';
+import { TemplateAdministrationService } from './application/services/template-administration.service';
 import {
   DEFAULT_QUEUE_PUBLICATION_DISPATCHER_RUNTIME,
   QueuePublicationOutboxDispatcherService,
@@ -105,6 +108,7 @@ export type OrchestratorProviderOverrides = Partial<{
   unitOfWork: UnitOfWorkPort;
   queuePublicationDispatcherRuntime: QueuePublicationDispatcherRuntime;
   devConvenienceRuntime: DevConvenienceRuntime;
+  templates: TemplateRepositoryPort;
   serviceName: string;
   runtimeResources: RuntimeResourceRegistry;
 }>;
@@ -168,6 +172,8 @@ export class OrchestratorApiModule {
         provide: TOKENS.AUTHORIZATION,
         useValue: overrides.authorization ?? new SimpleRbacAuthorizationAdapter()
       },
+      { provide: TOKENS.TEMPLATE_REPOSITORY, useValue: overrides.templates ?? new InMemoryTemplateRepository() },
+      TemplateAdministrationService,
       DocumentAcceptancePolicy,
       CompatibleResultReusePolicy,
       PageCountPolicy,
@@ -196,7 +202,8 @@ export class OrchestratorApiModule {
         ...(overrides.devConvenienceRuntime?.enabled ? [DevConvenienceController] : []),
         DocumentJobsController,
         DeadLettersController,
-        OperationalJobsController
+        OperationalJobsController,
+        TemplatesController
       ],
       providers,
       exports: providers

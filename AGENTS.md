@@ -15,6 +15,7 @@ Modo padrao local: `memory`.
 - `packages/shared-kernel`: enums, erros, tipos, observabilidade, redaction, retention e contratos tecnicos transversais.
 - `packages/document-processing-domain`: lifecycle de `job/attempt/result`, retry, version stamps e `CompatibilityKey`.
 - `packages/shared-infrastructure`: adapters e utilitarios tecnicos compartilhados (`Mongo`, `RabbitMQ`, clock, wrappers nativos de `pdfinfo`, `pdftoppm` e `tesseract`).
+- `packages/template-management`: contexto Template Management (ADR 0001): templates versionados, classificacao por ancoras e extracao de campos, com repositorios memoria/Mongo.
 - `packages/testkit`: builders, fakes, harness e fixtures de teste.
 
 Regra pratica: novas regras especificas de um app ficam no app. So extraia para `packages/*` quando a regra ja for canonica e realmente compartilhada.
@@ -31,6 +32,7 @@ Regra pratica: novas regras especificas de um app ficam no app. So extraia para 
 - O fluxo assincrono usa `queue_publication_outbox`. Na API, jobs aceitos passam por `PUBLISH_PENDING` antes de `QUEUED`; nao publique direto do use case.
 - `x-role` aceita apenas `OWNER` e `OPERATOR`. Header ausente assume `OWNER`. Qualquer outro valor deve retornar `400 VALIDATION_ERROR`.
 - `CompatibilityKey` define reaproveitamento compativel. Nao duplique essa regra fora de `packages/document-processing-domain`.
+- Template nunca entra na `CompatibilityKey`. Regra de template fica em `packages/template-management`; os apps so ligam (`/v1/templates` na API, `TemplateClassificationStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
 - `ProcessingResult` persistido e terminal so para `COMPLETED` ou `PARTIAL`.
 - `PDF` nao deve ser tratado como texto UTF-8. A API conta paginas com `pdfinfo`; o worker renderiza com `pdftoppm` e faz OCR com `tesseract`.
 - Nao reintroduza regex em buffer cru para contar paginas nem fallback textual em bytes de `PDF`.

@@ -139,6 +139,7 @@ O contrato externo minimo do fluxo principal contem:
 - `packages/shared-kernel`: enums, erros, observabilidade, redaction e contratos transversais
 - `packages/document-processing-domain`: lifecycle de `job`, `attempt` e `result`, retry e `CompatibilityKey`
 - `packages/shared-infrastructure`: bootstrap de runtime, `Mongo`, `RabbitMQ` e wrappers nativos de `pdfinfo`, `pdftoppm` e `tesseract`
+- `packages/template-management`: templates versionados, classificacao por ancoras e extracao de campos (ADR 0001)
 - `packages/testkit`: builders, fakes, fixtures e harness de teste
 
 ## Endpoints principais
@@ -180,6 +181,17 @@ Estas rotas continuam disponiveis, mas ficam fora do caminho inicial de uso:
 - `POST /v1/parsing/dead-letters/{dlqEventId}/replay`
 
 O contexto operacional agrega `summary`, `attempts`, `result`, `auditEvents`, `deadLetters`, `artifacts`, `traceIds` e `timeline`, sempre com payloads sensiveis redigidos.
+
+### Templates (pos-MVP, opcional)
+
+O contexto `Template Management` ([ADR 0001](docs/adr/0001-ativar-template-management.md)) cadastra modelos de documento e classifica o texto consolidado de cada job. Ele vem desligado.
+
+- Administracao: `POST /v1/templates`, `GET /v1/templates`, `GET /v1/templates/{templateId}`, `PUT /v1/templates/{templateId}/draft`, `POST /v1/templates/{templateId}/versions/{version}/publish`, `POST /v1/templates/{templateId}/archive` (escrita so `OWNER`).
+- Dry-run: `POST /v1/templates/classify` com `{ "text": "..." }`.
+- Worker: `TEMPLATE_CLASSIFICATION_MODE=disabled|optional|required` (padrao `disabled`). Em `optional` o resultado ganha `templateMatch`; em `required` documento sem template vai para `FAILED` + DLQ e pode ser reprocessado por replay depois do cadastro.
+- No modo `memory` API e worker nao compartilham templates; use o modo `real` para o fluxo completo.
+
+Detalhes em [docs/ddd/05-template-management.md](docs/ddd/05-template-management.md).
 
 ### Endpoint dev-only submit-and-wait
 
@@ -308,6 +320,7 @@ corepack pnpm test:contracts
 - [DDD de Document Processing](docs/ddd/02-document-processing.md)
 - [DDD de OCR e LLM Extraction](docs/ddd/03-ocr-llm-extraction.md)
 - [DDD de Result Delivery](docs/ddd/04-result-delivery.md)
+- [DDD de Template Management](docs/ddd/05-template-management.md)
 - [DDD de Audit e Observability](docs/ddd/06-audit-observability.md)
 - [Plano de implementacao](docs/plano-implementacao.md)
 - [Historico tecnico](docs/changelog.md)

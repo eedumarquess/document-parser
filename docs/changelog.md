@@ -4,6 +4,36 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2026-12-17] - Template Management ativado (ADR 0001)
+
+### Added
+
+- Pacote `packages/template-management`: dominio de templates versionados (`DRAFT -> PUBLISHED -> DEPRECATED`, `ACTIVE`/`ARCHIVED`), classificador por ancoras de texto (`MATCHED`/`UNKNOWN`/`AMBIGUOUS`), extrator de campos `Rotulo: valor` e checkboxes `[marcado]`/`[desmarcado]`/`[ilegivel]`, casos de uso com autorizacao e auditoria, e repositorios em memoria e MongoDB (colecao `templates`, concorrencia otimista por `revision`).
+- `orchestrator-api`: rotas `/v1/templates` (criar, listar, detalhar, salvar rascunho, publicar versao, arquivar e `POST /v1/templates/classify` como dry-run), tag Swagger `Templates` e eventos de auditoria `TEMPLATE_*` com `aggregateType = TEMPLATE`.
+- `document-processing-worker`: `TemplateClassificationStage` apos a extracao, controlado por `TEMPLATE_CLASSIFICATION_MODE` (`disabled` padrao, `optional`, `required`) e metrica `worker.template_classification.completed`.
+- `shared-kernel`: `ErrorCode.CONFLICT`/`ConflictError` (409), warning `TEMPLATE_REQUIRED_FIELD_MISSING` e tipo `TemplateMatchSnapshot`.
+- ADR `docs/adr/0001-ativar-template-management.md`.
+
+### Changed
+
+- `ProcessingResult` ganhou o campo opcional `templateMatch` (snapshot imutavel). `GET /v1/parsing/jobs/{jobId}/result` so o expoe quando o worker classificou o documento; resultado reaproveitado copia o snapshot do job de origem.
+- Em `required`, documento `UNKNOWN`/`AMBIGUOUS` vira `FatalFailureError` -> job `FAILED` + DLQ; o replay reprocessa depois de cadastrar o template. Campo obrigatorio ausente vira warning e job `PARTIAL`.
+- O guardrail `template-management-guardrails.spec.ts` deixou de proibir templates e passou a proteger as fronteiras novas: regra so no pacote, template fora da `CompatibilityKey` e do reuso, colecao `templates` fora dos adapters Mongo dos apps, classificacao desligada por padrao.
+- `docs/ddd/05-template-management.md`, `docs/ddd/00-context-map.md` e `docs/database-schemas.md` descrevem o contexto ativo.
+
+### Technical Notes
+
+- Com `TEMPLATE_CLASSIFICATION_MODE=disabled` o comportamento e os contratos ficam identicos aos anteriores.
+- No modo `memory` API e worker nao compartilham templates (cada processo tem seu repositorio em memoria); o fluxo completo exige o modo `real`.
+- `compatibilityKey` nao mudou.
+- O `Dockerfile` passou a copiar `packages/template-management` e tambem `packages/shared-infrastructure` (que ja faltava nos estagios de install e de producao) para a imagem final.
+
+### Commit Contexts
+
+- `feat(templates)`
+- `feat(worker)`
+- `feat(api)`
+
 ## [2026-04-04] - DX de onboarding da API, Swagger e conveniencias locais
 
 ### Added

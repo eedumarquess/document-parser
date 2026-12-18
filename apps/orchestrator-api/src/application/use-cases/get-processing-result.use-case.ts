@@ -124,7 +124,8 @@ export class GetProcessingResultUseCase {
             outputVersion: result.outputVersion,
             confidence: result.confidence,
             warnings: result.warnings,
-            payload: result.payload
+            payload: result.payload,
+            ...(result.templateMatch ? { templateMatch: result.templateMatch } : {})
           };
         } catch (error) {
           await this.metrics.increment({

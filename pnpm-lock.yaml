@@ -102,6 +102,9 @@ importers:
       '@document-parser/shared-kernel':
         specifier: workspace:*
         version: link:../../packages/shared-kernel
+      '@document-parser/template-management':
+        specifier: workspace:*
+        version: link:../../packages/template-management
       '@nestjs/common':
         specifier: ^10.4.15
         version: 10.4.22(class-transformer@0.5.1)(class-validator@0.14.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
