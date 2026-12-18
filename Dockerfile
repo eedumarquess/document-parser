@@ -24,6 +24,8 @@ COPY apps/orchestrator-api/package.json ./apps/orchestrator-api/package.json
 COPY apps/document-processing-worker/package.json ./apps/document-processing-worker/package.json
 COPY packages/shared-kernel/package.json ./packages/shared-kernel/package.json
 COPY packages/document-processing-domain/package.json ./packages/document-processing-domain/package.json
+COPY packages/shared-infrastructure/package.json ./packages/shared-infrastructure/package.json
+COPY packages/template-management/package.json ./packages/template-management/package.json
 COPY packages/testkit/package.json ./packages/testkit/package.json
 
 RUN pnpm install --frozen-lockfile
@@ -44,6 +46,8 @@ COPY apps/orchestrator-api/package.json ./apps/orchestrator-api/package.json
 COPY apps/document-processing-worker/package.json ./apps/document-processing-worker/package.json
 COPY packages/shared-kernel/package.json ./packages/shared-kernel/package.json
 COPY packages/document-processing-domain/package.json ./packages/document-processing-domain/package.json
+COPY packages/shared-infrastructure/package.json ./packages/shared-infrastructure/package.json
+COPY packages/template-management/package.json ./packages/template-management/package.json
 COPY packages/testkit/package.json ./packages/testkit/package.json
 
 RUN pnpm install --prod --frozen-lockfile
@@ -60,10 +64,14 @@ COPY --from=prod-deps /app/apps/orchestrator-api/package.json ./apps/orchestrato
 COPY --from=prod-deps /app/apps/document-processing-worker/package.json ./apps/document-processing-worker/package.json
 COPY --from=prod-deps /app/packages/shared-kernel/package.json ./packages/shared-kernel/package.json
 COPY --from=prod-deps /app/packages/document-processing-domain/package.json ./packages/document-processing-domain/package.json
+COPY --from=prod-deps /app/packages/shared-infrastructure/package.json ./packages/shared-infrastructure/package.json
+COPY --from=prod-deps /app/packages/template-management/package.json ./packages/template-management/package.json
 COPY --from=build /app/apps/orchestrator-api/dist ./apps/orchestrator-api/dist
 COPY --from=build /app/apps/document-processing-worker/dist ./apps/document-processing-worker/dist
 COPY --from=build /app/packages/shared-kernel/dist ./packages/shared-kernel/dist
 COPY --from=build /app/packages/document-processing-domain/dist ./packages/document-processing-domain/dist
+COPY --from=build /app/packages/shared-infrastructure/dist ./packages/shared-infrastructure/dist
+COPY --from=build /app/packages/template-management/dist ./packages/template-management/dist
 COPY tooling/scripts/docker-entrypoint.cjs ./tooling/scripts/docker-entrypoint.cjs
 
 ENTRYPOINT ["node", "tooling/scripts/docker-entrypoint.cjs"]

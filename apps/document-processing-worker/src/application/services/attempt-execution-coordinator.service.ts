@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { startPendingAttempt } from '@document-parser/document-processing-domain';
 import {
   AttemptStatus,
@@ -17,6 +17,7 @@ import type {
   ProcessingExecutionContext,
   ProcessingMessageContext
 } from './processing-execution-context';
+import { TemplateClassificationStage } from './template-classification.stage';
 
 export class DuplicateProcessingMessageIgnoredError extends Error {
   public constructor(
@@ -40,7 +41,8 @@ export class AttemptExecutionCoordinator {
     @Inject(TOKENS.JOB_REPOSITORY) private readonly jobs: ProcessingJobRepositoryPort,
     @Inject(TOKENS.ATTEMPT_REPOSITORY) private readonly attempts: JobAttemptRepositoryPort,
     @Inject(TOKENS.UNIT_OF_WORK) private readonly unitOfWork: UnitOfWorkPort,
-    @Inject(TOKENS.EXTRACTION_PIPELINE) private readonly extraction: ExtractionPipelinePort
+    @Inject(TOKENS.EXTRACTION_PIPELINE) private readonly extraction: ExtractionPipelinePort,
+    @Optional() private readonly templateClassification?: TemplateClassificationStage
   ) {}
 
   public async start(input: ProcessingMessageContext, now: Date): Promise<ProcessingMessageContext> {
@@ -112,16 +114,23 @@ export class AttemptExecutionCoordinator {
       original
     };
 
-    return {
-      context,
-      outcome: await this.extraction.extract({
-        actor: input.job.requestedBy,
-        traceId: input.message.traceId,
-        document: input.document,
-        job: input.job,
-        attempt: input.attempt,
-        original
-      })
-    };
+    const extracted = await this.extraction.extract({
+      actor: input.job.requestedBy,
+      traceId: input.message.traceId,
+      document: input.document,
+      job: input.job,
+      attempt: input.attempt,
+      original
+    });
+    const outcome = this.templateClassification
+      ? await this.templateClassification.apply(extracted, {
+          jobId: input.job.jobId,
+          attemptId: input.attempt.attemptId,
+          documentId: input.document.documentId,
+          traceId: input.message.traceId
+        })
+      : extracted;
+
+    return { context, outcome };
   }
 }

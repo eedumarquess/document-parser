@@ -20,12 +20,19 @@ const commonProjectConfig = {
     '^@document-parser/shared-infrastructure$':
       path.join(repoRoot, 'packages', 'shared-infrastructure', 'src'),
     '^@document-parser/shared-kernel$': path.join(repoRoot, 'packages', 'shared-kernel', 'src'),
+    '^@document-parser/template-management$': path.join(repoRoot, 'packages', 'template-management', 'src'),
     '^@document-parser/testkit$': path.join(repoRoot, 'packages', 'testkit', 'src')
   }
 };
 
 module.exports = {
   projects: [
+    ...['domain', 'application', 'contracts'].map((layer) => ({
+      ...commonProjectConfig,
+      displayName: `template-management-${layer}`,
+      rootDir: path.join(repoRoot, 'packages', 'template-management'),
+      testRegex: [`tests/${layer}/.+\\.spec\\.ts$`]
+    })),
     {
       ...commonProjectConfig,
       displayName: 'orchestrator-domain',

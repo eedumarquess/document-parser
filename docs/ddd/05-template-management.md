@@ -2,156 +2,77 @@
 
 ## Objetivo
 
-Manter explicita a ausencia de um contexto de templates ativo no MVP e evitar que conceitos ja implementados no codigo, como `compatibilityKey` e heuristicas de extracao, sejam confundidos com classificacao por template.
+Cadastrar e versionar modelos de documento (templates). Com eles, o worker classifica o texto consolidado de cada job e extrai campos e checkboxes conhecidos. Tudo isso fica fora da `compatibilityKey` e da pipeline genérica de OCR/LLM.
 
-## Estado atual no codigo
+O contexto foi ativado pelo [ADR 0001](../adr/0001-ativar-template-management.md). Antes disso, este documento só registrava que o contexto não existia no MVP.
 
-`Template Management` continua fora do contrato externo, fora do schema persistido e fora do fluxo obrigatorio de processamento.
+## Onde mora no código
 
-Hoje nao existe no repositorio:
+| Parte | Local | Papel |
+| --- | --- | --- |
+| Domínio | `packages/template-management/src/domain` | `TemplateRecord`/`TemplateVersion`, ciclo de vida, validação, classificador e extrator de campos (funções puras, sem NestJS) |
+| Aplicação | `packages/template-management/src/application` | Casos de uso `Create`, `SaveDraft`, `Publish`, `Archive`, `Get`, `List` e `ClassifyDocumentByTemplate`, com as portas (`TemplateRepositoryPort`, relógio, ids, autorização, auditoria) |
+| Persistência | `packages/template-management/src/adapters` | `InMemoryTemplateRepository` e `MongoTemplateRepository` (coleção `templates`) |
+| Administração | `apps/orchestrator-api` (`TemplatesController`, `TemplateAdministrationService`) | Rotas HTTP `/v1/templates` e ligação dos casos de uso com o relógio, os ids e a auditoria da API |
+| Classificação | `apps/document-processing-worker` (`TemplateClassificationStage`, `TemplateManagementClassificationAdapter`) | Roda depois da extração, anexa `templateMatch` ao `ProcessingOutcome` e aplica o modo configurado |
+| Snapshot | `packages/shared-kernel` (`TemplateMatchSnapshot`) e `ProcessingResultRecord.templateMatch` | Contrato do resultado, compartilhado entre API e worker |
 
-- `templateId` em `Document`, `ProcessingJob`, `JobAttempt`, `ProcessingResult` ou mensagem de fila
-- `templateVersion`, `templateStatus` ou `matchingRules` em contratos publicos
-- colecao `templates`, `template_versions` ou equivalente no `MongoDB`
-- caso de uso administrativo para cadastrar, publicar, desativar ou classificar templates
-- etapa de classificacao por template antes da extracao no worker
+Os apps não reimplementam regra de template. O teste `apps/orchestrator-api/tests/contracts/template-management-guardrails.spec.ts` protege essa fronteira.
 
-As colecoes persistidas no estado atual continuam sendo:
+## Linguagem
 
-- `documents`
-- `processing_jobs`
-- `job_attempts`
-- `processing_results`
-- `page_artifacts`
-- `audit_events`
-- `dead_letter_events`
+- **Template**: modelo de documento com nome único (a comparação ignora caixa e acento). O status é `ACTIVE` ou `ARCHIVED`. Um template arquivado não participa da classificação.
+- **Versão**: definição numerada com `matchingRules`, `fields` e `checkboxes`. O status é `DRAFT`, `PUBLISHED` ou `DEPRECATED`. Pode existir no máximo um rascunho e uma versão publicada por template. Publicar um rascunho deprecia a versão publicada anterior. Versões publicadas são imutáveis.
+- **Âncora**: trecho de texto procurado no payload como palavra inteira, sem diferenciar caixa, acento ou espaços repetidos. As `requiredAnchors` precisam aparecer todas. As `optionalAnchors` formam o score (encontradas ÷ total), que precisa atingir o `minScore`.
+- **Classificação**: o resultado é `MATCHED` (um vencedor), `UNKNOWN` (`NO_PUBLISHED_TEMPLATES` ou `NO_TEMPLATE_MATCHED`) ou `AMBIGUOUS` (`TIED_TEMPLATES`, quando há empate no melhor score).
+- **Campo**: valor lido no formato `Rótulo: valor` (o rótulo aceita aliases), dos tipos `TEXT`, `DATE` (normalizada para ISO) e `NUMBER` (formato pt-BR). O status é `FOUND`, `MISSING`, `ILLEGIBLE` (`[ilegivel]`) ou `INVALID`. `[manuscrito]` marca `handwritten`.
+- **Checkbox**: rótulo seguido de `[marcado]`, `[desmarcado]` ou `[ilegivel]`, que vira o status `CHECKED`, `UNCHECKED`, `ILLEGIBLE` ou `MISSING`.
+- **templateMatch**: snapshot imutável da classificação, gravado no `ProcessingResult`.
 
-## O que existe hoje no lugar de templates
+## Fluxos
 
-### `CompatibilityKey`
+### Administração (`orchestrator-api`)
 
-O conceito implementado mais proximo de uma "chave de compatibilidade" e `CompatibilityKey`, presente nos dois servicos.
+| Método | Rota | Papel | Efeito |
+| --- | --- | --- | --- |
+| `POST` | `/v1/templates` | `OWNER` | Cria o template, opcionalmente já com o primeiro rascunho. Audita `TEMPLATE_CREATED` |
+| `GET` | `/v1/templates?status=` | `OWNER`/`OPERATOR` | Lista os templates, com filtro opcional `ACTIVE`/`ARCHIVED` |
+| `GET` | `/v1/templates/{templateId}` | `OWNER`/`OPERATOR` | Devolve o template com todas as versões |
+| `PUT` | `/v1/templates/{templateId}/draft` | `OWNER` | Cria ou substitui o rascunho. Audita `TEMPLATE_DRAFT_SAVED` |
+| `POST` | `/v1/templates/{templateId}/versions/{version}/publish` | `OWNER` | Publica o rascunho. Audita `TEMPLATE_VERSION_PUBLISHED` |
+| `POST` | `/v1/templates/{templateId}/archive` | `OWNER` | Arquiva o template (idempotente). Audita `TEMPLATE_ARCHIVED` |
+| `POST` | `/v1/templates/classify` | `OWNER`/`OPERATOR` | Dry-run: classifica um `text` sem criar job nem gravar nada |
 
-Regra oficial atual:
+Os erros seguem o envelope padrão: `VALIDATION_ERROR` 400, `AUTHORIZATION_ERROR` 403, `NOT_FOUND` 404 e `CONFLICT` 409 (nome duplicado, transição inválida ou revisão concorrente). Os eventos de auditoria usam `aggregateType = TEMPLATE`.
 
-- `compatibilityKey = hash + requestedMode + pipelineVersion + outputVersion`
+### Classificação no worker
 
-Papel real no sistema:
+1. A pipeline genérica produz o `ProcessingOutcome` (OCR, heurísticas, fallback LLM e consolidação).
+2. `TemplateClassificationStage` lê `TEMPLATE_CLASSIFICATION_MODE`:
+   - `disabled` (padrão): não faz nada, e o resultado sai idêntico ao do MVP;
+   - `optional`: classifica e anexa `templateMatch`, inclusive quando o status é `UNKNOWN` ou `AMBIGUOUS`;
+   - `required`: com `UNKNOWN` ou `AMBIGUOUS`, lança `FatalFailureError` (metadados `templateStatus` e `templateReason`). O job vai para `FAILED` e o evento para a DLQ. Depois de cadastrar ou publicar o template, o replay da DLQ reprocessa o documento.
+3. Se faltar algum campo obrigatório, entra o warning `TEMPLATE_REQUIRED_FIELD_MISSING` e o job vira `PARTIAL` pela `ProcessingOutcomePolicy`.
+4. `ProcessingResultEntity` copia o `templateMatch`, e `GET /v1/parsing/jobs/{jobId}/result` o expõe quando ele existe.
+5. A métrica `worker.template_classification.completed` é registrada com a tag `status`.
 
-- o `orchestrator-api` calcula a chave antes de criar um novo job
-- `CompatibleResultLookupPort` procura um `ProcessingResult` compativel por essa chave
-- quando encontra um resultado compativel e `forceReprocess = false`, o fluxo cria um job deduplicado e reaproveita o resultado
-- o worker persiste essa mesma chave em `ProcessingResultRecord`
-- o `MongoDB` indexa `processing_results.compatibilityKey`
+No modo `real`, o worker lê a coleção `templates` com `MongoTemplateRepository`. No modo `memory`, cada processo tem seu próprio repositório em memória, então templates cadastrados pela API não chegam ao worker. Para testar o fluxo de ponta a ponta, use o modo `real`.
 
-O que `CompatibilityKey` nao e:
+## Regras de negócio
 
-- nao e identificador de layout
-- nao e classificador de tipo documental
-- nao representa versao de template
-- nao guarda regras de campos ou checkboxes
+- `compatibilityKey` continua sendo `hash + requestedMode + pipelineVersion + outputVersion`. A classificação nunca entra na chave.
+- Um resultado reaproveitado (deduplicado) copia o `templateMatch` do job de origem, ou seja, a classificação da época. Para reclassificar com o catálogo atual, use `forceReprocess`.
+- O snapshot guarda `templateId` e `templateVersion`. Publicar uma versão nova não altera resultados antigos.
+- Os agregados `Document`, `ProcessingJob` e `JobAttempt` e a mensagem de fila não carregam `templateId`. A classificação é uma propriedade do resultado.
+- `criticalFieldFindings` e `checkboxFindings` continuam sendo heurísticas internas da pipeline e não substituem as definições de template.
 
-### Heuristicas genericas da pipeline
+## Persistência
 
-O worker ja possui regras internas de extracao, mas elas ainda nao caracterizam um contexto de templates.
+Coleção `templates` com as versões embutidas, gravada com concorrência otimista (`revision`), índice único em `templateId` e em `nameKey`. O schema completo está em [database-schemas.md](../database-schemas.md#templates).
 
-Capacidades implementadas:
+## Fora do escopo (por enquanto)
 
-- `TextNormalizationService` normaliza marcadores tecnicos e prepara texto legivel por pagina
-- `HeuristicEvaluationService` detecta `handwrittenSegments`, `checkboxFindings` e `criticalFieldFindings`
-- `TextConsolidationService` mescla respostas de fallback no texto consolidado
-- `ProcessingOutcomePolicy` decide entre `COMPLETED` e `PARTIAL`
-
-Essas heuristicas sao:
-
-- genericas
-- acopladas a uma `pipelineVersion`
-- executadas por tentativa
-- internas ao contexto de `OCR/LLM Extraction`
-
-Essas heuristicas nao sao:
-
-- configuradas por usuario
-- publicadas como versoes administrativas
-- reutilizadas como cadastro canonicamente persistido
-- selecionadas por um motor de matching de template
-
-## Fronteira arquitetural atual
-
-### `orchestrator-api`
-
-Responsabilidades reais relacionadas a compatibilidade:
-
-- calcular `hash`
-- montar `compatibilityKey`
-- consultar `ProcessingResult` compativel
-- decidir reuso via `CompatibleResultReusePolicy`
-- auditar `COMPATIBLE_RESULT_REUSED` quando houver deduplicacao
-
-### `document-processing-worker`
-
-Responsabilidades reais relacionadas ao processamento:
-
-- consumir a fila
-- carregar `Document`, `ProcessingJob` e `JobAttempt`
-- executar a pipeline generica de `OCR -> heuristicas -> fallback LLM -> consolidacao`
-- persistir `ProcessingResult` com `compatibilityKey`
-
-### Fora do escopo atual
-
-Continua sem dono implementado:
-
-- CRUD de templates
-- publicacao de versoes de template
-- classificacao de documento por catalogo conhecido
-- mapeamento administravel de campos por dominio documental
-
-## Regras de negocio atuais
-
-- O processamento continua generico e independe de template.
-- Nenhum adapter ou caso de uso pode assumir `templateId` como pre-condicao.
-- O reuso de resultado depende apenas de `compatibilityKey` e de `forceReprocess`.
-- `criticalFieldFindings` pertencem a heuristicas internas de fallback, nao a um cadastro canonico de campos por template.
-- A pipeline atual pode evoluir em heuristicas e fallback sem introduzir schema de template.
-
-## Regras de anti-acoplamento
-
-- nao sobrecarregar `compatibilityKey` com semantica de template
-- nao persistir `templateId` em agregados atuais sem abrir um contexto proprio
-- nao espalhar regras de matching futuro dentro dos adapters do worker
-- nao promover `criticalFieldFindings` ou `checkboxFindings` a definicoes administrativas sem versionamento explicito
-
-## Ativacao futura do contexto
-
-Quando `Template Management` for ativado de verdade, ele deve nascer como um contexto proprio e nao como extensao opportunista do fluxo atual.
-
-Capacidades minimas esperadas para a ativacao:
-
-- `TemplateDefinition` versionado
-- regras de matching explicitamente persistidas
-- definicoes de campos e checkboxes por versao
-- classificacao auditavel
-- fallback para pipeline generica quando a classificacao for inconclusiva
-
-Portas provaveis para uma fase futura:
-
-### Entrada
-
-- `CreateTemplateCommand`
-- `PublishTemplateVersionCommand`
-- `ClassifyDocumentByTemplateCommand`
-
-### Saida
-
-- `TemplateRepositoryPort`
-- `TemplateArtifactStoragePort`
-
-## Criterio atual de consistencia arquitetural
-
-Enquanto este contexto continuar inativo, a documentacao so estara alinhada ao codigo quando todos os itens abaixo forem verdadeiros:
-
-- nao houver `templateId` nos contratos e modelos atuais
-- a deduplicacao continuar baseada em `compatibilityKey`
-- a extracao continuar generica e sem catalogo de templates
-- as heuristicas internas do worker nao forem tratadas como cadastro administrativo
-- qualquer evolucao futura de template entrar por um bounded context proprio
+- Serviço administrativo separado: a ligação fica na API até haver motivo para extrair (ver ADR).
+- Matching por layout/imagem ou por LLM: só âncoras de texto.
+- Templates por página ou por região, tabelas e campos repetidos.
+- Escolha manual de template no upload.

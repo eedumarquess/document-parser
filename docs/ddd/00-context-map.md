@@ -13,7 +13,7 @@
 - `RabbitMQ` e o canal oficial de integracao assincrona
 - `MinIO` e a fonte oficial dos binarios e artefatos
 - O payload externo do MVP e texto consolidado com marcacoes semanticas e metadados minimos
-- `Template Management` fica fora do contrato e do schema do MVP
+- `Template Management` ficou fora do MVP e foi ativado depois pelo ADR 0001 (`packages/template-management`, administracao em `/v1/templates`, classificacao no worker desligada por padrao)
 
 ## Arquitetura base orientada a TDD
 
@@ -70,7 +70,7 @@ Regras de implementacao:
 | `Document Processing` | Core | ambos | Ativo | Governar estado do job, tentativas, retries, DLQ e reprocessamento |
 | `OCR/LLM Extraction` | Core | `document-processing-worker` | Ativo | Executar pipeline OCR -> heuristicas -> fallback LLM |
 | `Result Delivery` | Supporting | `orchestrator-api` | Ativo | Expor status, resultado e comando de reprocessamento |
-| `Template Management` | Supporting/Future | futuro servico administrativo | Futuro | Fica explicitado, mas sem contrato nem schema no MVP |
+| `Template Management` | Supporting | `packages/template-management` (admin na `orchestrator-api`, classificacao no worker) | Ativo (pos-MVP, ADR 0001) | Cadastrar/publicar templates versionados e classificar o texto consolidado; `TEMPLATE_CLASSIFICATION_MODE` padrao `disabled` |
 | `Audit/Observability` | Generic/Transversal | ambos | Ativo | Auditoria, metricas, logs, traces, retry e DLQ |
 
 ## Relacoes entre subdominios

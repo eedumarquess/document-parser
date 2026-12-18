@@ -3,7 +3,8 @@ import type {
   JobStatus,
   QueuePublicationDispatchKind,
   QueuePublicationFlowType,
-  QueuePublicationOutboxStatus
+  QueuePublicationOutboxStatus,
+  TemplateMatchSnapshot
 } from '@document-parser/shared-kernel';
 
 export type JobResponse = {
@@ -27,6 +28,7 @@ export type ResultResponse = {
   confidence: number;
   warnings: string[];
   payload: string;
+  templateMatch?: TemplateMatchSnapshot;
 };
 
 export type SubmitAndWaitResponse = {

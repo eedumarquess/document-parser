@@ -40,6 +40,13 @@ export class NotFoundError extends ApplicationError {
   }
 }
 
+export class ConflictError extends ApplicationError {
+  public constructor(message: string, metadata?: Record<string, unknown>) {
+    super(ErrorCode.CONFLICT, message, 409, metadata);
+    this.name = 'ConflictError';
+  }
+}
+
 export class TransientFailureError extends ApplicationError {
   public constructor(message: string, metadata?: Record<string, unknown>) {
     super(ErrorCode.TRANSIENT_FAILURE, message, 503, metadata);

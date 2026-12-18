@@ -9,15 +9,15 @@ const jestBin = require.resolve('jest/bin/jest');
 const groups = [
   {
     name: 'domain',
-    projects: ['orchestrator-domain', 'worker-domain']
+    projects: ['orchestrator-domain', 'worker-domain', 'template-management-domain']
   },
   {
     name: 'application',
-    projects: ['orchestrator-application', 'worker-application']
+    projects: ['orchestrator-application', 'worker-application', 'template-management-application']
   },
   {
     name: 'contracts',
-    projects: ['orchestrator-contracts', 'worker-contracts']
+    projects: ['orchestrator-contracts', 'worker-contracts', 'template-management-contracts']
   },
   {
     name: 'e2e',

@@ -7,7 +7,8 @@ import type {
   ProcessingOutcome,
   QueuePublicationOutboxRecord,
   TelemetryEventRecord,
-  TelemetryEventSinkPort
+  TelemetryEventSinkPort,
+  TemplateMatchSnapshot
 } from '@document-parser/shared-kernel';
 import type {
   AuditEventRecord,
@@ -146,4 +147,14 @@ export interface ExtractionPipelinePort {
     attempt: JobAttemptRecord;
     original: Buffer;
   }): Promise<ProcessingOutcome>;
+}
+
+export type TemplateClassificationMode = 'disabled' | 'optional' | 'required';
+
+export interface TemplateClassificationRuntime {
+  mode: TemplateClassificationMode;
+}
+
+export interface TemplateClassificationPort {
+  classify(input: { text: string }): Promise<TemplateMatchSnapshot>;
 }

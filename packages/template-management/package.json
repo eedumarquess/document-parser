@@ -1,0 +1,17 @@
+{
+  "name": "@document-parser/template-management",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "scripts": {
+    "build": "tsc -b",
+    "lint": "eslint src tests",
+    "typecheck": "tsc -b --pretty false"
+  },
+  "dependencies": {
+    "@document-parser/shared-infrastructure": "workspace:*",
+    "@document-parser/shared-kernel": "workspace:*",
+    "mongodb": "^6.16.0"
+  }
+}

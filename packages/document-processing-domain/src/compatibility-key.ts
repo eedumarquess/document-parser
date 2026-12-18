@@ -5,8 +5,9 @@ export class CompatibilityKey {
     pipelineVersion: string;
     outputVersion: string;
   }): string {
-    // CompatibilityKey is strictly an idempotency/reuse token for MVP result lookup.
-    // It must not absorb template semantics while Template Management stays inactive.
+    // CompatibilityKey is strictly an idempotency/reuse token for result lookup.
+    // Document classification (ADR 0001) must never become part of it: a reused result
+    // carries the classification snapshot of its source job, and forceReprocess reclassifies.
     return [input.hash, input.requestedMode, input.pipelineVersion, input.outputVersion].join(':');
   }
 }

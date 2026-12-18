@@ -40,6 +40,205 @@ export class JobResponseDto {
   public createdAt!: string;
 }
 
+export class TemplateMatchingRulesDto {
+  @ApiProperty({ type: [String], description: 'Every anchor must appear in the text (accent/case-insensitive, whole words).' })
+  public requiredAnchors!: string[];
+
+  @ApiProperty({ type: [String], description: 'Each anchor found adds to the score.' })
+  public optionalAnchors!: string[];
+
+  @ApiProperty({ minimum: 0, maximum: 1 })
+  public minScore!: number;
+}
+
+export class TemplateFieldDefinitionDto {
+  @ApiProperty({ example: 'patient_name' })
+  public key!: string;
+
+  @ApiProperty({ example: 'Paciente' })
+  public label!: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  public aliases?: string[];
+
+  @ApiProperty({ enum: ['TEXT', 'DATE', 'NUMBER'] })
+  public type!: string;
+
+  @ApiProperty()
+  public required!: boolean;
+}
+
+export class TemplateCheckboxDefinitionDto {
+  @ApiProperty({ example: 'fever' })
+  public key!: string;
+
+  @ApiProperty({ example: 'Febre' })
+  public label!: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  public aliases?: string[];
+
+  @ApiProperty()
+  public required!: boolean;
+}
+
+export class TemplateVersionDefinitionDto {
+  @ApiProperty({ type: TemplateMatchingRulesDto })
+  public matchingRules!: TemplateMatchingRulesDto;
+
+  @ApiProperty({ type: [TemplateFieldDefinitionDto] })
+  public fields!: TemplateFieldDefinitionDto[];
+
+  @ApiProperty({ type: [TemplateCheckboxDefinitionDto] })
+  public checkboxes!: TemplateCheckboxDefinitionDto[];
+}
+
+export class TemplateVersionResponseDto extends TemplateVersionDefinitionDto {
+  @ApiProperty()
+  public version!: number;
+
+  @ApiProperty({ enum: ['DRAFT', 'PUBLISHED', 'DEPRECATED'] })
+  public status!: string;
+
+  @ApiProperty()
+  public createdAt!: string;
+
+  @ApiProperty()
+  public updatedAt!: string;
+
+  @ApiPropertyOptional()
+  public publishedAt?: string;
+
+  @ApiPropertyOptional()
+  public deprecatedAt?: string;
+}
+
+export class CreateTemplateRequestDto {
+  @ApiProperty({ example: 'Ficha clinica' })
+  public name!: string;
+
+  @ApiPropertyOptional()
+  public description?: string;
+
+  @ApiPropertyOptional()
+  public documentType?: string;
+
+  @ApiPropertyOptional({ type: TemplateVersionDefinitionDto })
+  public draft?: TemplateVersionDefinitionDto;
+}
+
+export class TemplateResponseDto {
+  @ApiProperty()
+  public templateId!: string;
+
+  @ApiProperty()
+  public name!: string;
+
+  @ApiPropertyOptional()
+  public description?: string;
+
+  @ApiPropertyOptional()
+  public documentType?: string;
+
+  @ApiProperty({ enum: ['ACTIVE', 'ARCHIVED'] })
+  public status!: string;
+
+  @ApiProperty({ type: [TemplateVersionResponseDto] })
+  public versions!: TemplateVersionResponseDto[];
+
+  @ApiProperty({ description: 'Optimistic concurrency revision.' })
+  public revision!: number;
+
+  @ApiProperty()
+  public createdAt!: string;
+
+  @ApiProperty()
+  public updatedAt!: string;
+
+  @ApiPropertyOptional()
+  public archivedAt?: string;
+}
+
+export class ClassifyTemplateRequestDto {
+  @ApiProperty({ description: 'Consolidated document text (max 200000 characters).' })
+  public text!: string;
+}
+
+export class TemplateFieldValueResponseDto {
+  @ApiProperty()
+  public key!: string;
+
+  @ApiProperty()
+  public label!: string;
+
+  @ApiProperty({ enum: ['TEXT', 'DATE', 'NUMBER'] })
+  public type!: string;
+
+  @ApiProperty()
+  public required!: boolean;
+
+  @ApiProperty({ enum: ['FOUND', 'MISSING', 'ILLEGIBLE', 'INVALID'] })
+  public status!: string;
+
+  @ApiPropertyOptional({ oneOf: [{ type: 'string' }, { type: 'number' }] })
+  public value?: string | number;
+
+  @ApiPropertyOptional()
+  public rawValue?: string;
+
+  @ApiProperty()
+  public handwritten!: boolean;
+}
+
+export class TemplateCheckboxValueResponseDto {
+  @ApiProperty()
+  public key!: string;
+
+  @ApiProperty()
+  public label!: string;
+
+  @ApiProperty()
+  public required!: boolean;
+
+  @ApiProperty({ enum: ['CHECKED', 'UNCHECKED', 'ILLEGIBLE', 'MISSING'] })
+  public status!: string;
+}
+
+export class TemplateMatchResponseDto {
+  @ApiProperty({ enum: ['MATCHED', 'UNKNOWN', 'AMBIGUOUS'] })
+  public status!: string;
+
+  @ApiPropertyOptional({ enum: ['NO_PUBLISHED_TEMPLATES', 'NO_TEMPLATE_MATCHED', 'TIED_TEMPLATES'] })
+  public reason?: string;
+
+  @ApiPropertyOptional()
+  public templateId?: string;
+
+  @ApiPropertyOptional()
+  public templateName?: string;
+
+  @ApiPropertyOptional()
+  public templateVersion?: number;
+
+  @ApiPropertyOptional()
+  public score?: number;
+
+  @ApiPropertyOptional({ type: [String] })
+  public matchedAnchors?: string[];
+
+  @ApiProperty({ type: [TemplateFieldValueResponseDto] })
+  public fields!: TemplateFieldValueResponseDto[];
+
+  @ApiProperty({ type: [TemplateCheckboxValueResponseDto] })
+  public checkboxes!: TemplateCheckboxValueResponseDto[];
+
+  @ApiProperty({ type: [String] })
+  public missingRequired!: string[];
+
+  @ApiProperty()
+  public classifiedAt!: string;
+}
+
 export class ResultResponseDto {
   @ApiProperty()
   public jobId!: string;
@@ -67,6 +266,12 @@ export class ResultResponseDto {
 
   @ApiProperty()
   public payload!: string;
+
+  @ApiPropertyOptional({
+    type: TemplateMatchResponseDto,
+    description: 'Present only when the worker ran template classification (TEMPLATE_CLASSIFICATION_MODE != disabled).'
+  })
+  public templateMatch?: TemplateMatchResponseDto;
 }
 
 export class JobOperationalSummaryResponseDto {

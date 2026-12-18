@@ -14,6 +14,7 @@ export function configureOrchestratorHttpApp(app: INestApplication): void {
       .addTag('Results')
       .addTag('Operations')
       .addTag('Dead Letters')
+      .addTag('Templates')
       .addTag('System')
       .build()
   );

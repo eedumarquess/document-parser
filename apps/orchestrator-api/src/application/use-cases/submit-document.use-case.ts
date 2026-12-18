@@ -508,6 +508,7 @@ export class SubmitDocumentUseCase {
         promptVersion: input.compatibleResult.promptVersion,
         modelVersion: input.compatibleResult.modelVersion,
         normalizationVersion: input.compatibleResult.normalizationVersion,
+        ...(input.compatibleResult.templateMatch ? { templateMatch: input.compatibleResult.templateMatch } : {}),
         sourceJobId,
         createdAt: input.now,
         updatedAt: input.now,
