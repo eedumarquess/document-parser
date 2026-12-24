@@ -101,10 +101,13 @@ class RabbitMqJobPublisher:
 
 
 class RabbitMqJobListener:
-    """Consumes one message at a time: ack on success, reject to the DLQ on error."""
+    """Consumes one message at a time: ack on success, reject to the DLQ on error.
+
+    The handler also learns whether the message had been delivered before without an ack.
+    """
 
     def __init__(
-        self, url: str, queue_name: str, handler: Callable[[JobRequestedMessage], Awaitable[None]]
+        self, url: str, queue_name: str, handler: Callable[[JobRequestedMessage, bool], Awaitable[None]]
     ) -> None:
         self._url = url
         self._queue_name = queue_name
@@ -129,7 +132,7 @@ class RabbitMqJobListener:
         self._stop_consuming = lambda: queue.cancel(consumer_tag)
 
     async def close(self) -> None:
-        """Waits for the message in progress: a job interrupted halfway would stay in PROCESSING."""
+        """Waits for the message in progress: a job interrupted halfway loses the attempt."""
         if self._connection is None or self._stop_consuming is None:
             return
         await self._stop_consuming()
@@ -141,7 +144,8 @@ class RabbitMqJobListener:
     async def _on_message(self, incoming: AbstractIncomingMessage) -> None:
         async with self._processing:
             try:
-                await self._handler(JobRequestedMessage.model_validate_json(incoming.body))
+                message = JobRequestedMessage.model_validate_json(incoming.body)
+                await self._handler(message, bool(incoming.redelivered))
             except Exception:
                 await incoming.reject(requeue=False)
             else:
