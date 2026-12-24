@@ -1,0 +1,380 @@
+{% macro card(label, value) %}
+<article class="card">
+  <div class="label">{{ label }}</div>
+  <div class="value">{{ value }}</div>
+</article>
+{% endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Operational Context {{ context.summary.job_id }}</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f4f1ea;
+        --panel: #fffdf8;
+        --line: #d3c6b7;
+        --text: #2c241b;
+        --muted: #7d6d5b;
+        --accent: #0e6b64;
+        --accent-soft: #d7f0ed;
+        --danger: #a33d29;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: Georgia, "Times New Roman", serif;
+        background:
+          radial-gradient(circle at top left, rgba(14,107,100,0.14), transparent 30%),
+          linear-gradient(180deg, #fbf7f0 0%, var(--bg) 100%);
+        color: var(--text);
+      }
+      main {
+        max-width: 1240px;
+        margin: 0 auto;
+        padding: 32px 20px 56px;
+      }
+      h1, h2, h3 { margin: 0; }
+      h1 {
+        font-size: 2.1rem;
+        letter-spacing: 0.02em;
+      }
+      .subtitle {
+        color: var(--muted);
+        margin-top: 8px;
+        font-size: 0.98rem;
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 18px;
+        margin-top: 18px;
+        box-shadow: 0 14px 40px rgba(51, 35, 16, 0.05);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        margin-top: 16px;
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px;
+        background: rgba(255,255,255,0.72);
+      }
+      .label {
+        color: var(--muted);
+        font-size: 0.84rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .value {
+        margin-top: 6px;
+        font-size: 1rem;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .timeline {
+        display: grid;
+        gap: 10px;
+        margin-top: 16px;
+      }
+      .timeline-item {
+        border-left: 4px solid var(--accent);
+        padding: 10px 12px;
+        background: rgba(215,240,237,0.35);
+        border-radius: 0 12px 12px 0;
+      }
+      .timeline-meta {
+        color: var(--muted);
+        font-size: 0.84rem;
+        margin-top: 4px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 14px;
+      }
+      th, td {
+        text-align: left;
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+        font-size: 0.95rem;
+      }
+      th {
+        color: var(--muted);
+        font-size: 0.82rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      pre {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-family: "Courier New", monospace;
+        font-size: 0.86rem;
+      }
+      .pill {
+        display: inline-block;
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 0.84rem;
+      }
+      .danger {
+        color: var(--danger);
+      }
+      .trace-list {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+      }
+      .section-intro {
+        color: var(--muted);
+        margin-top: 8px;
+      }
+      .empty {
+        color: var(--muted);
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Operational Context</h1>
+        <p class="subtitle">
+          Job <strong>{{ context.summary.job_id }}</strong> for document
+          <strong>{{ context.summary.document_id }}</strong>
+        </p>
+      </header>
+
+      <section>
+        <h2>Operational Totals</h2>
+        <p class="section-intro">Fast counters to orient the inspection before drilling into timeline and payload details.</p>
+        <div class="grid">
+          {{ card("Trace IDs", context.trace_ids | length) }}
+          {{ card("Timeline Items", context.timeline | length) }}
+          {{ card("Attempts", context.attempts | length) }}
+          {{ card("Telemetry Events", context.telemetry_events | length) }}
+          {{ card("Artifacts", context.artifacts | length) }}
+          {{ card("Dead Letters", context.dead_letters | length) }}
+        </div>
+      </section>
+
+      <section>
+        <h2>Summary</h2>
+        <div class="grid">
+          {{ card("Status", context.summary.status) }}
+          {{ card("Requested Mode", context.summary.requested_mode) }}
+          {{ card("Queue", context.summary.queue_name) }}
+          {{ card("Priority", context.summary.priority) }}
+          {{ card("Pipeline", context.summary.pipeline_version) }}
+          {{ card("Output", context.summary.output_version) }}
+          {{ card("Warnings", context.summary.warnings | join(", ") or "none") }}
+          {% if context.summary.error_code %}
+          {{ card("Error", context.summary.error_code ~ ": " ~ (context.summary.error_message or "")) }}
+          {% else %}
+          {{ card("Error", "none") }}
+          {% endif %}
+        </div>
+        <div class="trace-list">
+          {% for trace_id in context.trace_ids %}
+          <span class="pill">{{ trace_id }}</span>
+          {% else %}
+          <span class="empty">No trace IDs associated with this job yet.</span>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section>
+        <h2>Queue Publication</h2>
+        {% if context.queue_publication is none %}
+        <p>No queue publication outbox record for this job.</p>
+        {% else %}
+        {% set publication = context.queue_publication %}
+        <div class="grid">
+          {{ card("Status", publication.status) }}
+          {{ card("Owner", publication.owner_service) }}
+          {{ card("Flow", publication.flow_type) }}
+          {{ card("Dispatch", publication.dispatch_kind) }}
+          {{ card("Publish Attempts", publication.publish_attempts) }}
+          {{ card("Available At", publication.available_at | iso) }}
+          {{ card("Published At", publication.published_at | iso if publication.published_at else "pending") }}
+          {{ card("Last Error", publication.last_error or "none") }}
+        </div>
+        {% endif %}
+      </section>
+
+      <section>
+        <h2>Timeline</h2>
+        <div class="timeline">
+          {% for item in context.timeline %}
+          <article class="timeline-item">
+            <strong>{{ item.title }}</strong>
+            <div>{{ item.detail }}</div>
+            <div class="timeline-meta">
+              {{ item.occurred_at | iso }}
+              {% for extra in (item.service_name, item.trace_id, item.attempt_id) if extra %}
+              | {{ extra }}
+              {% endfor %}
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section>
+        <h2>Attempts</h2>
+        <table>
+          <thead>
+            <tr><th>Attempt</th><th>Status</th><th>Fallback</th><th>Versions</th><th>Error</th></tr>
+          </thead>
+          <tbody>
+            {% for attempt in context.attempts %}
+            <tr>
+              <td><strong>{{ attempt.attempt_id }}</strong><br />#{{ attempt.attempt_number }}</td>
+              <td>{{ attempt.status }}</td>
+              <td>{{ (attempt.fallback_reason or "used") if attempt.fallback_used else "none" }}</td>
+              <td><pre>{{ attempt | versions | pretty }}</pre></td>
+              <td class="{{ 'danger' if attempt.error_code else '' }}"><pre>{{ attempt | error | pretty }}</pre></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Result</h2>
+        {% if context.result is none %}
+        <p>No result persisted yet.</p>
+        {% else %}
+        <div class="grid">
+          {{ card("Status", context.result.status) }}
+          {{ card("Engine", context.result.engine_used) }}
+          {{ card("Confidence", context.result.confidence) }}
+          {{ card("Latency", context.result.total_latency_ms ~ " ms") }}
+        </div>
+        <div class="card" style="margin-top: 14px;">
+          <div class="label">Payload</div>
+          <div class="value">{{ context.result.payload }}</div>
+        </div>
+        {% endif %}
+      </section>
+
+      <section>
+        <h2>Dead Letters</h2>
+        {% if context.dead_letters %}
+        <table>
+          <thead>
+            <tr><th>DLQ Event</th><th>Reason</th><th>Trace</th><th>Payload</th></tr>
+          </thead>
+          <tbody>
+            {% for record in context.dead_letters %}
+            <tr>
+              <td>{{ record.dlq_event_id }}</td>
+              <td>{{ record.reason_code }}: {{ record.reason_message }}</td>
+              <td>{{ record.trace_id }}</td>
+              <td><pre>{{ record.payload_snapshot | pretty }}</pre></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p>No dead-letter records for this job.</p>
+        {% endif %}
+      </section>
+
+      <section>
+        <h2>Audit Events</h2>
+        <table>
+          <thead>
+            <tr><th>When</th><th>Event</th><th>Trace</th><th>Metadata</th></tr>
+          </thead>
+          <tbody>
+            {% for event in context.audit_events %}
+            <tr>
+              <td>{{ event.created_at | iso }}</td>
+              <td>{{ event.event_type }}</td>
+              <td>{{ event.trace_id }}</td>
+              <td><pre>{{ (event.metadata or {}) | pretty }}</pre></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Telemetry</h2>
+        <p class="section-intro">Grouped by service so it is easier to separate API orchestration from worker execution.</p>
+        <div class="grid">
+          {% for service, events in services.items() %}
+          <article class="card">
+            <div class="label">{{ service }}</div>
+            <div class="value">
+              {%- for kind in ("log", "metric", "span") -%}
+              {{ kind }}s {{ events | selectattr("kind", "equalto", kind) | list | length }}{{ "" if loop.last else " | " }}
+              {%- endfor -%}
+            </div>
+          </article>
+          {% else %}
+          <p class="empty">No telemetry persisted for this job.</p>
+          {% endfor %}
+        </div>
+        {% for service, events in services.items() %}
+        <article class="card" style="margin-top: 14px;">
+          <h3>{{ service }}</h3>
+          <table>
+            <thead>
+              <tr><th>When</th><th>Kind</th><th>Operation</th><th>Detail</th></tr>
+            </thead>
+            <tbody>
+              {% for event in events %}
+              <tr>
+                <td>{{ event.occurred_at | iso }}</td>
+                <td>{{ event.kind }}</td>
+                <td>{{ event.operation or "" }}</td>
+                <td><pre>{{ event | detail | pretty }}</pre></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </article>
+        {% endfor %}
+      </section>
+
+      <section>
+        <h2>Artifacts</h2>
+        <p class="section-intro">The preview column is derived at read time and never exposes raw OCR, prompt or response payloads.</p>
+        {% if context.artifacts %}
+        <table>
+          <thead>
+            <tr><th>Artifact</th><th>Page</th><th>Storage</th><th>Retention</th><th>Metadata</th><th>Preview</th></tr>
+          </thead>
+          <tbody>
+            {% for artifact in context.artifacts %}
+            <tr>
+              <td><strong>{{ artifact.artifact_type }}</strong><br />{{ artifact.artifact_id }}</td>
+              <td>{{ "-" if artifact.page_number is none else artifact.page_number }}</td>
+              <td>{{ artifact.storage_bucket }}/{{ artifact.storage_object_key }}</td>
+              <td>{{ artifact.retention_until | iso }}</td>
+              <td><pre>{{ (artifact.metadata or {}) | pretty }}</pre></td>
+              <td><pre>{{ artifact.preview_text or "" }}</pre></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p>No artifacts persisted yet.</p>
+        {% endif %}
+      </section>
+    </main>
+  </body>
+</html>

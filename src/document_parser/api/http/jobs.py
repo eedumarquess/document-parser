@@ -1,0 +1,121 @@
+"""Submission, status, result, reprocessing and dead letter replay."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Body, Depends, File, Form, UploadFile
+
+from ...kernel.constants import DEFAULT_REQUESTED_MODE, JobStatus
+from ...kernel.errors import ValidationError
+from ...kernel.serialization import Record
+from ..bootstrap import Api
+from ..responses import JobResponse, ResultResponse, SubmitAndWaitResponse
+from ..submission import Submission, UploadedFile
+from ..submit_and_wait import SubmitDocumentAndWait
+from .rendering import JsonResponse
+from .request_context import Context
+
+
+class ReasonRequest(Record):
+    reason: str = ""
+
+
+ReasonBody = Annotated[ReasonRequest, Body(default_factory=ReasonRequest)]
+
+
+async def _read_submission(
+    _: Context,  # a wrong header is reported before a missing file
+    file: Annotated[UploadFile | None, File(description="PDF, JPEG or PNG. Required.")] = None,
+    requested_mode: Annotated[str, Form(alias="requestedMode")] = DEFAULT_REQUESTED_MODE,
+    force_reprocess: Annotated[
+        str, Form(alias="forceReprocess", description='"true" ignores compatible results.')
+    ] = "false",
+) -> Submission:
+    if file is None:
+        raise ValidationError("file is required")
+    return Submission(
+        file=UploadedFile(
+            original_name=file.filename or "",
+            mime_type=file.content_type or "application/octet-stream",
+            content=await file.read(),
+        ),
+        requested_mode=requested_mode,
+        force_reprocess=force_reprocess == "true",
+    )
+
+
+SubmissionForm = Annotated[Submission, Depends(_read_submission)]
+
+
+def _job_response(job: JobResponse) -> JsonResponse:
+    """202 while the job waits for processing, 201 when a compatible result was reused."""
+    return JsonResponse(job, 202 if job.status == JobStatus.PUBLISH_PENDING else 201)
+
+
+def jobs_router(api: Api) -> APIRouter:
+    router = APIRouter()
+
+    @router.post(
+        "/v1/parsing/jobs",
+        tags=["Jobs"],
+        summary="Submit a document for asynchronous processing",
+        status_code=202,
+        response_model=JobResponse,
+        responses={201: {"model": JobResponse, "description": "A compatible result was reused"}},
+    )
+    async def submit(context: Context, submission: SubmissionForm) -> JsonResponse:
+        return _job_response(await api.submit.execute(submission, context))
+
+    @router.get(
+        "/v1/parsing/jobs/{jobId}",
+        tags=["Jobs"],
+        summary="Get processing job status",
+        response_model=JobResponse,
+    )
+    async def get_status(jobId: str, context: Context) -> JsonResponse:
+        return JsonResponse(await api.get_status.execute(jobId, context))
+
+    @router.get(
+        "/v1/parsing/jobs/{jobId}/result",
+        tags=["Results"],
+        summary="Get the final processing result for a job",
+        response_model=ResultResponse,
+    )
+    async def get_result(jobId: str, context: Context) -> JsonResponse:
+        return JsonResponse(await api.get_result.execute(jobId, context))
+
+    @router.post(
+        "/v1/parsing/jobs/{jobId}/reprocess",
+        tags=["Jobs"],
+        summary="Create a new processing job for an existing document",
+        status_code=202,
+        response_model=JobResponse,
+    )
+    async def reprocess(jobId: str, context: Context, body: ReasonBody) -> JsonResponse:
+        return _job_response(await api.reprocess.execute(jobId, body.reason, context))
+
+    @router.post(
+        "/v1/parsing/dead-letters/{dlqEventId}/replay",
+        tags=["Dead Letters"],
+        summary="Replay a dead-letter event into a new processing job",
+        status_code=202,
+        response_model=JobResponse,
+    )
+    async def replay(dlqEventId: str, context: Context, body: ReasonBody) -> JsonResponse:
+        return _job_response(await api.replay.execute(dlqEventId, body.reason, context))
+
+    return router
+
+
+def dev_convenience_router(submit_and_wait: SubmitDocumentAndWait) -> APIRouter:
+    router = APIRouter()
+
+    @router.post(
+        "/v1/dev/parsing/jobs/submit-and-wait",
+        tags=["Jobs"],
+        summary="Dev-only helper that submits a file and waits for a terminal result",
+        response_model=SubmitAndWaitResponse,
+    )
+    async def submit_document_and_wait(context: Context, submission: SubmissionForm) -> JsonResponse:
+        return JsonResponse(await submit_and_wait.execute(submission, context))
+
+    return router
