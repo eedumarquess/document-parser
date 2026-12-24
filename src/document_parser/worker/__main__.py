@@ -6,7 +6,7 @@ from ..infrastructure.shutdown import stop_on_signal
 from .bootstrap import worker_from_env
 
 
-async def main() -> None:
+async def run() -> None:
     worker = worker_from_env()
     stop = stop_on_signal()
     try:
@@ -16,5 +16,9 @@ async def main() -> None:
         await worker.stop()
 
 
+def main() -> None:
+    asyncio.run(run())
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

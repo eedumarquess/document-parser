@@ -14,38 +14,39 @@ permissions:
 jobs:
   quality-and-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Enable Corepack
-        run: corepack enable
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
         with:
-          node-version: '22'
-          cache: 'pnpm'
+          enable-cache: true
 
       - name: Install dependencies
-        run: corepack pnpm install --frozen-lockfile
+        run: uv sync --locked
 
       - name: Lint
-        run: corepack pnpm lint
+        run: uv run ruff check
+
+      - name: Format
+        run: uv run ruff format --check
 
       - name: Typecheck
-        run: corepack pnpm typecheck
+        run: uv run mypy
 
-      - name: Domain tests
-        run: corepack pnpm test:domain
+      - name: Tests
+        run: uv run pytest
 
-      - name: Application tests
-        run: corepack pnpm test:application
+  docker-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
 
-      - name: Contract tests
-        run: corepack pnpm test:contracts
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: E2E tests
-        run: corepack pnpm test:e2e
+      - name: Build image
+        run: docker build -t document-parser .
