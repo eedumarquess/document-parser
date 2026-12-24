@@ -10,14 +10,14 @@ O contexto foi ativado pelo [ADR 0001](../adr/0001-ativar-template-management.md
 
 | Parte | Local | Papel |
 | --- | --- | --- |
-| Domínio | `packages/template-management/src/domain` | `TemplateRecord`/`TemplateVersion`, ciclo de vida, validação, classificador e extrator de campos (funções puras, sem NestJS) |
-| Aplicação | `packages/template-management/src/application` | Casos de uso `Create`, `SaveDraft`, `Publish`, `Archive`, `Get`, `List` e `ClassifyDocumentByTemplate`, com as portas (`TemplateRepositoryPort`, relógio, ids, autorização, auditoria) |
-| Persistência | `packages/template-management/src/adapters` | `InMemoryTemplateRepository` e `MongoTemplateRepository` (coleção `templates`) |
-| Administração | `apps/orchestrator-api` (`TemplatesController`, `TemplateAdministrationService`) | Rotas HTTP `/v1/templates` e ligação dos casos de uso com o relógio, os ids e a auditoria da API |
-| Classificação | `apps/document-processing-worker` (`TemplateClassificationStage`, `TemplateManagementClassificationAdapter`) | Roda depois da extração, anexa `templateMatch` ao `ProcessingOutcome` e aplica o modo configurado |
-| Snapshot | `packages/shared-kernel` (`TemplateMatchSnapshot`) e `ProcessingResultRecord.templateMatch` | Contrato do resultado, compartilhado entre API e worker |
+| Domínio | `templates/template.py`, `classifier.py`, `field_extractor.py`, `text_folding.py` | `TemplateRecord`/`TemplateVersion`, ciclo de vida, validação, classificador e extrator de campos (funções puras) |
+| Aplicação | `templates/use_cases.py`, `ports.py` | `TemplateAdministration` (criar, salvar rascunho, publicar, arquivar, consultar) e `DocumentClassifier` |
+| Persistência | `templates/repositories.py` | `InMemoryTemplateRepository` e `MongoTemplateRepository` (coleção `templates`) |
+| Administração | `api/http/templates_api.py`, `api/template_administration.py` | Rotas HTTP `/v1/templates` e auditoria da API |
+| Classificação | `worker/template_stage.py` (`TemplateClassificationStage`) | Roda depois da extração, anexa `templateMatch` ao `ProcessingOutcome` e aplica o modo configurado |
+| Snapshot | `TemplateMatchSnapshot` | Contrato do resultado, compartilhado entre API e worker |
 
-Os apps não reimplementam regra de template. O teste `apps/orchestrator-api/tests/contracts/template-management-guardrails.spec.ts` protege essa fronteira.
+Os caminhos são relativos a `src/document_parser/`. A API e o worker não reimplementam regra de template.
 
 ## Linguagem
 
@@ -52,8 +52,8 @@ Os erros seguem o envelope padrão: `VALIDATION_ERROR` 400, `AUTHORIZATION_ERROR
    - `disabled` (padrão): não faz nada, e o resultado sai idêntico ao do MVP;
    - `optional`: classifica e anexa `templateMatch`, inclusive quando o status é `UNKNOWN` ou `AMBIGUOUS`;
    - `required`: com `UNKNOWN` ou `AMBIGUOUS`, lança `FatalFailureError` (metadados `templateStatus` e `templateReason`). O job vai para `FAILED` e o evento para a DLQ. Depois de cadastrar ou publicar o template, o replay da DLQ reprocessa o documento.
-3. Se faltar algum campo obrigatório, entra o warning `TEMPLATE_REQUIRED_FIELD_MISSING` e o job vira `PARTIAL` pela `ProcessingOutcomePolicy`.
-4. `ProcessingResultEntity` copia o `templateMatch`, e `GET /v1/parsing/jobs/{jobId}/result` o expõe quando ele existe.
+3. Se faltar algum campo obrigatório, entra o warning `TEMPLATE_REQUIRED_FIELD_MISSING` e o job vira `PARTIAL` por `decide_outcome_status`.
+4. O `ProcessingResult` copia o `templateMatch`, e `GET /v1/parsing/jobs/{jobId}/result` o expõe quando ele existe.
 5. A métrica `worker.template_classification.completed` é registrada com a tag `status`.
 
 No modo `real`, o worker lê a coleção `templates` com `MongoTemplateRepository`. No modo `memory`, cada processo tem seu próprio repositório em memória, então templates cadastrados pela API não chegam ao worker. Para testar o fluxo de ponta a ponta, use o modo `real`.

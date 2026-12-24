@@ -1,5 +1,7 @@
 # Reavaliacao Tecnica das Duplicacoes e Melhorias Prioritarias
 
+> Documento historico, anterior a migracao para Python ([ADR 0002](adr/0002-migrar-para-python.md)). Caminhos e nomes sao da versao NestJS.
+
 ## Status
 
 Este relatorio substitui a leitura informal feita em `2026-03-27` e consolida o estado real do repositorio em `2026-04-04`.

@@ -13,7 +13,7 @@ Capacidades realmente implementadas:
 - auditoria persistida em `audit_events`
 - registro operacional de falhas terminais em `dead_letter_events`
 - telemetria persistida em `telemetry_events`
-- retry dirigido por politica nomeada (`RetryPolicyService`)
+- retry dirigido por politica nomeada (`processing/retry_policy.py`)
 - topologia RabbitMQ com fila principal, filas de retry por TTL e broker DLQ
 - persistencia de estados operacionais em `processing_jobs` e `job_attempts`
 - `LoggingPort`
@@ -26,7 +26,7 @@ Capacidades realmente implementadas:
 - endpoint JSON `GET /v1/ops/jobs/{jobId}/context` para leitura operacional agregada
 - painel HTML `GET /ops/jobs/{jobId}` para inspecao manual
 - politica canonica de retencao para `audit_events`, `dead_letter_events`, `processing_results`, `page_artifacts` e `telemetry_events`
-- redacao centralizada por contexto com `RedactionPolicyService`
+- redacao centralizada por contexto com `kernel/redaction.py`
 - backend opcional de export via `OTLP/HTTP`, mantendo adapters locais como fallback
 
 ## Modelo persistido atual
@@ -166,7 +166,7 @@ Hoje existem dois conceitos complementares:
 Fluxo terminal atual:
 
 - o worker classifica a falha
-- decide retry ou DLQ via `RetryPolicyService`
+- decide retry ou DLQ via `processing/retry_policy.py`
 - quando a decisao e terminal, persiste `dead_letter_events` e audita `PROCESSING_FAILED`
 - em seguida a mensagem e rejeitada pelo listener com `nack(requeue = false)`, permitindo o roteamento para a DLQ do broker
 
@@ -262,7 +262,7 @@ Responsabilidades implementadas:
 
 - `AuditEventRecord` grava `metadata` sanitizado e `redactedPayload`
 - `SensitiveDataMaskingService` mascara texto antes de enviar fallback para `LLM` externo
-- `RedactionPolicyService` redige por contexto (`audit`, `log`, `dead_letter`, `artifact`)
+- `kernel/redaction.py` redige por contexto (`audit`, `log`, `dead_letter`, `artifact`)
 - a redacao tambem cobre deteccao semantica para `email`, `phone`, `cpf`, `cnpj`, `cep` e tokens longos
 - chaves tecnicamente sensiveis como `payload`, `rawText`, `rawPayload`, `promptText`, `responseText`, `buffer` e equivalentes sao sempre colapsadas
 
@@ -281,7 +281,7 @@ Responsabilidades implementadas:
 
 ## Retencao no estado atual
 
-O `RetentionPolicyService` implementa hoje:
+O `kernel/retention.py` implementa hoje:
 
 - `30 dias` para documento original
 - `180 dias` para `audit_events`
@@ -313,19 +313,19 @@ Os adapters Mongo criam indices TTL para as colecoes com `retentionUntil`.
 
 ### Componentes que materializam o comportamento atual
 
-- `SubmitDocumentUseCase`
-- `GetJobStatusUseCase`
-- `GetProcessingResultUseCase`
-- `GetJobOperationalContextUseCase`
-- `ReprocessDocumentUseCase`
-- `ProcessJobMessageUseCase`
-- `RetryPolicyService`
-- `RabbitMqJobPublisherAdapter`
-- `RabbitMqProcessingJobListener`
-- `ReplayDeadLetterUseCase`
-- `ArtifactPreviewService`
-- `RedactionPolicyService`
-- `RetentionPolicyService`
+- `SubmitDocument`
+- `GetJobStatus`
+- `GetProcessingResult`
+- `GetOperationalContext`
+- `ReprocessDocument`
+- `ProcessJobMessage`
+- `processing/retry_policy.py`
+- `RabbitMqJobPublisher`
+- `RabbitMqJobListener`
+- `ReplayDeadLetter`
+- `describe_artifact`
+- `kernel/redaction.py`
+- `kernel/retention.py`
 - adapters locais de observabilidade
 - adapters `OTLP/HTTP` de observabilidade
 - adapters fan-out de observabilidade com persistencia consultavel em `telemetry_events`
@@ -374,7 +374,7 @@ Este documento estara coerente com o codigo enquanto todos os itens abaixo forem
 - observabilidade continuar exposta por `LoggingPort`, `MetricsPort` e `TracingPort`
 - a telemetria consultavel continuar persistida em `TelemetryEventRecord`
 - o runtime aceitar `local` e `otlp` com fallback automatico para local
-- retry continuar governado por `RetryPolicyService`
+- retry continuar governado por `processing/retry_policy.py`
 - os adapters remotos de LLM continuarem com timeout, concorrencia controlada e retry proprio
 - falha terminal continuar produzindo `dead_letter_events` e rejeicao para a DLQ do broker
-- a retencao continuar centralizada em `RetentionPolicyService`
+- a retencao continuar centralizada em `kernel/retention.py`

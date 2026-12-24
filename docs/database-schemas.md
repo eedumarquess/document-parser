@@ -215,7 +215,7 @@ As previas de artefatos sao calculadas em leitura e devem excluir `rawText`, `ra
 
 ## `templates`
 
-Colecao do contexto `Template Management` (ADR 0001), mantida por `packages/template-management` (`MongoTemplateRepository`). A API escreve (`/v1/templates`); o worker so le os templates publicados para classificar.
+Colecao do contexto `Template Management` (ADR 0001), mantida por `document_parser.templates` (`MongoTemplateRepository`). A API escreve (`/v1/templates`); o worker so le os templates publicados para classificar.
 
 | Campo | Tipo | Obrigatorio | Descricao |
 | --- | --- | --- | --- |

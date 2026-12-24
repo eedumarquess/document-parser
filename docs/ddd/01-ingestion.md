@@ -100,7 +100,7 @@ Estados de responsabilidade direta da API:
 
 ## Casos de uso principais
 
-### `SubmitDocumentUseCase`
+### `SubmitDocument`
 
 Sequencia esperada:
 
@@ -151,7 +151,7 @@ Exemplos de nomes esperados:
 
 O contexto de `Ingestion` ja tem uma base funcional no `orchestrator-api`:
 
-- `SubmitDocumentUseCase` ja valida upload, calcula `hash`, persiste `Document`, cria `ProcessingJob`, cria `JobAttempt`, publica em fila e fecha o fluxo de deduplicacao
+- `SubmitDocument` ja valida upload, calcula `hash`, persiste `Document`, cria `ProcessingJob`, cria `JobAttempt`, publica em fila e fecha o fluxo de deduplicacao
 - `DocumentAcceptancePolicy`, `CompatibilityKey` e `CompatibleResultReusePolicy` ja possuem cobertura inicial de testes
 - existe E2E cobrindo upload valido, consulta de status e consulta de resultado
 
@@ -180,7 +180,7 @@ Os gaps mais relevantes para fechar este contexto contra o desenho alvo deste do
 
 ### Etapa 2: fechar a fatia de dominio e aplicacao
 
-1. Refatorar `SubmitDocumentUseCase` para espelhar os passos nomeados deste documento.
+1. Refatorar `SubmitDocument` para espelhar os passos nomeados deste documento.
    Extrair metodos como `validateUploadedFileConstraints`, `calculateDocumentHash`, `findExistingDocumentByHash`, `findCompatibleResultForSubmission`, `storeOriginalDocumentBinary`, `createProcessingJobForSubmission`, `createFirstAttemptWhenQueueing` e `publishProcessingJobRequested`.
 2. Tornar explicita a transicao de estados de `Ingestion`.
    O job deve deixar rastros claros de `VALIDATED`, `STORED`, `DEDUPLICATED` e `QUEUED`, inclusive no fluxo de reprocessamento.
@@ -198,13 +198,13 @@ Os gaps mais relevantes para fechar este contexto contra o desenho alvo deste do
 3. Criar adapter de `RabbitMQ` para `JobPublisherPort` com o payload minimo oficial do contexto.
 4. Implementar `UnitOfWorkPort` para o conjunto de operacoes no banco.
    Publicacao em fila deve acontecer apenas apos `commit` bem-sucedido.
-5. Ajustar `OrchestratorApiModule` para selecionar adapters reais por configuracao, mantendo os `in-memory` apenas para testes e bootstrap local.
+5. Ajustar `dependencies_from_env` para selecionar adapters reais por configuracao, mantendo os `in-memory` apenas para testes e bootstrap local.
 
 ### Etapa 4: fechar a cobertura de testes que falta
 
 1. Expandir testes de dominio.
    Cobrir arquivo vazio, combinacoes limite de tamanho e paginas, e regras de reuso com `COMPLETED` e `PARTIAL`.
-2. Expandir testes de aplicacao do `SubmitDocumentUseCase`.
+2. Expandir testes de aplicacao do `SubmitDocument`.
    Cobrir reuso de `Document` por `hash`, deduplicacao com `sourceResultId`, bypass com `forceReprocess=true` e garantia de ordem `store -> save -> publish`.
 3. Criar testes de falha orientados a infraestrutura.
    Simular erro em `BinaryStoragePort`, erro em repositorio e erro em `JobPublisherPort` para validar rollback ou compensacao.
@@ -229,7 +229,7 @@ O contexto de `Ingestion` pode ser considerado fechado no MVP quando todos os it
 ## Sequencia recomendada de execucao
 
 1. Refatorar testes e contratos primeiro, sem trocar infra.
-2. Ajustar `SubmitDocumentUseCase` e o modelo de estados.
+2. Ajustar `SubmitDocument` e o modelo de estados.
 3. Introduzir `CompatibleResultLookupPort` e `UnitOfWorkPort`.
 4. Implementar adapters reais de `MongoDB`, `MinIO` e `RabbitMQ`.
 5. Fechar contract tests e E2E com a infraestrutura real ou containerizada.

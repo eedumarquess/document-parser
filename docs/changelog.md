@@ -4,6 +4,27 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2026-12-23] - Migracao de NestJS para Python
+
+### Changed
+
+- A API e o worker foram portados para Python 3.12 (FastAPI, aio-pika, PyMongo e `uv`) no pacote `document_parser`, com as mesmas rotas, filas e colecoes. O TypeScript foi removido. Motivos, diferencas e problemas conhecidos: [ADR 0002](adr/0002-migrar-para-python.md).
+- Um `docker-compose.yml` unico substitui `docker-compose.local.yml` e `docker-compose.dev.yml`. Ele sobe tudo ou so a infraestrutura, com portas configuraveis e o MongoDB ja em replica set.
+- A imagem Docker e unica: `document_parser.api` (padrao) ou `document_parser.worker` como comando.
+- `scripts/smoke.py` substitui `corepack pnpm smoke:local`.
+- O CI roda `ruff`, `mypy`, `pytest` e o build da imagem. O workflow `Real Infra Contracts` usa o `docker-compose.yml` e tambem testa Poppler e Tesseract.
+
+### Fixed
+
+- `GET /ops/jobs/{jobId}` devolvia 500 no modo `real`.
+- O worker parava de consumir quando iniciava com mensagens ja na fila.
+- Uma tentativa cuja publicacao falhava ficava presa em `PUBLISH_PENDING`.
+- Uma queda do RabbitMQ ou do MongoDB podia derrubar os processos.
+
+### Technical Notes
+
+- As duas versoes rodaram o mesmo roteiro em modo `real`, inclusive misturadas (API de uma, worker da outra), e respostas, documentos e indices foram comparados.
+
 ## [2026-12-23] - Contratos no CI e workflow de infra real corrigido
 
 ### Changed

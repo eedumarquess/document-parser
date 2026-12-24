@@ -1,5 +1,7 @@
 # Contexto do problema: PDF real gera milhares de paginas/artefatos no contexto operacional
 
+> Documento historico, anterior a migracao para Python ([ADR 0002](adr/0002-migrar-para-python.md)). Caminhos e nomes sao da versao NestJS.
+
 ## Data e contexto
 
 - Data da observacao: 2026-04-02

@@ -111,7 +111,7 @@ Representa uma tentativa concreta de execucao do job.
 
 - `JobLifecycleService`
 - `AttemptLifecycleService`
-- `RetryPolicyService`
+- `processing/retry_policy.py`
 - `ReprocessingPolicyService`
 - `VersionStampService`
 
@@ -195,7 +195,7 @@ Exemplos de nomes esperados:
 
 1. Criar testes unitarios da maquina de estados do `ProcessingJob`.
 2. Criar testes unitarios da maquina de estados do `JobAttempt`.
-3. Criar testes da `RetryPolicyService` para erro transitorio, falha terminal e timeout.
+3. Criar testes da `processing/retry_policy.py` para erro transitorio, falha terminal e timeout.
 4. Criar testes de aplicacao do fluxo `queue -> attempt start -> result complete`.
 5. Criar testes de aplicacao do fluxo `attempt fail -> retry -> DLQ`.
 6. Criar testes de aplicacao do `ReprocessJobCommand`.
