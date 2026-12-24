@@ -16,6 +16,7 @@ from document_parser.api.submit_and_wait import WaitSettings
 from document_parser.infrastructure.dependencies import Dependencies
 from document_parser.infrastructure.memory_adapters import InMemoryJobPublisher
 from document_parser.kernel.constants import ArtifactType, JobStatus
+from document_parser.kernel.observability import InMemoryLogging
 from document_parser.kernel.records import ArtifactReference, ProcessingOutcome, TemplateMatchSnapshot
 from document_parser.processing.models import DeadLetterRecord
 from document_parser.processing.outbox import DispatcherSettings
@@ -341,15 +342,28 @@ class TestErrors:
         )
         assert (malformed.status_code, malformed.json()["errorCode"]) == (400, "VALIDATION_ERROR")
 
-    async def test_unexpected_failure(self, start: StartServer) -> None:
-        async def broken(_: bytes) -> int:
-            raise RuntimeError("unexpected")
+    async def test_unexpected_failure_is_logged_but_not_shown(
+        self, server: Server, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def broken(*_: object) -> None:
+            raise RuntimeError("db:27017 refused ana@example.com")
 
-        server: Server = await start(count_pdf_pages=broken)
-        response = await server.submit()
+        monkeypatch.setattr(server.deps.templates, "list_by_status", broken)
+        response = await server.http.get("/v1/templates", headers={"x-trace-id": "trace-500"})
         assert response.status_code == 500
-        assert response.headers["x-trace-id"]
-        assert response.json() == {"errorCode": "FATAL_FAILURE", "message": "unexpected"}
+        assert response.headers["x-trace-id"] == "trace-500"
+        assert response.json() == {"errorCode": "FATAL_FAILURE", "message": "Internal server error"}
+
+        logging = server.deps.observability.logging
+        assert isinstance(logging, InMemoryLogging)
+        entry = logging.entries[-1]
+        assert (entry.level, entry.trace_id) == ("error", "trace-500")
+        assert entry.data is not None
+        assert (entry.data["request"], entry.data["errorType"]) == ("GET /v1/templates", "RuntimeError")
+        assert entry.data["errorMessage"].endswith("refused [email]")
+        assert "in broken" in entry.data["stack"]
+        # The operational context reads the telemetry, so the stack must not reach it.
+        assert await server.deps.telemetry.list_by_trace_id("trace-500") == []
 
     async def test_default_actor(self, server: Server) -> None:
         await server.completed_job()
