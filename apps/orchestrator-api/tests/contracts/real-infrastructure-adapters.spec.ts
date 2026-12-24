@@ -55,14 +55,19 @@ describeRealInfra('Real infrastructure adapter contracts', () => {
       .withCommand(['--replSet', 'rs0', '--bind_ip_all'])
       .withWaitStrategy(Wait.forListeningPorts())
       .start();
-    const mongoUri = `mongodb://${mongoContainer.getHost()}:${mongoContainer.getMappedPort(27017)}/document-parser?replicaSet=rs0`;
+    const mongoUri = `mongodb://${mongoContainer.getHost()}:${mongoContainer.getMappedPort(27017)}/document-parser?directConnection=true`;
 
-    await mongoContainer.exec([
+    // The mapped port does not exist inside the container, so the member uses the internal
+    // address and the client connects directly instead of discovering the replica set.
+    const initiated = await mongoContainer.exec([
       'mongosh',
       '--quiet',
       '--eval',
-      `rs.initiate({_id:"rs0",members:[{_id:0,host:"${mongoContainer.getHost()}:${mongoContainer.getMappedPort(27017)}"}]})`
+      'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]}); while (!db.hello().isWritablePrimary) sleep(100);'
     ]);
+    if (initiated.exitCode !== 0) {
+      throw new Error(`Mongo replica set initiation failed: ${initiated.output}`);
+    }
 
     mongoProvider = new MongoDatabaseProvider(mongoUri);
     await waitForMongoReplicaSet(mongoProvider);
@@ -77,7 +82,7 @@ describeRealInfra('Real infrastructure adapter contracts', () => {
     audit = new MongoAuditRepositoryAdapter(mongoProvider, sessionContext);
     telemetry = new MongoTelemetryEventRepositoryAdapter(mongoProvider, sessionContext);
 
-    minioContainer = await new GenericContainer('minio/minio:RELEASE.2024-03-30T09-41-56Z')
+    minioContainer = await new GenericContainer('pgsty/minio:RELEASE.2026-08-04T00-00-00Z')
       .withExposedPorts(9000)
       .withEnvironment({
         MINIO_ROOT_USER: 'minio',
@@ -489,7 +494,7 @@ describeRealInfra('Real infrastructure adapter contracts', () => {
 
     const connection = await connectAmqp(rabbitMqUrl);
     const channel = await connection.createChannel();
-    await channel.assertQueue(queueName, { durable: true });
+    await channel.checkQueue(queueName);
     const message = await channel.get(queueName, { noAck: true });
 
     expect(message).not.toBe(false);
@@ -518,7 +523,7 @@ describeRealInfra('Real infrastructure adapter contracts', () => {
 
     const connection = await connectAmqp(rabbitMqUrl);
     const channel = await connection.createChannel();
-    await channel.assertQueue(queueName, { durable: true });
+    await channel.checkQueue(queueName);
 
     let retriedMessage = await channel.get(queueName, { noAck: true });
     for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -559,8 +564,8 @@ describeRealInfra('Real infrastructure adapter contracts', () => {
 
     const connection = await connectAmqp(rabbitMqUrl);
     const channel = await connection.createChannel();
-    await channel.assertQueue(queueName, { durable: true });
-    await channel.assertQueue(`${queueName}.dlq`, { durable: true });
+    await channel.checkQueue(queueName);
+    await channel.checkQueue(`${queueName}.dlq`);
 
     const message = await channel.get(queueName, { noAck: false });
     expect(message).not.toBe(false);

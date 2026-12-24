@@ -13,18 +13,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
+    # Os contratos de packages/template-management usam este Mongo;
+    # as specs dos apps sobem os proprios containers via testcontainers.
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Enable Corepack
+        run: corepack enable
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'pnpm'
-
-      - name: Enable Corepack
-        run: corepack enable
 
       - name: Install dependencies
         run: corepack pnpm install --frozen-lockfile

@@ -25,6 +25,7 @@ import {
   MongoPageArtifactRepositoryAdapter,
   MongoProcessingJobRepositoryAdapter,
   MongoProcessingResultRepositoryAdapter,
+  MongoQueuePublicationOutboxRepositoryAdapter,
   MongoTelemetryEventRepositoryAdapter
 } from '../../src/adapters/out/repositories/mongodb.repositories';
 import {
@@ -66,14 +67,19 @@ describeRealInfra('Document processing worker real infrastructure', () => {
       .withCommand(['--replSet', 'rs0', '--bind_ip_all'])
       .withWaitStrategy(Wait.forListeningPorts())
       .start();
-    const mongoUri = `mongodb://${mongoContainer.getHost()}:${mongoContainer.getMappedPort(27017)}/document-parser-worker?replicaSet=rs0`;
+    const mongoUri = `mongodb://${mongoContainer.getHost()}:${mongoContainer.getMappedPort(27017)}/document-parser-worker?directConnection=true`;
 
-    await mongoContainer.exec([
+    // The mapped port does not exist inside the container, so the member uses the internal
+    // address and the client connects directly instead of discovering the replica set.
+    const initiated = await mongoContainer.exec([
       'mongosh',
       '--quiet',
       '--eval',
-      `rs.initiate({_id:"rs0",members:[{_id:0,host:"${mongoContainer.getHost()}:${mongoContainer.getMappedPort(27017)}"}]})`
+      'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]}); while (!db.hello().isWritablePrimary) sleep(100);'
     ]);
+    if (initiated.exitCode !== 0) {
+      throw new Error(`Mongo replica set initiation failed: ${initiated.output}`);
+    }
 
     mongoProvider = new MongoDatabaseProvider(mongoUri);
     await waitForMongoReplicaSet(mongoProvider);
@@ -87,7 +93,7 @@ describeRealInfra('Document processing worker real infrastructure', () => {
     audit = new MongoAuditRepositoryAdapter(mongoProvider, sessionContext);
     telemetry = new MongoTelemetryEventRepositoryAdapter(mongoProvider, sessionContext);
 
-    minioContainer = await new GenericContainer('minio/minio:RELEASE.2024-03-30T09-41-56Z')
+    minioContainer = await new GenericContainer('pgsty/minio:RELEASE.2026-08-04T00-00-00Z')
       .withExposedPorts(9000)
       .withEnvironment({
         MINIO_ROOT_USER: 'minio',
@@ -131,6 +137,7 @@ describeRealInfra('Document processing worker real infrastructure', () => {
           results,
           artifacts,
           deadLetters,
+          queuePublicationOutbox: new MongoQueuePublicationOutboxRepositoryAdapter(mongoProvider, sessionContext),
           audit,
           telemetry,
           publisher,
@@ -141,6 +148,8 @@ describeRealInfra('Document processing worker real infrastructure', () => {
         })
       ]
     }).compile();
+    // Starts the outbox dispatcher, which publishes the retry attempts.
+    await moduleRef.init();
 
     listener = new RabbitMqProcessingJobListener(
       rabbitMqUrl,
@@ -156,8 +165,8 @@ describeRealInfra('Document processing worker real infrastructure', () => {
 
   afterAll(async () => {
     await listener?.close();
-    await publisher?.close();
     await moduleRef?.close();
+    await publisher?.close();
     await mongoProvider?.close();
     await rabbitMqContainer?.stop();
     await minioContainer?.stop();
@@ -218,7 +227,8 @@ describeRealInfra('Document processing worker real infrastructure', () => {
 
     const jobAttempts = await waitFor(async () => {
       const currentAttempts = await attempts.listByJobId(seed.message.jobId);
-      return currentAttempts.length === 2 ? currentAttempts : undefined;
+      const retryAttempt = currentAttempts.find((attempt) => attempt.attemptNumber === 2);
+      return retryAttempt?.status === AttemptStatus.QUEUED ? currentAttempts : undefined;
     });
 
     expect(jobAttempts).toEqual(
@@ -493,7 +503,7 @@ async function waitForQueueMessage(
   const rabbitMqUrl = `amqp://guest:guest@${rabbitMqContainer.getHost()}:${rabbitMqContainer.getMappedPort(5672)}`;
   const connection = await connectAmqp(rabbitMqUrl);
   const channel = await connection.createChannel();
-  await channel.assertQueue(queueName, { durable: true });
+  await channel.checkQueue(queueName);
 
   try {
     for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -525,7 +535,7 @@ async function purgeQueues(queueName: string, rabbitMqContainer: StartedTestCont
       `${queueName}.retry.3`,
       `${queueName}.dlq`
     ]) {
-      await channel.assertQueue(name, { durable: true });
+      await channel.checkQueue(name);
       await channel.purgeQueue(name);
     }
   } finally {

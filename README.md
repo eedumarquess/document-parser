@@ -70,6 +70,7 @@ corepack pnpm lint
 corepack pnpm typecheck
 corepack pnpm test:domain
 corepack pnpm test:application
+corepack pnpm test:contracts
 corepack pnpm test:e2e
 corepack pnpm build
 ```
@@ -302,9 +303,10 @@ Checks obrigatorios do caminho principal:
 - `corepack pnpm typecheck`
 - `corepack pnpm test:domain`
 - `corepack pnpm test:application`
+- `corepack pnpm test:contracts`
 - `corepack pnpm test:e2e`
 
-Testes reais de infraestrutura continuam opt-in:
+Testes reais de infraestrutura continuam opt-in. Exigem Docker e, para os contratos de templates, um MongoDB em `localhost:27017` (ou em `MONGODB_URI`):
 
 ```powershell
 $env:RUN_REAL_INFRA_TESTS='true'
