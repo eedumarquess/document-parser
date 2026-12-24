@@ -4,6 +4,28 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2026-12-23] - Contratos no CI e workflow de infra real corrigido
+
+### Changed
+
+- O CI de PR passou a rodar `corepack pnpm test:contracts`, incluindo os guardrails de fronteira do Template Management. Os contratos com infra real seguem no workflow separado.
+
+### Fixed
+
+- Workflow `Real Infra Contracts`: `corepack enable` agora roda antes do `setup-node` (o cache do `pnpm` falhava e nenhuma execucao chegava aos testes), e um servico `mongo:7.0` atende os contratos de `packages/template-management`.
+- Contratos reais da API e do worker: o replica set do Mongo e iniciado com o endereco interno do container e acessado com `directConnection=true`; as filas sao verificadas com `checkQueue`, sem redeclarar a topologia com argumentos diferentes.
+- O contrato de retry do worker inicializa o modulo Nest e usa o outbox no Mongo real, esperando o dispatcher levar a nova tentativa de `PENDING` para `QUEUED`.
+
+### Technical Notes
+
+- A imagem `minio/minio` foi removida do Docker Hub. Os testes usam o fork comunitario `pgsty/minio`, com versao fixa. O `docker-compose.local.yml` ainda aponta para a imagem removida.
+- Nenhum codigo de producao mudou.
+
+### Commit Contexts
+
+- `test(contracts)`
+- `ci`
+
 ## [2026-12-17] - Template Management ativado (ADR 0001)
 
 ### Added

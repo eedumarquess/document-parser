@@ -44,5 +44,8 @@ jobs:
       - name: Application tests
         run: corepack pnpm test:application
 
+      - name: Contract tests
+        run: corepack pnpm test:contracts
+
       - name: E2E tests
         run: corepack pnpm test:e2e
