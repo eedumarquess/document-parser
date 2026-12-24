@@ -1,8 +1,12 @@
 # Document Parser
 
-Parser documental assíncrono para fichas clínicas: recebe um PDF ou uma imagem, faz OCR, usa um LLM só nos trechos duvidosos e devolve o texto consolidado com marcações semânticas (`[marcado]`, `[manuscrito]`, `[ilegivel]`).
+Parser documental assíncrono para fichas clínicas: recebe um PDF, faz OCR, devolve o texto consolidado e, com templates, extrai os campos.
 
 Feito em Python 3.12 com FastAPI, RabbitMQ, MongoDB, MinIO, Poppler e Tesseract.
+
+**Para usar o sistema, leia o [manual do usuário](docs/manual-do-usuario.md).**
+
+> **Limitações atuais:** PNG e JPEG são aceitos no envio, mas ainda não passam pelo OCR. A detecção de manuscrito e checkbox e o fallback para LLM existem na pipeline, mas só são acionados por marcadores de teste no texto, não por documentos reais.
 
 ## Rodar
 
@@ -67,7 +71,7 @@ flowchart LR
 
 1. A API valida tipo, tamanho (50 MB) e número de páginas (10), calcula o hash e guarda o original.
 2. Documento, job, tentativa e mensagem são gravados na mesma transação (*transactional outbox*). Um dispatcher publica a mensagem na fila.
-3. O worker renderiza as páginas, faz o OCR e avalia a qualidade. Trechos ilegíveis ou ambíguos vão para o LLM com os dados pessoais mascarados.
+3. O worker renderiza as páginas, faz o OCR e avalia a qualidade. Os trechos que a pipeline marca como duvidosos vão para o LLM, com e-mails, telefones e CPFs mascarados (veja as limitações acima).
 4. O resultado termina como `COMPLETED` ou `PARTIAL` (com `warnings`). Falhas transitórias são repetidas. As definitivas viram dead letters, que podem ser reprocessadas.
 5. O mesmo documento, com as mesmas versões e modo, reaproveita o resultado anterior. `forceReprocess=true` ignora o reaproveitamento.
 

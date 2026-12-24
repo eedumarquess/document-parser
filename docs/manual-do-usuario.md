@@ -1,0 +1,240 @@
+# Manual do Document Parser
+
+O Document Parser lê um PDF e devolve o texto dele. Se você cadastrar um modelo do documento (template), ele também separa os campos, como nome, data e peso.
+
+Tudo roda no seu computador. Este manual usa só o navegador e um terminal.
+
+**Neste manual**
+
+- [O que ele faz hoje](#o-que-ele-faz-hoje)
+- [Começar em 5 minutos](#começar-em-5-minutos)
+- [Abrir e fechar](#abrir-e-fechar)
+- [Enviar um documento](#enviar-um-documento)
+- [Entender o resultado](#entender-o-resultado)
+- [Quando um documento falha](#quando-um-documento-falha)
+- [Separar os campos com um template](#separar-os-campos-com-um-template)
+- [Seus dados](#seus-dados)
+- [Problemas comuns](#problemas-comuns)
+
+## O que ele faz hoje
+
+| Documento | Funciona? |
+| --- | --- |
+| PDF com texto impresso, inclusive escaneado | Sim |
+| Foto ou imagem (PNG, JPEG) | **Não.** O envio é aceito, mas o resultado vem com caracteres sem sentido. Converta para PDF antes |
+| Letra de mão | Não. O texto pode sair errado, sem aviso |
+| Quadradinhos marcados à caneta | Não são reconhecidos |
+
+Limites: até 10 páginas e 50 MB por arquivo, em português.
+
+Confira sempre o texto com o original antes de usar em algo importante.
+
+## Começar em 5 minutos
+
+Você precisa do Docker. No Windows, ele pode estar no Docker Desktop ou dentro do WSL.
+
+1. Abra o PowerShell na pasta do projeto e rode o comando do seu caso:
+
+   ```powershell
+   wsl docker compose up --build    # Docker dentro do WSL
+   docker compose up --build        # Docker Desktop
+   ```
+
+   A primeira vez leva alguns minutos. Deixe essa janela aberta.
+
+2. Abra <http://localhost:3000/docs>. É a tela de uso do sistema.
+3. Clique em **`/v1/dev/parsing/jobs/submit-and-wait`** e depois em **Try it out**.
+4. Em **file**, escolha o arquivo [`docs/manual/ficha-exemplo.pdf`](manual/ficha-exemplo.pdf), que tem dados fictícios.
+5. Clique em **Execute**. Em poucos segundos o texto aparece em **Server response**, no campo `payload`.
+
+![Tela de envio com o resultado do documento de exemplo](manual/envio.png)
+
+## Abrir e fechar
+
+**Para abrir:** o mesmo comando, sem `--build`. Use `--build` de novo só quando o código mudar.
+
+**Para fechar:** pressione **Ctrl+C** na janela do PowerShell. Seus documentos e resultados continuam guardados para a próxima vez.
+
+Se o Docker está no WSL, não feche a janela enquanto usa: sem ela, o WSL desliga sozinho depois de um tempo e o sistema para junto.
+
+## Enviar um documento
+
+Há dois jeitos, e os dois aceitam as mesmas opções:
+
+| Rota | Quando usar |
+| --- | --- |
+| `POST /v1/dev/parsing/jobs/submit-and-wait` | Para testar: envia, espera e já mostra o resultado |
+| `POST /v1/parsing/jobs` | Para integrar com outro programa: devolve um `jobId` na hora, e você busca o resultado depois |
+
+Com o segundo jeito, copie o `jobId` da resposta e use:
+
+1. `GET /v1/parsing/jobs/{jobId}` para ver o andamento;
+2. `GET /v1/parsing/jobs/{jobId}/result` para pegar o texto. Antes de terminar, ele responde `Processing result not available yet`.
+
+### Opções
+
+- **forceReprocess:** escreva `true` para ler o documento de novo. Sem isso, um arquivo que já foi processado devolve o resultado guardado (`reusedResult: true`).
+- **requestedMode**, **x-role**, **x-trace-id** e **x-actor-id:** pode deixar como estão.
+
+### Pelo terminal
+
+Se você tem o [uv](https://docs.astral.sh/uv/), este comando envia o arquivo e mostra o resultado:
+
+```powershell
+python -m uv run python scripts/smoke.py C:\caminho\arquivo.pdf
+```
+
+## Entender o resultado
+
+| Campo | O que quer dizer |
+| --- | --- |
+| `payload` | O texto do documento. As páginas são separadas por uma linha em branco |
+| `status` | `COMPLETED`: leu tudo. `PARTIAL`: há texto, mas falta algo; veja `warnings` |
+| `warnings` | O motivo de um `PARTIAL` |
+| `confidence` | Não use para medir a qualidade: fica em 0,95 sempre que todas as páginas têm texto, certo ou errado |
+| `templateMatch` | Os campos separados, se você ligou os [templates](#separar-os-campos-com-um-template) |
+
+Os avisos que podem aparecer em um PDF:
+
+- **`ILLEGIBLE_CONTENT`**: uma página não tem texto legível. No lugar dela aparece `[ilegivel]`.
+- **`TEMPLATE_REQUIRED_FIELD_MISSING`**: faltou um campo obrigatório do template, ou o valor dele é inválido.
+
+Enquanto o documento não termina, o andamento é `PUBLISH_PENDING` ou `QUEUED` (na fila) e depois `PROCESSING` (lendo). Se terminar em `FAILED`, veja a próxima seção.
+
+## Quando um documento falha
+
+No `submit-and-wait`, a falha aparece como `Processing job failed before a result became available`, com o `jobId` ao lado.
+
+Abra `http://localhost:3000/ops/jobs/` seguido do `jobId`. Essa página mostra tudo o que aconteceu com o documento. O motivo da falha fica no quadro **Summary**, em **Error**.
+
+![Painel de um documento em branco que falhou](manual/painel.png)
+
+| Mensagem | O que fazer |
+| --- | --- |
+| `No usable payload after OCR and allowed fallbacks` | Nenhuma página tem texto legível. Escaneie de novo, com mais nitidez |
+| `Document did not match any published template` | O modo `required` está ligado e nenhum template serviu. Cadastre o template e repita |
+
+Falhas passageiras são repetidas sozinhas, até 3 tentativas. Para repetir você mesmo:
+
+- **Qualquer documento:** use `POST /v1/parsing/jobs/{jobId}/reprocess`.
+- **Um que falhou:** use `POST /v1/parsing/dead-letters/{dlqEventId}/replay`. O `dlqEventId` está no painel, na tabela **Dead Letters**, coluna **DLQ Event**. Cada falha só pode ser repetida uma vez por aqui.
+
+As duas pedem um motivo no corpo, como `{"reason": "escaneado de novo"}`, e criam um `jobId` novo com o mesmo arquivo. Se você tem um arquivo melhor, envie-o como um documento novo.
+
+## Separar os campos com um template
+
+O template diz como reconhecer um tipo de documento e quais campos procurar. O sistema acha um campo pelo rótulo seguido de dois-pontos, como em `Paciente: Maria`.
+
+### 1. Ligar
+
+Os templates vêm desligados. Crie na pasta do projeto um arquivo chamado `.env` com esta linha:
+
+```text
+TEMPLATE_CLASSIFICATION_MODE=optional
+```
+
+Pare com **Ctrl+C** e abra o sistema de novo.
+
+- `optional`: separa os campos quando reconhece o documento.
+- `required`: também faz falhar os documentos que nenhum template reconhece.
+- `disabled`: desliga.
+
+### 2. Cadastrar
+
+Em `POST /v1/templates`, clique em **Try it out**, troque o texto do corpo por este e clique em **Execute**:
+
+```json
+{
+  "name": "Ficha de atendimento",
+  "draft": {
+    "matchingRules": {
+      "requiredAnchors": ["ficha de atendimento"],
+      "optionalAnchors": [],
+      "minScore": 0
+    },
+    "fields": [
+      { "key": "paciente", "label": "Paciente", "type": "TEXT", "required": true },
+      { "key": "nascimento", "label": "Nascimento", "aliases": ["Data de nascimento"], "type": "DATE", "required": true },
+      { "key": "peso", "label": "Peso", "type": "NUMBER", "required": false },
+      { "key": "queixa", "label": "Queixa", "type": "TEXT", "required": false }
+    ],
+    "checkboxes": []
+  }
+}
+```
+
+- **requiredAnchors:** trechos que precisam aparecer no documento para ele ser reconhecido. Maiúsculas e acentos não fazem diferença.
+- **label** e **aliases:** o rótulo como está no papel e outras formas de escrevê-lo.
+- **type:** `TEXT`, `DATE` ou `NUMBER`. As datas saem como `1984-05-12`.
+- **required:** se o campo faltar, o resultado vira `PARTIAL`.
+
+Copie o `templateId` da resposta.
+
+### 3. Publicar
+
+Em `POST /v1/templates/{templateId}/versions/{version}/publish`, cole o `templateId`, use a versão `1` e clique em **Execute**. Só templates publicados são usados.
+
+### 4. Testar
+
+Envie o documento de exemplo com **forceReprocess** igual a `true`. Sem isso, você recebe o resultado antigo, de antes do template. A resposta agora traz os campos:
+
+```json
+"templateMatch": {
+  "status": "MATCHED",
+  "fields": [
+    { "key": "paciente", "status": "FOUND", "value": "Maria Oliveira" },
+    { "key": "nascimento", "status": "FOUND", "value": "1984-05-12" },
+    { "key": "peso", "status": "FOUND", "value": 68.4 }
+  ]
+}
+```
+
+O exemplo está resumido; a resposta real tem mais detalhes.
+
+| `status` do template | O que quer dizer |
+| --- | --- |
+| `MATCHED` | Reconheceu o documento |
+| `UNKNOWN` | Nenhum template serviu |
+| `AMBIGUOUS` | Dois templates serviram igualmente. Deixe as âncoras mais específicas |
+
+| `status` do campo | O que quer dizer |
+| --- | --- |
+| `FOUND` | Achou o valor |
+| `MISSING` | O rótulo não apareceu ou estava sem valor |
+| `INVALID` | Achou, mas não é uma data ou um número. O texto original fica em `rawValue` |
+| `ILLEGIBLE` | O valor está ilegível |
+
+### Mudar ou aposentar um template
+
+- **Mudar:** envie o novo conteúdo de `draft` em `PUT /v1/templates/{templateId}/draft` e publique a versão seguinte (`2`, `3`...). A anterior deixa de ser usada.
+- **Aposentar:** use `POST /v1/templates/{templateId}/archive`.
+
+Para experimentar sem enviar documento, cole um texto em `POST /v1/templates/classify`.
+
+## Seus dados
+
+- **Tudo fica no seu computador**, a não ser que você configure uma chave do OpenRouter ou do Hugging Face.
+- **Não há senha.** Quem conseguir abrir a página vê todos os documentos. Não coloque o sistema na internet.
+- **Prazo:** os resultados somem depois de 90 dias. Os arquivos enviados não são apagados sozinhos.
+
+Para apagar tudo, documentos, resultados e templates, sem volta:
+
+```powershell
+wsl docker compose down -v
+```
+
+## Problemas comuns
+
+| O que acontece | O que fazer |
+| --- | --- |
+| `port is already allocated` ou `address already in use` | Outro programa usa a porta. Escolha outra no arquivo `.env`: `API_PORT=3001` para a tela, `RABBITMQ_PORT=5673` ou `MONGODB_PORT=27018` para os outros. Com `API_PORT=3001`, use <http://localhost:3001/docs> |
+| A página não abre | Veja se a janela do PowerShell continua aberta e espere o sistema terminar de subir |
+| `docker` não é reconhecido | Seu Docker está no WSL: use `wsl docker` no lugar de `docker` |
+| O texto veio com símbolos sem sentido | O arquivo é uma imagem. Converta para PDF |
+| `Unsupported MIME type` | O arquivo não é PDF |
+| `Document exceeds 10 page limit` | Divida o PDF em partes de até 10 páginas |
+| `Native PDF/OCR command failed` ao enviar | O PDF está corrompido ou protegido por senha. Abra-o e salve uma cópia sem senha |
+| `Processing did not finish before the dev convenience timeout` | O documento passou de 15 segundos, mas continua sendo processado. Copie o `jobId` da resposta e use `GET /v1/parsing/jobs/{jobId}/result` |
+| `templateMatch` não aparece | Confira o `.env`, abra o sistema de novo e envie com `forceReprocess` igual a `true` |
+
+Para integrar com outros programas ou mudar o código, veja o [README](../README.md).
