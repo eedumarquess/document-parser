@@ -1,0 +1,200 @@
+"""What only the real services can prove: transactions, indexes, queue topology and the full flow."""
+
+import asyncio
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from document_parser.api.bootstrap import api_from_env
+from document_parser.api.http.app import create_app
+from document_parser.infrastructure.dependencies import Dependencies
+from document_parser.infrastructure.rabbitmq import (
+    RabbitMqJobListener,
+    dead_letter_queue_name,
+    retry_queue_name,
+)
+from document_parser.kernel.errors import TransientFailureError
+from document_parser.kernel.records import JobRequestedMessage
+from document_parser.worker.bootstrap import Worker, WorkerOptions, build_worker
+
+from ..real_infra import mongo_client, queue_name, take_message
+from ..support import build_document, build_message, queued_job
+
+pytestmark = pytest.mark.real_infra
+
+PDF_FIXTURE = Path(__file__).parents[1] / "fixtures" / "clinical-one-page.pdf"
+
+
+async def test_failed_transaction_leaves_nothing(real_deps: Dependencies) -> None:
+    async def work() -> None:
+        await real_deps.jobs.save(queued_job())
+        await real_deps.documents.save(build_document())
+        raise RuntimeError("rollback")
+
+    with pytest.raises(RuntimeError, match="rollback"):
+        await real_deps.unit_of_work.run_in_transaction(work)
+    assert await real_deps.jobs.find_by_id("job-1") is None
+    assert await real_deps.documents.find_by_id("doc-1") is None
+
+
+async def test_collections_and_ttl_indexes(real_deps: Dependencies) -> None:
+    await real_deps.documents.find_by_id("x")
+    await real_deps.jobs.find_by_id("x")
+    await real_deps.attempts.find_by_id("x")
+    await real_deps.results.find_by_job_id("x")
+    await real_deps.artifacts.list_by_job_id("x")
+    await real_deps.dead_letters.find_by_id("x")
+    await real_deps.audit.list_all()
+    await real_deps.telemetry.list_by_job_id("x")
+    await real_deps.outbox.find_by_id("x")
+    await real_deps.templates.find_by_id("x")
+
+    expiring = set()
+    async with mongo_client() as client:
+        database = client.get_default_database()
+        names = set(await database.list_collection_names())
+        for name in names:
+            indexes = await database[name].index_information()
+            if any(index.get("expireAfterSeconds") == 0 for index in indexes.values()):
+                expiring.add(name)
+    assert names - expiring == {"documents", "processing_jobs", "job_attempts", "templates"}
+    assert expiring == {
+        "processing_results",
+        "page_artifacts",
+        "dead_letter_events",
+        "audit_events",
+        "telemetry_events",
+        "queue_publication_outbox",
+    }
+
+
+async def test_messages_and_retries_reach_the_queue(real_deps: Dependencies) -> None:
+    message = build_message()
+    await real_deps.publisher.publish_requested(message)
+    assert json.loads(await take_message(queue_name())) == message.to_document()
+
+    await real_deps.publisher.publish_retry(message, 1)
+    # Held by the retry queue for 2 seconds, then delivered to the main one.
+    assert json.loads(await take_message(queue_name())) == message.to_document()
+    assert retry_queue_name(queue_name(), 1).endswith(".retry.1")
+
+
+async def test_rejected_message_goes_to_the_broker_dead_letter_queue(real_deps: Dependencies) -> None:
+    async def fail(_: JobRequestedMessage) -> None:
+        raise RuntimeError("terminal failure")
+
+    listener = RabbitMqJobListener(os.environ["RABBITMQ_URL"], queue_name(), fail)
+    await listener.start()
+    try:
+        await real_deps.publisher.publish_requested(build_message())
+        body = await take_message(dead_letter_queue_name(queue_name()))
+    finally:
+        await listener.close()
+    assert json.loads(body)["jobId"] == "job-1"
+
+
+async def test_messages_already_waiting_are_consumed_on_start(real_deps: Dependencies) -> None:
+    """The TypeScript worker never acknowledged them and stopped consuming."""
+    received: list[str] = []
+    both = asyncio.Event()
+
+    async def collect(message: JobRequestedMessage) -> None:
+        received.append(message.job_id)
+        if len(received) == 2:
+            both.set()
+
+    for job_id in ("job-1", "job-2"):
+        await real_deps.publisher.publish_requested(build_message().evolve(job_id=job_id))
+    listener = RabbitMqJobListener(os.environ["RABBITMQ_URL"], queue_name(), collect)
+    await listener.start()
+    try:
+        await asyncio.wait_for(both.wait(), 5)
+    finally:
+        await listener.close()
+    assert received == ["job-1", "job-2"]
+
+
+async def test_shutdown_waits_for_the_message_in_progress(real_deps: Dependencies) -> None:
+    started, finished = asyncio.Event(), asyncio.Event()
+
+    async def slow(_: JobRequestedMessage) -> None:
+        started.set()
+        await asyncio.sleep(0.3)
+        finished.set()
+
+    listener = RabbitMqJobListener(os.environ["RABBITMQ_URL"], queue_name(), slow)
+    await listener.start()
+    await real_deps.publisher.publish_requested(build_message())
+    await asyncio.wait_for(started.wait(), 5)
+    await listener.close()
+    assert finished.is_set()
+    with pytest.raises(TimeoutError):
+        await take_message(queue_name(), timeout_seconds=0.5)
+
+
+async def submit_and_finish(
+    real_deps: Dependencies, content: bytes, options: WorkerOptions
+) -> dict[str, Any]:
+    """Uploads through HTTP and lets a worker connected to the real queue process the job."""
+    built = build_worker(real_deps, options)
+    listener = RabbitMqJobListener(os.environ["RABBITMQ_URL"], queue_name(), built.process_job.execute)
+    worker = Worker(built.process_job, built.dispatcher, listener=listener)
+    api = api_from_env()
+    await worker.start()
+    await api.start()
+    try:
+        transport = httpx.ASGITransport(create_app(api))
+        async with httpx.AsyncClient(transport=transport, base_url="http://api") as http:
+            created = await http.post(
+                "/v1/parsing/jobs", files={"file": ("clinical.pdf", content, "application/pdf")}
+            )
+            assert created.status_code == 202, created.text
+            path = f"/v1/parsing/jobs/{created.json()['jobId']}"
+            async with asyncio.timeout(60):
+                while (status := (await http.get(path)).json()["status"]) not in (  # noqa: ASYNC110
+                    "COMPLETED",
+                    "PARTIAL",
+                    "FAILED",
+                ):
+                    await asyncio.sleep(0.1)
+            context = await http.get(f"/v1/ops/jobs/{created.json()['jobId']}/context")
+            assert context.json()["summary"]["status"] == status
+            body: dict[str, Any] = context.json()
+            return body
+    finally:
+        await api.stop()
+        await worker.stop()
+
+
+@pytest.mark.native_pdf
+async def test_real_pdf_from_upload_to_result(real_deps: Dependencies) -> None:
+    context = await submit_and_finish(real_deps, PDF_FIXTURE.read_bytes(), WorkerOptions())
+    assert context["result"]["payload"].strip()
+    assert context["queuePublication"]["status"] == "PUBLISHED"
+    assert [attempt["attemptNumber"] for attempt in context["attempts"]] == [1]
+    assert {"document-parser-orchestrator-api", "document-parser-test"} <= {
+        event["serviceName"] for event in context["telemetryEvents"]
+    }
+
+
+class UnavailableExtraction:
+    async def extract(self, *_: object) -> Any:
+        raise TransientFailureError("ocr unavailable")
+
+
+@pytest.mark.native_pdf
+async def test_retries_are_exhausted_into_the_dead_letters(
+    real_deps: Dependencies, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("document_parser.infrastructure.rabbitmq.RETRY_DELAYS_MS", (50, 100, 150))
+    context = await submit_and_finish(
+        real_deps, PDF_FIXTURE.read_bytes(), WorkerOptions(extraction=UnavailableExtraction())
+    )
+    assert context["summary"]["status"] == "FAILED"
+    assert [attempt["attemptNumber"] for attempt in context["attempts"]][-1] >= 3
+    assert context["attempts"][-1]["status"] == "MOVED_TO_DLQ"
+    assert len(context["deadLetters"]) == 1

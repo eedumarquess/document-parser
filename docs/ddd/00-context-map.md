@@ -13,27 +13,20 @@
 - `RabbitMQ` e o canal oficial de integracao assincrona
 - `MinIO` e a fonte oficial dos binarios e artefatos
 - O payload externo do MVP e texto consolidado com marcacoes semanticas e metadados minimos
-- `Template Management` ficou fora do MVP e foi ativado depois pelo ADR 0001 (`packages/template-management`, administracao em `/v1/templates`, classificacao no worker desligada por padrao)
+- `Template Management` ficou fora do MVP e foi ativado depois pelo ADR 0001 (`document_parser.templates`, administracao em `/v1/templates`, classificacao no worker desligada por padrao)
 
 ## Arquitetura base orientada a TDD
 
-Cada servico nasce com a mesma estrutura logica:
+Os dois servicos sao processos do mesmo pacote Python ([ADR 0002](../adr/0002-migrar-para-python.md)):
 
 ```text
-src/
-  domain/
-    entities/
-    value-objects/
-    services/
-    policies/
-  application/
-    commands/
-    queries/
-    use-cases/
-  adapters/
-    in/
-    out/
-  contracts/
+src/document_parser/
+  kernel/          erros, auditoria, observabilidade, redacao, retencao
+  processing/      dominio compartilhado e portas
+  templates/       contexto Template Management
+  infrastructure/  adapters de MongoDB, RabbitMQ, MinIO, Poppler e Tesseract, e versoes em memoria
+  api/             casos de uso da API; api/http traduz HTTP
+  worker/          casos de uso do worker, extraction/ e llm/
 tests/
   domain/
   application/
@@ -41,13 +34,15 @@ tests/
   e2e/
 ```
 
+Os documentos desta pasta nasceram antes do codigo. Os nomes de servicos e portas neles sao vocabulario de desenho: no codigo, as portas nao tem o sufixo `Port` e varios servicos sao funcoes.
+
 Regras de implementacao:
 
-1. Regras de negocio ficam em `domain` e devem ser exercitadas primeiro por testes unitarios.
-2. Casos de uso ficam em `application` e devem ser testados com adapters em memoria antes da infra real.
-3. Controllers HTTP, consumers de fila e clients externos ficam em `adapters`.
-4. Funcoes devem ter nomes explicitos, por exemplo `validateUploadedFileConstraints`, `calculateDocumentHash`, `decideCompatibleResultReuse`, `buildMaskedPromptForLlm`.
-5. Nada de regra de negocio em controller, consumer ou repository.
+1. Regras de negocio ficam em `processing`, `templates` e nas politicas do worker, e devem ser exercitadas primeiro por testes unitarios.
+2. Casos de uso ficam em `api` e `worker` e devem ser testados com adapters em memoria antes da infra real.
+3. Rotas HTTP ficam em `api/http`; fila, banco e clients externos ficam em `infrastructure` e `worker/llm`.
+4. Funcoes devem ter nomes explicitos, por exemplo `ensure_acceptable`, `build_compatibility_key`, `select_fallback_targets`, `mask_for_llm`.
+5. Nada de regra de negocio em rota, consumer ou repository.
 
 ## Estrategia de teste transversal
 
@@ -70,7 +65,7 @@ Regras de implementacao:
 | `Document Processing` | Core | ambos | Ativo | Governar estado do job, tentativas, retries, DLQ e reprocessamento |
 | `OCR/LLM Extraction` | Core | `document-processing-worker` | Ativo | Executar pipeline OCR -> heuristicas -> fallback LLM |
 | `Result Delivery` | Supporting | `orchestrator-api` | Ativo | Expor status, resultado e comando de reprocessamento |
-| `Template Management` | Supporting | `packages/template-management` (admin na `orchestrator-api`, classificacao no worker) | Ativo (pos-MVP, ADR 0001) | Cadastrar/publicar templates versionados e classificar o texto consolidado; `TEMPLATE_CLASSIFICATION_MODE` padrao `disabled` |
+| `Template Management` | Supporting | `document_parser.templates` (admin na `orchestrator-api`, classificacao no worker) | Ativo (pos-MVP, ADR 0001) | Cadastrar/publicar templates versionados e classificar o texto consolidado; `TEMPLATE_CLASSIFICATION_MODE` padrao `disabled` |
 | `Audit/Observability` | Generic/Transversal | ambos | Ativo | Auditoria, metricas, logs, traces, retry e DLQ |
 
 ## Relacoes entre subdominios

@@ -1,11 +1,13 @@
-node_modules/
 dist/
 coverage/
-.pnpm-store/
-*.tsbuildinfo
 .DS_Store
 .env
 .env.*
 !.env.example
-!.env.docker.dev.example
 .worktrees/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

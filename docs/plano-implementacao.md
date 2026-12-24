@@ -1,5 +1,7 @@
 # Plano de Implementacao
 
+> Documento historico, anterior a migracao para Python ([ADR 0002](adr/0002-migrar-para-python.md)). Caminhos e nomes sao da versao NestJS.
+
 ## Objetivo
 
 Construir o MVP do parser documental com dois servicos independentes, arquitetura hexagonal, TDD como estrategia principal de entrega e foco inicial em texto consolidado com marcacoes semanticas.

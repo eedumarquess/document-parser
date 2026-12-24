@@ -258,19 +258,14 @@ Paciente consciente. Checkbox febre: [marcado]. Observacao manuscrita: [manuscri
 
 O contexto de `OCR/LLM Extraction` ja tem uma base funcional no `document-processing-worker`:
 
-- `ProcessJobMessageUseCase` ja carrega `job`, `document` e `attempt`, inicia a tentativa, executa a extracao, persiste `ProcessingResult`, persiste artefatos e registra auditoria
-- `ProcessingResultEntity` ja monta o resultado canonicamente a partir de `ProcessingOutcome`, incluindo `compatibilityKey`, `confidence`, `warnings` e versoes tecnicas
-- `ProcessingOutcomePolicy` ja classifica `PARTIAL` quando o payload contem `[ilegivel]` ou quando existir qualquer `warning`
-- existe adapter padrao `SimulatedDocumentExtractionAdapter`, atras de `ExtractionPipelinePort`, para sustentar testes de aplicacao, contrato e `E2E`
-- o adapter simulado ja persiste `RENDERED_IMAGE`, `OCR_JSON` e `MASKED_TEXT`
+- `ProcessJobMessage` ja carrega `job`, `document` e `attempt`, inicia a tentativa, executa a extracao, persiste `ProcessingResult`, persiste artefatos e registra auditoria
+- `SuccessPersister` ja monta o resultado canonicamente a partir de `ProcessingOutcome`, incluindo `compatibilityKey`, `confidence`, `warnings` e versoes tecnicas
+- `decide_outcome_status` ja classifica `PARTIAL` quando o payload contem `[ilegivel]` ou quando existir qualquer `warning`
+- `OcrLlmPipeline`, atras da porta `ExtractionPipeline`, renderiza, faz `OCR`, decide e resolve fallbacks e persiste `RENDERED_IMAGE`, `OCR_JSON`, `MASKED_TEXT`, `LLM_PROMPT` e `LLM_RESPONSE`
 
 Os gaps mais relevantes para fechar este contexto contra o desenho alvo deste documento sao:
 
-- a pipeline real ainda esta colapsada em uma unica porta `ExtractionPipelinePort`, sem etapas nomeadas para renderizacao, `OCR`, mascaramento e fallback
-- ainda nao existe representacao explicita de `PageExtraction` e `FallbackTarget` no codigo
 - `fallbackReason`, `warning` e `targetLocator` ainda nao possuem taxonomia canonica no worker
-- o repositorio ainda nao persiste prompt e resposta como artefatos tecnicos dedicados
-- ainda nao existe `LLM` real em nivel de alvo nem agregacao de `confidence` por pagina ou por alvo
 - ainda nao existe golden dataset cobrindo decisao de fallback, manuscrito e marcadores semanticos
 
 ## Plano de implementacao orientado ao estado atual

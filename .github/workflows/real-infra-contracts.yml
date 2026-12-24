@@ -11,33 +11,32 @@ permissions:
 jobs:
   contracts:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
-    # Os contratos de packages/template-management usam este Mongo;
-    # as specs dos apps sobem os proprios containers via testcontainers.
-    services:
-      mongodb:
-        image: mongo:7.0
-        ports:
-          - 27017:27017
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Enable Corepack
-        run: corepack enable
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
         with:
-          node-version: '22'
-          cache: 'pnpm'
+          enable-cache: true
 
       - name: Install dependencies
-        run: corepack pnpm install --frozen-lockfile
+        run: uv sync --locked
 
-      - name: Run real infrastructure contract tests
+      - name: Install Poppler and Tesseract
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por
+
+      - name: Start MongoDB, RabbitMQ and MinIO
+        run: docker compose up -d --wait mongodb rabbitmq minio
+
+      - name: Run every test, including real infrastructure and native PDF
         env:
           RUN_REAL_INFRA_TESTS: 'true'
-        run: corepack pnpm test:contracts
+          RUN_NATIVE_PDF_TESTS: 'true'
+        run: uv run pytest
+
+      - name: Show infrastructure logs
+        if: failure()
+        run: docker compose logs --tail 200

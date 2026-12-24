@@ -1,0 +1,278 @@
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+
+from document_parser.kernel.errors import ConflictError, ValidationError
+from document_parser.kernel.records import TemplateCheckboxValue, TemplateFieldValue
+from document_parser.templates.classifier import Candidate, classify_document_text
+from document_parser.templates.field_extractor import ExtractedValues, extract_template_values
+from document_parser.templates.template import (
+    MatchingRules,
+    TemplateRecord,
+    archive_template,
+    create_template,
+    parse_template_definition,
+    publish_template_version,
+    save_draft_version,
+)
+from document_parser.templates.text_folding import fold_for_matching
+
+T0, T1, T2 = (datetime(2026, 12, 17, hour, tzinfo=UTC) for hour in (10, 11, 12))
+
+
+def definition(**changes: Any) -> dict[str, Any]:
+    return {
+        "matchingRules": {
+            "requiredAnchors": ["Ficha Clinica"],
+            "optionalAnchors": ["Paciente", "CRM"],
+            "minScore": 0.5,
+        },
+        "fields": [{"key": "patient_name", "label": "Paciente", "type": "TEXT", "required": True}],
+        "checkboxes": [{"key": "fever", "label": "febre", "required": False}],
+    } | changes
+
+
+def new_template() -> TemplateRecord:
+    return create_template(
+        template_id="tpl-1", name="  Ficha clinica  ", document_type="clinical-record", now=T0
+    )
+
+
+def with_draft(**changes: Any) -> TemplateRecord:
+    return save_draft_version(new_template(), definition(**changes), T1)
+
+
+class TestTemplate:
+    def test_starts_active_without_versions_and_with_a_trimmed_name(self) -> None:
+        template = new_template()
+        assert template.name == "Ficha clinica"
+        assert template.document_type == "clinical-record"
+        assert (template.status, template.versions, template.revision) == ("ACTIVE", [], 0)
+
+    @pytest.mark.parametrize("name", ["", "   ", "x" * 121, None, 10])
+    def test_rejects_invalid_names(self, name: object) -> None:
+        with pytest.raises(ValidationError):
+            create_template(template_id="tpl", name=name, now=T0)
+
+    def test_second_draft_replaces_the_first(self) -> None:
+        before = with_draft()
+        template = save_draft_version(before, definition(checkboxes=[]), T2)
+        [version] = template.versions
+        assert (version.version, version.status, version.checkboxes) == (1, "DRAFT", [])
+        assert (version.created_at, version.updated_at) == (T1, T2)
+        assert len(before.versions[0].checkboxes) == 1
+
+    def test_publishing_deprecates_the_previous_version(self) -> None:
+        template = publish_template_version(with_draft(), 1, T1)
+        assert template.published is not None
+        assert template.published.published_at == T1
+
+        template = save_draft_version(template, definition(checkboxes=[]), T1)
+        assert [(v.version, v.status) for v in template.versions] == [(1, "PUBLISHED"), (2, "DRAFT")]
+        template = publish_template_version(template, 2, T2)
+        assert [(v.version, v.status) for v in template.versions] == [(1, "DEPRECATED"), (2, "PUBLISHED")]
+        assert template.versions[0].deprecated_at == T2
+
+    def test_only_an_existing_draft_can_be_published(self) -> None:
+        with pytest.raises(ConflictError) as unknown:
+            publish_template_version(new_template(), 7, T1)
+        assert unknown.value.metadata == {"templateId": "tpl-1", "version": 7}
+        with pytest.raises(ConflictError) as published:
+            publish_template_version(publish_template_version(with_draft(), 1, T1), 1, T2)
+        assert published.value.metadata is not None
+        assert published.value.metadata["currentStatus"] == "PUBLISHED"
+
+    def test_published_version_needs_an_anchor_and_something_to_extract(self) -> None:
+        rules = {"requiredAnchors": [], "optionalAnchors": ["x"], "minScore": 0}
+        with pytest.raises(ValidationError, match="required anchor"):
+            publish_template_version(with_draft(matchingRules=rules), 1, T2)
+        with pytest.raises(ValidationError, match="field or checkbox"):
+            publish_template_version(with_draft(fields=[], checkboxes=[]), 1, T2)
+
+    def test_archived_template_accepts_no_draft_and_has_no_published_version(self) -> None:
+        archived = archive_template(publish_template_version(with_draft(), 1, T1), T2)
+        assert (archived.status, archived.archived_at, archived.published) == ("ARCHIVED", T2, None)
+        assert archive_template(archived, T2) is archived
+        with pytest.raises(ConflictError):
+            save_draft_version(archived, definition(), T2)
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        (
+            {
+                "fields": [{"key": "a", "label": "A", "type": "TEXT"}],
+                "checkboxes": [{"key": "a", "label": "B"}],
+            },
+            "checkboxes[0].key",
+        ),
+        ({"fields": [{"key": "Patient Name", "label": "A", "type": "TEXT"}]}, "fields[0].key"),
+        ({"fields": [{"key": "a\n", "label": "A", "type": "TEXT"}]}, "fields[0].key"),
+        ({"fields": [{"key": "a", "label": " ", "type": "TEXT"}]}, "fields[0].label"),
+        ({"fields": [{"key": "a", "label": "A", "type": "BOOLEAN"}]}, "fields[0].type"),
+        ({"fields": ["a"]}, "fields[0].type"),
+        ({"checkboxes": [None]}, "checkboxes[0].key"),
+        ({"matchingRules": {"minScore": 1.5}}, "matchingRules.minScore"),
+        ({"matchingRules": {"minScore": True}}, "matchingRules.minScore"),
+        ({"matchingRules": {"requiredAnchors": [" "]}}, "matchingRules.requiredAnchors[0]"),
+        ({"matchingRules": {"optionalAnchors": None}}, "matchingRules.optionalAnchors"),
+    ],
+)
+def test_invalid_definitions_name_the_field(changes: dict[str, Any], field: str) -> None:
+    with pytest.raises(ValidationError) as error:
+        parse_template_definition(definition(**changes))
+    assert error.value.metadata == {"field": field}
+
+
+def test_definition_limits() -> None:
+    with pytest.raises(ValidationError, match="definition is required"):
+        parse_template_definition(None)
+    checkboxes = [{"key": f"c{index}", "label": "x"} for index in range(101)]
+    with pytest.raises(ValidationError, match="at most 100 items in total"):
+        parse_template_definition(definition(checkboxes=checkboxes))
+
+
+def candidate(
+    template_id: str, required: list[str], optional: list[str] | None = None, min_score: float = 0
+) -> Candidate:
+    rules = MatchingRules(required_anchors=required, optional_anchors=optional or [], min_score=min_score)
+    return Candidate(template_id, template_id.upper(), 3, rules)
+
+
+class TestClassifier:
+    TEXT = "FICHA CLÍNICA\nPaciente: João\nCRM: 1234\nfebre: [marcado]"
+
+    def test_folding(self) -> None:
+        assert fold_for_matching("  FICHA   Clínica\n\tAção ") == "ficha clinica acao"
+
+    def test_unknown_without_published_templates(self) -> None:
+        result = classify_document_text(self.TEXT, [])
+        assert (result.status, result.reason) == ("UNKNOWN", "NO_PUBLISHED_TEMPLATES")
+
+    def test_matches_ignoring_case_and_accents(self) -> None:
+        result = classify_document_text(self.TEXT, [candidate("clinic", ["ficha clinica"])])
+        assert result.status == "MATCHED"
+        assert result.match is not None
+        assert (result.match.score, result.match.matched_anchors) == (1, ["ficha clinica"])
+
+    def test_missing_required_anchor_disqualifies(self) -> None:
+        result = classify_document_text(self.TEXT, [candidate("rx", ["laudo radiologico"])])
+        assert (result.status, result.reason) == ("UNKNOWN", "NO_TEMPLATE_MATCHED")
+        assert result.evaluations[0].missing_required_anchors == ["laudo radiologico"]
+
+    def test_score_counts_optional_anchors(self) -> None:
+        optional = ["paciente", "crm", "convenio", "leito"]
+        passing = classify_document_text(self.TEXT, [candidate("a", ["ficha clinica"], optional, 0.5)])
+        assert passing.match is not None
+        assert passing.match.score == 0.5
+        failing = classify_document_text(self.TEXT, [candidate("a", ["ficha clinica"], optional[1:], 0.5)])
+        assert failing.status == "UNKNOWN"
+
+    def test_best_score_wins(self) -> None:
+        result = classify_document_text(
+            self.TEXT,
+            [
+                candidate("generic", ["paciente"], ["convenio", "crm"]),
+                candidate("clinic", ["ficha clinica"], ["paciente", "crm"]),
+            ],
+        )
+        assert [item.candidate.template_id for item in result.evaluations] == ["clinic", "generic"]
+        assert result.status == "MATCHED"
+
+    def test_tie_is_ambiguous(self) -> None:
+        result = classify_document_text(self.TEXT, [candidate("a", ["paciente"]), candidate("b", ["crm"])])
+        assert (result.status, result.reason, result.match) == ("AMBIGUOUS", "TIED_TEMPLATES", None)
+
+    def test_anchors_match_whole_words(self) -> None:
+        assert classify_document_text("Rx de torax", [candidate("a", ["rx de tora"])]).status == "UNKNOWN"
+
+
+class TestFieldExtractor:
+    DEFINITION = parse_template_definition(
+        {
+            "fields": [
+                {
+                    "key": "patient_name",
+                    "label": "Paciente",
+                    "aliases": ["Nome do paciente"],
+                    "type": "TEXT",
+                    "required": True,
+                },
+                {"key": "birth_date", "label": "Data de nascimento", "type": "DATE", "required": True},
+                {"key": "weight", "label": "Peso", "type": "NUMBER"},
+                {"key": "doctor", "label": "Médico", "type": "TEXT"},
+                {"key": "notes", "label": "Observações", "type": "TEXT"},
+            ],
+            "checkboxes": [
+                {"key": "fever", "label": "Febre", "required": True},
+                {"key": "cough", "label": "Tosse"},
+                {"key": "allergy", "label": "Alergia"},
+            ],
+        }
+    )
+    TEXT = "\n".join(
+        [
+            "FICHA CLÍNICA",
+            "Nome do paciente: José da Silva   Data de nascimento: 04/01/2000",
+            "PESO: 72,5 kg?",
+            "medico: [manuscrito] Dra. Ana",
+            "Observações: [ilegivel]",
+            "febre: [marcado] tosse: [desmarcado]",
+        ]
+    )
+
+    def extract(self, text: str) -> ExtractedValues:
+        return extract_template_values(text, self.DEFINITION)
+
+    def field(self, key: str, text: str = TEXT) -> TemplateFieldValue:
+        return next(item for item in self.extract(text).fields if item.key == key)
+
+    def checkbox(self, key: str, text: str = TEXT) -> TemplateCheckboxValue:
+        return next(item for item in self.extract(text).checkboxes if item.key == key)
+
+    def test_text_keeps_accents_and_stops_at_the_next_label(self) -> None:
+        field = self.field("patient_name")
+        assert (field.status, field.value, field.handwritten) == ("FOUND", "José da Silva", False)
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [("04/01/2000", "2000-01-04"), ("2000-01-04", "2000-01-04"), ("4.1.26", "2026-01-04")],
+    )
+    def test_dates_become_iso(self, raw: str, expected: str) -> None:
+        field = self.field("birth_date", f"Data de nascimento: {raw}")
+        assert (field.status, field.value, field.raw_value) == ("FOUND", expected, raw)
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"), [("1.072,50", 1072.5), ("72.5", 72.5), ("-10", -10), ("1 072", 1072)]
+    )
+    def test_numbers(self, raw: str, expected: float) -> None:
+        assert self.field("weight", f"Peso: {raw}").value == expected
+
+    def test_invalid_values_keep_the_raw_text(self) -> None:
+        field = self.field("weight")
+        assert (field.status, field.value, field.raw_value) == ("INVALID", None, "72,5 kg?")
+
+    def test_handwritten_and_illegible_markers(self) -> None:
+        doctor = self.field("doctor")
+        assert (doctor.status, doctor.value, doctor.handwritten) == ("FOUND", "Dra. Ana", True)
+        notes = self.field("notes")
+        assert (notes.status, notes.value) == ("ILLEGIBLE", None)
+
+    def test_checkboxes(self) -> None:
+        assert [self.checkbox(key).status for key in ("fever", "cough", "allergy")] == [
+            "CHECKED",
+            "UNCHECKED",
+            "MISSING",
+        ]
+
+    def test_lists_required_items_that_could_not_be_read(self) -> None:
+        result = self.extract("Paciente: Maria\nData de nascimento: 31/02/2000\nfebre: [ilegivel]")
+        assert result.missing_required == ["birth_date", "fever"]
+        nothing = self.extract("texto sem rotulos")
+        assert {field.status for field in nothing.fields} == {"MISSING"}
+        assert nothing.missing_required == ["patient_name", "birth_date", "fever"]
+
+    def test_label_inside_another_word_does_not_count(self) -> None:
+        assert self.field("weight", "Superpeso: 10").status == "MISSING"

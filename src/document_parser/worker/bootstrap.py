@@ -1,0 +1,169 @@
+"""Puts the worker together: from the environment, or from explicit dependencies in the tests."""
+
+import os
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Protocol, cast
+
+import httpx
+
+from ..infrastructure.dependencies import Dependencies, dependencies_from_env
+from ..infrastructure.rabbitmq import RabbitMqJobListener
+from ..infrastructure.runtime import RuntimeResources, required_env, resolve_runtime_mode
+from ..kernel.audit import AuditRecorder
+from ..kernel.constants import Role
+from ..kernel.observability import fan_out
+from ..kernel.records import AuditActor, OutboxRecord
+from ..processing.outbox import DispatcherIdentity, OutboxDispatcher
+from ..templates.use_cases import DocumentClassifier
+from .attempt import AttemptExecutor, AttemptStarter, SuccessPersister
+from .context import ContextLoader
+from .extraction.model import LlmExtraction, OcrEngine, PageRenderer
+from .extraction.pages import DocumentOcrEngine, DocumentPageRenderer
+from .extraction.pipeline import ExtractionPipeline, OcrLlmPipeline
+from .failure_recovery import WORKER_OWNER_SERVICE, FailureRecovery
+from .llm.local import LocalHeuristicLlm
+from .llm.remote import ExecutionLimits, RemoteLlm, provider_from_env
+from .process_job import ProcessJobMessage
+from .template_stage import TemplateClassificationMode, TemplateClassificationStage
+
+_WORKER_ACTOR = AuditActor(actor_id=WORKER_OWNER_SERVICE, role=Role.OWNER)
+
+
+@dataclass(slots=True, kw_only=True)
+class WorkerOptions:
+    renderer: PageRenderer = field(default_factory=DocumentPageRenderer)
+    ocr: OcrEngine = field(default_factory=DocumentOcrEngine)
+    llm: LlmExtraction = field(default_factory=LocalHeuristicLlm)
+    template_mode: TemplateClassificationMode = "disabled"
+    extraction: ExtractionPipeline | None = None
+    """Replaces renderer, ocr and llm altogether."""
+
+
+class QueueListener(Protocol):
+    async def start(self) -> None: ...
+
+    async def close(self) -> None: ...
+
+
+@dataclass(slots=True)
+class Worker:
+    process_job: ProcessJobMessage
+    dispatcher: OutboxDispatcher
+    resources: RuntimeResources = field(default_factory=RuntimeResources)
+    listener: QueueListener | None = None
+
+    async def start(self) -> None:
+        self.dispatcher.start()
+        if self.listener is not None:
+            await self.listener.start()
+
+    async def stop(self) -> None:
+        """First the queue, then the pending publications, then the connections."""
+        if self.listener is not None:
+            await self.listener.close()
+        await self.dispatcher.stop()
+        await self.resources.close_all()
+
+
+def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Worker:
+    options = options or WorkerOptions()
+    observability = fan_out(deps.service_name, deps.observability, deps.telemetry)
+    audit = AuditRecorder(deps.audit, deps.ids, default_actor=_WORKER_ACTOR)
+    extraction = options.extraction or OcrLlmPipeline(
+        options.renderer, options.ocr, options.llm, observability
+    )
+    templates = TemplateClassificationStage(
+        DocumentClassifier(deps.templates, deps.clock), options.template_mode, observability.metrics
+    )
+
+    async def postpone_publication(record: OutboxRecord, message: str) -> None:
+        """The record stays PENDING and is published again later, at most 30 s apart."""
+        now = deps.clock.now()
+        delay_ms = min(1000 * 2 ** max(0, record.publish_attempts - 1), 30_000)
+        await deps.outbox.save(
+            record.evolve(
+                available_at=now + timedelta(milliseconds=delay_ms),
+                lease_owner=None,
+                lease_expires_at=None,
+                last_error=message,
+                updated_at=now,
+            )
+        )
+
+    return Worker(
+        process_job=ProcessJobMessage(
+            clock=deps.clock,
+            observability=observability,
+            loader=ContextLoader(jobs=deps.jobs, documents=deps.documents, attempts=deps.attempts),
+            starter=AttemptStarter(jobs=deps.jobs, attempts=deps.attempts, unit_of_work=deps.unit_of_work),
+            executor=AttemptExecutor(storage=deps.storage, extraction=extraction, templates=templates),
+            persister=SuccessPersister(
+                ids=deps.ids,
+                jobs=deps.jobs,
+                attempts=deps.attempts,
+                results=deps.results,
+                artifacts=deps.artifacts,
+                unit_of_work=deps.unit_of_work,
+                audit=audit,
+            ),
+            recovery=FailureRecovery(
+                ids=deps.ids,
+                jobs=deps.jobs,
+                attempts=deps.attempts,
+                dead_letters=deps.dead_letters,
+                outbox=deps.outbox,
+                unit_of_work=deps.unit_of_work,
+                audit=audit,
+            ),
+        ),
+        dispatcher=OutboxDispatcher(
+            identity=DispatcherIdentity(WORKER_OWNER_SERVICE, "worker", "Worker"),
+            settings=deps.dispatcher,
+            clock=deps.clock,
+            jobs=deps.jobs,
+            attempts=deps.attempts,
+            dead_letters=deps.dead_letters,
+            outbox=deps.outbox,
+            publisher=deps.publisher,
+            unit_of_work=deps.unit_of_work,
+            audit=audit,
+            observability=observability,
+            on_publish_failed=postpone_publication,
+        ),
+    )
+
+
+def worker_from_env() -> Worker:
+    """In `memory` mode nothing is shared with the API, so the worker runs but stays idle."""
+    mode = resolve_runtime_mode("WORKER_RUNTIME_MODE", "worker")
+    resources = RuntimeResources()
+    deps = dependencies_from_env(mode, "document-parser-worker", resources)
+    options = WorkerOptions(llm=_llm_from_env(resources), template_mode=template_mode_from_env())
+    worker = build_worker(deps, options)
+    worker.resources = resources
+    if mode == "real":
+        worker.listener = RabbitMqJobListener(
+            required_env("RABBITMQ_URL"),
+            required_env("RABBITMQ_QUEUE_PROCESSING_REQUESTED"),
+            worker.process_job.execute,
+        )
+    return worker
+
+
+def template_mode_from_env() -> TemplateClassificationMode:
+    raw = os.environ.get("TEMPLATE_CLASSIFICATION_MODE", "").strip().lower() or "disabled"
+    if raw not in ("disabled", "optional", "required"):
+        raise ValueError(
+            f'Invalid TEMPLATE_CLASSIFICATION_MODE "{raw}". Expected one of: disabled, optional, required'
+        )
+    return cast(TemplateClassificationMode, raw)
+
+
+def _llm_from_env(resources: RuntimeResources) -> LlmExtraction:
+    provider = provider_from_env()
+    if provider is None:
+        return LocalHeuristicLlm()
+    client = httpx.AsyncClient(timeout=None)  # RemoteLlm limits the time of each request
+    resources.on_close(client.aclose)
+    return RemoteLlm(provider, client, ExecutionLimits.from_env())

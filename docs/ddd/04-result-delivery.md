@@ -82,7 +82,7 @@ Regra importante:
 
 ### Autorizacao atual
 
-O controle de acesso nao esta modelado como um `ResultAccessPolicy` dedicado. No repositorio atual ele fica centralizado em `AuthorizationPort`, com adapter simples:
+O controle de acesso nao esta modelado como um `ResultAccessPolicy` dedicado. No repositorio atual ele fica centralizado em `api/authorization.py`:
 
 - `OWNER` pode submeter, consultar e reprocessar
 - `OPERATOR` pode consultar status e resultado
@@ -206,12 +206,12 @@ Efeitos observaveis do caso de uso:
 O contexto de `Result Delivery` ja tem base funcional no codigo atual:
 
 - `DocumentJobsController` ja expoe os endpoints de submissao, status, resultado e reprocessamento
-- `GetJobStatusUseCase` ja consulta o job, valida autorizacao e monta `JobResponse`
-- `GetProcessingResultUseCase` ja consulta job e resultado, registra auditoria e monta `ResultResponse`
-- `ReprocessDocumentUseCase` ja cria um novo job, cria `JobAttempt`, publica mensagem e audita a operacao
-- `SubmitDocumentUseCase` ja suporta reaproveitamento por `compatibilityKey` e cria um novo `ProcessingResult` vinculado ao novo job quando a resposta for deduplicada
+- `GetJobStatus` ja consulta o job, valida autorizacao e monta `JobResponse`
+- `GetProcessingResult` ja consulta job e resultado, registra auditoria e monta `ResultResponse`
+- `ReprocessDocument` ja cria um novo job, cria `JobAttempt`, publica mensagem e audita a operacao
+- `SubmitDocument` ja suporta reaproveitamento por `compatibilityKey` e cria um novo `ProcessingResult` vinculado ao novo job quando a resposta for deduplicada
 - `ProcessingResultEntity` no worker ja persiste `compatibilityKey`, `confidence`, `warnings`, `engineUsed`, latencia total e versoes tecnicas
-- `SimpleRbacAuthorizationAdapter` ja aplica o RBAC minimo do MVP
+- `api/authorization.py` ja aplica o RBAC minimo do MVP
 - a API suporta `ORCHESTRATOR_RUNTIME_MODE=memory|real`
 - o worker suporta `WORKER_RUNTIME_MODE=memory|real`
 - no modo real, a API usa `MongoDB` para repositorios, `MinIO` para binarios e `RabbitMQ` para publicacao do job
@@ -238,7 +238,7 @@ Os gaps de produto ainda abertos no contexto sao:
 - falta um endpoint de lineage para expor `sourceJobId`, `sourceResultId` e `reprocessOfJobId`
 - faltam endpoints para artefatos tecnicos ou links temporarios assinados
 - falta separar queries em read models dedicados se o contrato publico crescer e deixar de ser uma projecao simples dos agregados canonicos
-- faltam testes de aplicacao dedicados para `GetJobStatusUseCase` e `GetProcessingResultUseCase`
+- faltam testes de aplicacao dedicados para `GetJobStatus` e `GetProcessingResult`
 
 ## Plano de evolucao orientado ao estado atual
 
@@ -268,8 +268,8 @@ Os gaps de produto ainda abertos no contexto sao:
 
 ### Etapa 5: fechar a cobertura de testes que falta
 
-1. Criar testes de aplicacao dedicados para `GetJobStatusUseCase`.
-2. Criar testes de aplicacao dedicados para `GetProcessingResultUseCase`.
+1. Criar testes de aplicacao dedicados para `GetJobStatus`.
+2. Criar testes de aplicacao dedicados para `GetProcessingResult`.
 3. Criar `E2E` de reprocessamento bem-sucedido.
 4. Criar testes de contrato HTTP para payload de erro em `NOT_FOUND`, `AUTHORIZATION_ERROR` e `VALIDATION_ERROR`.
 
