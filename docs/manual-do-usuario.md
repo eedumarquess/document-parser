@@ -21,7 +21,7 @@ Tudo roda no seu computador. Este manual usa só o navegador e um terminal.
 | Documento | Funciona? |
 | --- | --- |
 | PDF com texto impresso, inclusive escaneado | Sim |
-| Foto ou imagem (PNG, JPEG) | **Não.** O envio é aceito, mas o resultado vem com caracteres sem sentido. Converta para PDF antes |
+| Foto ou imagem (PNG, JPEG) com texto impresso | Sim, se estiver nítida e em pé. Cada imagem conta como uma página |
 | Letra de mão | Não. O texto pode sair errado, sem aviso |
 | Quadradinhos marcados à caneta | Não são reconhecidos |
 
@@ -94,7 +94,7 @@ python -m uv run python scripts/smoke.py C:\caminho\arquivo.pdf
 | `confidence` | Não use para medir a qualidade: fica em 0,95 sempre que todas as páginas têm texto, certo ou errado |
 | `templateMatch` | Os campos separados, se você ligou os [templates](#separar-os-campos-com-um-template) |
 
-Os avisos que podem aparecer em um PDF:
+Os avisos que podem aparecer:
 
 - **`ILLEGIBLE_CONTENT`**: uma página não tem texto legível. No lugar dela aparece `[ilegivel]`.
 - **`TEMPLATE_REQUIRED_FIELD_MISSING`**: faltou um campo obrigatório do template, ou o valor dele é inválido.
@@ -112,6 +112,7 @@ Abra `http://localhost:3000/ops/jobs/` seguido do `jobId`. Essa página mostra t
 | Mensagem | O que fazer |
 | --- | --- |
 | `No usable payload after OCR and allowed fallbacks` | Nenhuma página tem texto legível. Escaneie de novo, com mais nitidez |
+| `Image is not a valid PNG or JPEG` | O arquivo está corrompido ou é de outro formato, como HEIC, com o nome trocado. Abra-o e salve como PNG ou JPEG |
 | `Document did not match any published template` | O modo `required` está ligado e nenhum template serviu. Cadastre o template e repita |
 
 Falhas passageiras são repetidas sozinhas, até 3 tentativas. Para repetir você mesmo:
@@ -230,8 +231,9 @@ wsl docker compose down -v
 | `port is already allocated` ou `address already in use` | Outro programa usa a porta. Escolha outra no arquivo `.env`: `API_PORT=3001` para a tela, `RABBITMQ_PORT=5673` ou `MONGODB_PORT=27018` para os outros. Com `API_PORT=3001`, use <http://localhost:3001/docs> |
 | A página não abre | Veja se a janela do PowerShell continua aberta e espere o sistema terminar de subir |
 | `docker` não é reconhecido | Seu Docker está no WSL: use `wsl docker` no lugar de `docker` |
-| O texto veio com símbolos sem sentido | O arquivo é uma imagem. Converta para PDF |
-| `Unsupported MIME type` | O arquivo não é PDF |
+| O texto veio embaralhado | A página está de lado ou de cabeça para baixo, ou a foto está tremida. Gire o arquivo ou fotografe de novo e envie |
+| Uma imagem devolve um resultado antigo sem sentido | Ela foi lida antes de 25/12/2026, quando imagens não funcionavam. Envie com `forceReprocess` igual a `true` |
+| `Unsupported MIME type` | O arquivo não é PDF, PNG nem JPEG |
 | `Document exceeds 10 page limit` | Divida o PDF em partes de até 10 páginas |
 | `Native PDF/OCR command failed` ao enviar | O PDF está corrompido ou protegido por senha. Abra-o e salve uma cópia sem senha |
 | `Processing did not finish before the dev convenience timeout` | O documento passou de 15 segundos, mas continua sendo processado. Copie o `jobId` da resposta e use `GET /v1/parsing/jobs/{jobId}/result` |

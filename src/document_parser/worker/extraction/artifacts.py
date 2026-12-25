@@ -30,7 +30,6 @@ def _reference(
 
 
 def render_artifact(job_id: str, page: PageExtraction) -> ArtifactReference:
-    image = page.page.image
     return _reference(
         ArtifactType.RENDERED_IMAGE,
         kind="render",
@@ -41,9 +40,9 @@ def render_artifact(job_id: str, page: PageExtraction) -> ArtifactReference:
         mime_type=page.page.mime_type,
         page_number=page.number,
         metadata={
-            "renderedFrom": "default-page-renderer" if image is None else "native-pdf-page-renderer",
+            "renderedFrom": page.page.rendered_from,
             "pageSourceLength": len(page.page.source_text),
-            "imageByteLength": len(image or b""),
+            "imageByteLength": len(page.page.image or b""),
         },
     )
 
