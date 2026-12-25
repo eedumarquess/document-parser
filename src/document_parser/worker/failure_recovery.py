@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ..kernel.audit import AuditRecorder
-from ..kernel.constants import DEFAULT_PROCESSING_QUEUE_NAME, ErrorCode
+from ..kernel.constants import DEFAULT_PROCESSING_QUEUE_NAME, AttemptStatus, ErrorCode
 from ..kernel.errors import error_message
 from ..kernel.records import JobMessageBase, Metadata
 from ..kernel.redaction import redact
@@ -26,6 +26,7 @@ from ..processing.ports import (
     UnitOfWork,
 )
 from ..processing.retry_policy import Retry, classify_attempt_failure, decide_after_failure
+from .attempt import DuplicateMessageError
 from .context import ContextIntegrityError, ProcessingContext
 
 WORKER_OWNER_SERVICE = "document-processing-worker"
@@ -42,7 +43,10 @@ class FailureRecovery:
     audit: AuditRecorder
 
     async def recover(self, error: Exception, context: ProcessingContext | None, now: datetime) -> None:
-        """Returns when a retry was scheduled; otherwise raises the error again, already registered."""
+        """Returns when a retry was scheduled; otherwise raises the error again, already registered.
+
+        Raises DuplicateMessageError, and changes nothing, if another worker took the attempt over.
+        """
         if isinstance(error, ContextIntegrityError):
             await self._reject_message(error, now)
             raise error
@@ -71,8 +75,13 @@ class FailureRecovery:
                 "documentId": context.job.document_id,
             },
             now=now,
+            context=context,
         )
         raise error
+
+    async def _leave_processing(self, context: ProcessingContext, attempt: AttemptRecord) -> None:
+        if not await self.attempts.update_if_status(attempt, (AttemptStatus.PROCESSING,)):
+            raise DuplicateMessageError(context)
 
     async def _schedule_retry(
         self, context: ProcessingContext, failed: AttemptRecord, decision: Retry, now: datetime
@@ -106,7 +115,7 @@ class FailureRecovery:
         )
 
         async def save() -> None:
-            await self.attempts.save(failed)
+            await self._leave_processing(context, failed)
             await self.attempts.save(next_attempt)
             await self.jobs.save(reschedule_job_for_retry(job, now))
             await self.outbox.save(
@@ -196,6 +205,7 @@ class FailureRecovery:
         payload_snapshot: Metadata,
         now: datetime,
         audit_metadata: Metadata | None = None,
+        context: ProcessingContext | None = None,
     ) -> None:
         failed_job, moved_attempt, dead_letter = move_to_dead_letter(
             job,
@@ -211,8 +221,11 @@ class FailureRecovery:
         )
 
         async def save() -> None:
+            if context is None:
+                await self.attempts.save(moved_attempt)
+            else:
+                await self._leave_processing(context, moved_attempt)
             await self.jobs.save(failed_job)
-            await self.attempts.save(moved_attempt)
             await self.dead_letters.save(dead_letter)
             await self.audit.record(
                 "PROCESSING_FAILED",

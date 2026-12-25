@@ -11,7 +11,7 @@ from ..kernel.observability import fan_out
 from ..processing.outbox import DispatcherIdentity, OutboxDispatcher
 from ..templates.use_cases import DocumentClassifier, TemplateAdministration
 from .operational_context import GetOperationalContext
-from .operations import OperationRecorder
+from .operations import OperationRecorder, UnexpectedErrorLog
 from .publication import ORCHESTRATOR_OWNER_SERVICE, PublicationFailure, PublicationQueue
 from .queries import GetJobStatus, GetProcessingResult
 from .reprocessing import DerivedJobs, ReplayDeadLetter, ReprocessDocument
@@ -41,6 +41,7 @@ class Api:
     templates: TemplateAdministration
     classify_text: ClassifyText
     dispatcher: OutboxDispatcher
+    unexpected_errors: UnexpectedErrorLog
     resources: RuntimeResources = field(default_factory=RuntimeResources)
 
     async def start(self) -> None:
@@ -101,6 +102,8 @@ def build_api(deps: Dependencies, options: ApiOptions | None = None) -> Api:
         replay=ReplayDeadLetter(deps.clock, deps.jobs, deps.dead_letters, derived_jobs, operations),
         templates=TemplateAdministration(deps.templates, deps.clock, deps.ids, TemplateAuditTrail(audit)),
         classify_text=ClassifyText(DocumentClassifier(deps.templates, deps.clock)),
+        # Not the fan-out: the operational context would show the stack to the API clients.
+        unexpected_errors=UnexpectedErrorLog(deps.clock, deps.observability.logging),
         dispatcher=OutboxDispatcher(
             identity=DispatcherIdentity(ORCHESTRATOR_OWNER_SERVICE, "orchestrator", "Orchestrator"),
             settings=deps.dispatcher,

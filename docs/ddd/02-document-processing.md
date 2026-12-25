@@ -206,6 +206,8 @@ Exemplos de nomes esperados:
 - publica mensagem apenas quando o job nao for deduplicado
 - cria `JobAttempt` inicial com `PENDING`
 - marca job como `PROCESSING` quando o worker iniciar o attempt
+- encerra como `TRANSIENT_FAILURE` o attempt de um worker que morreu no meio, quando o `RabbitMQ` reentrega a mensagem, e segue a politica normal de retry
+- so o worker que ainda detem o attempt em `PROCESSING` pode conclui-lo ou falha-lo
 - conclui job como `PARTIAL` quando o resultado for utilizavel e incompleto
 - move tentativa para DLQ apos `3` falhas transitorias
 - cria novo job no reprocessamento preservando historico anterior

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -17,12 +18,13 @@ from document_parser.infrastructure.rabbitmq import (
     dead_letter_queue_name,
     retry_queue_name,
 )
+from document_parser.kernel.constants import AttemptStatus, JobStatus
 from document_parser.kernel.errors import TransientFailureError
 from document_parser.kernel.records import JobRequestedMessage
-from document_parser.worker.bootstrap import Worker, WorkerOptions, build_worker
+from document_parser.worker.bootstrap import Worker, WorkerOptions, build_worker, worker_from_env
 
 from ..real_infra import mongo_client, queue_name, take_message
-from ..support import build_document, build_message, queued_job
+from ..support import build_attempt, build_document, build_message, queued_job
 
 pytestmark = pytest.mark.real_infra
 
@@ -84,7 +86,7 @@ async def test_messages_and_retries_reach_the_queue(real_deps: Dependencies) -> 
 
 
 async def test_rejected_message_goes_to_the_broker_dead_letter_queue(real_deps: Dependencies) -> None:
-    async def fail(_: JobRequestedMessage) -> None:
+    async def fail(_: JobRequestedMessage, redelivered: bool) -> None:
         raise RuntimeError("terminal failure")
 
     listener = RabbitMqJobListener(os.environ["RABBITMQ_URL"], queue_name(), fail)
@@ -102,7 +104,7 @@ async def test_messages_already_waiting_are_consumed_on_start(real_deps: Depende
     received: list[str] = []
     both = asyncio.Event()
 
-    async def collect(message: JobRequestedMessage) -> None:
+    async def collect(message: JobRequestedMessage, redelivered: bool) -> None:
         received.append(message.job_id)
         if len(received) == 2:
             both.set()
@@ -121,7 +123,7 @@ async def test_messages_already_waiting_are_consumed_on_start(real_deps: Depende
 async def test_shutdown_waits_for_the_message_in_progress(real_deps: Dependencies) -> None:
     started, finished = asyncio.Event(), asyncio.Event()
 
-    async def slow(_: JobRequestedMessage) -> None:
+    async def slow(_: JobRequestedMessage, redelivered: bool) -> None:
         started.set()
         await asyncio.sleep(0.3)
         finished.set()
@@ -134,6 +136,55 @@ async def test_shutdown_waits_for_the_message_in_progress(real_deps: Dependencie
     assert finished.is_set()
     with pytest.raises(TimeoutError):
         await take_message(queue_name(), timeout_seconds=0.5)
+
+
+KILLED_WORKER = """
+import asyncio, os
+from document_parser.infrastructure.dependencies import dependencies_from_env
+from document_parser.infrastructure.rabbitmq import RabbitMqJobListener
+from document_parser.infrastructure.runtime import RuntimeResources
+from document_parser.worker.bootstrap import WorkerOptions, build_worker
+
+class Kill:
+    async def extract(self, context, original):
+        os._exit(9)
+
+async def main():
+    deps = dependencies_from_env("real", "killed-worker", RuntimeResources())
+    worker = build_worker(deps, WorkerOptions(extraction=Kill()))
+    url, queue = os.environ["RABBITMQ_URL"], os.environ["RABBITMQ_QUEUE_PROCESSING_REQUESTED"]
+    await RabbitMqJobListener(url, queue, worker.process_job.execute).start()
+    await asyncio.sleep(30)
+
+asyncio.run(main())
+"""
+
+
+async def test_job_of_a_killed_worker_is_finished_by_the_next_one(real_deps: Dependencies) -> None:
+    reference = await real_deps.storage.store_original(
+        document_id="doc-1", mime_type="text/plain", original_name="sample", content=b"conteudo extraido"
+    )
+    await real_deps.documents.save(build_document(mime_type="text/plain", storage_reference=reference))
+    await real_deps.jobs.save(queued_job())
+    await real_deps.attempts.save(build_attempt())
+    await real_deps.publisher.publish_requested(build_message())
+
+    killed = await asyncio.create_subprocess_exec(sys.executable, "-c", KILLED_WORKER)
+    assert await asyncio.wait_for(killed.wait(), 30) == 9
+    job = await real_deps.jobs.find_by_id("job-1")
+    assert job is not None and job.status == JobStatus.PROCESSING
+
+    worker = worker_from_env()
+    await worker.start()
+    try:
+        async with asyncio.timeout(20):
+            while job is None or job.status != JobStatus.COMPLETED:
+                await asyncio.sleep(0.1)
+                job = await real_deps.jobs.find_by_id("job-1")
+    finally:
+        await worker.stop()
+    attempts = await real_deps.attempts.list_by_job_id("job-1")
+    assert [attempt.status for attempt in attempts] == [AttemptStatus.FAILED, AttemptStatus.COMPLETED]
 
 
 async def submit_and_finish(

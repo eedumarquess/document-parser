@@ -51,10 +51,10 @@ FastAPI e `uv`. Manter duas stacks custa mais do que entrega.
 
 ## Problemas mantidos
 
-- Um template com um único rótulo corta o valor do campo no primeiro `:` ou `-`.
-- Um worker morto à força no meio de um job deixa o job em `PROCESSING`.
+O corte de campos em templates de um único rótulo, o job preso em `PROCESSING` e a mensagem interna
+nos erros 500 foram corrigidos em 2026-12-24 (ver o changelog). Continuam abertos:
+
 - `documents` tem `retentionUntil`, mas não tem índice TTL, e os originais no MinIO nunca são apagados.
-- Erros 500 inesperados mostram a mensagem da exceção ao cliente.
 - Quando o worker começa antes de a API registrar a publicação, o job pula o status `QUEUED` no histórico.
 
 ## Consequências

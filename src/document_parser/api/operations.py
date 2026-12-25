@@ -1,14 +1,15 @@
 """Span, logs and metrics around every use case, so that the use cases only hold their own rules."""
 
 import time
+import traceback
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from ..kernel.errors import error_message
-from ..kernel.observability import LogLevel, LogRecord, Observability, elapsed_ms
+from ..kernel.observability import LoggingPort, LogLevel, LogRecord, Observability, elapsed_ms
 from ..kernel.records import AuditActor, Metadata
-from ..kernel.redaction import redact
+from ..kernel.redaction import mask_text, redact
 from ..processing.ports import Clock
 
 
@@ -103,6 +104,31 @@ class OperationRecorder:
                 context=operation.component,
                 trace_id=context.trace_id,
                 data=redact({**data, "operation": operation.name}),
+                recorded_at=self.clock.now(),
+            )
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class UnexpectedErrorLog:
+    """Keeps for the developers what the client of a 500 does not see."""
+
+    clock: Clock
+    logging: LoggingPort
+
+    async def record(self, error: Exception, trace_id: str, request: str) -> None:
+        await self.logging.log(
+            LogRecord(
+                level="error",
+                message="Unexpected request failure",
+                context="HttpApi",
+                trace_id=trace_id,
+                data={
+                    "request": request,
+                    "errorType": type(error).__name__,
+                    "errorMessage": mask_text(error_message(error)),
+                    "stack": "".join(traceback.format_tb(error.__traceback__)),
+                },
                 recorded_at=self.clock.now(),
             )
         )

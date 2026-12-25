@@ -92,6 +92,8 @@ class SuccessPersister:
         job, attempt = complete_attempt(context.job, context.attempt, outcome, now)
 
         async def save() -> None:
+            if not await self.attempts.update_if_status(attempt, (AttemptStatus.PROCESSING,)):
+                raise DuplicateMessageError(context)
             await self.artifacts.save_many(
                 [
                     ArtifactRecord(
@@ -105,7 +107,6 @@ class SuccessPersister:
                 ]
             )
             await self.results.save(self._result(context, outcome, now))
-            await self.attempts.save(attempt)
             await self.jobs.save(job)
             await self.audit.record(
                 "PROCESSING_COMPLETED",

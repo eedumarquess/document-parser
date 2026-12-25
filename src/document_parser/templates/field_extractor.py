@@ -79,8 +79,8 @@ def _extract_field(text: FoldedText, field: FieldDefinition, all_labels: list[st
     # The value ends at the line break or at the next label, whichever comes first.
     line_end = text.folded.find("\n", label.end())
     value_end = len(text.folded) if line_end == -1 else line_end
-    others = _label_regex(other for other in all_labels if other not in field.labels)
-    if next_label := others.search(text.folded, label.end()):
+    others = [other for other in all_labels if other not in field.labels]
+    if others and (next_label := _label_regex(others).search(text.folded, label.end())):
         value_end = min(value_end, next_label.start())
 
     raw = re.sub(r"[;,]+$", "", text.slice_original(label.end(), value_end).strip()).strip()

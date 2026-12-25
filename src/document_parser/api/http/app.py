@@ -53,6 +53,7 @@ def create_app(api: Api) -> FastAPI:
         try:
             response = await call_next(request)
         except Exception as error:
+            await api.unexpected_errors.record(error, trace_id, f"{request.method} {request.url.path}")
             response = render_error(error)
         response.headers[TRACE_ID_HEADER] = trace_id
         return response
