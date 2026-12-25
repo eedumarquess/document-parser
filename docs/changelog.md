@@ -4,6 +4,22 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2026-12-25] - OCR de imagens
+
+### Fixed
+
+- `PNG` e `JPEG` eram aceitos no envio, mas o worker lia os bytes como texto e o job terminava `COMPLETED` com caracteres sem sentido. Agora a imagem passa pelo Tesseract, como uma pagina.
+
+### Changed
+
+- O worker decodifica a imagem com Pillow antes do OCR (`infrastructure/images.py`). Isso aplica a rotacao que o celular anota no arquivo (EXIF), ignorada pelo Tesseract, e recusa o que nao for `PNG` ou `JPEG` de verdade com `Image is not a valid PNG or JPEG` (`FATAL_FAILURE`, sem retry).
+
+### Technical Notes
+
+- Nunca entregue um envio direto ao Tesseract: um arquivo que nao e imagem e lido por ele como lista de caminhos a abrir.
+- A chave de compatibilidade nao mudou. Uma imagem processada antes desta versao devolve o resultado antigo ate ele expirar; use `forceReprocess=true`.
+- Pagina girada sem a anotacao EXIF continua saindo embaralhada, em `PDF` ou imagem.
+
 ## [2026-12-24] - Job de worker interrompido, campo de template cortado e erros 500
 
 ### Fixed

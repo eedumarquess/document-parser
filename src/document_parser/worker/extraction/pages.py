@@ -1,11 +1,13 @@
-"""Page rendering and OCR. PDFs use Poppler and Tesseract; the rest is read as marked-up text."""
+"""Page rendering and OCR. PDFs and images go through Tesseract; the rest is read as marked-up text."""
 
 import re
 
+from ...infrastructure.images import to_upright_png
 from ...infrastructure.native_tools import PopplerPdfTools, TesseractOcrTools
 from .model import OcrText, RenderedPage
 
 PDF_MIME_TYPE = "application/pdf"
+IMAGE_MIME_TYPES = ("image/jpeg", "image/png")
 
 
 class DocumentPageRenderer:
@@ -13,10 +15,17 @@ class DocumentPageRenderer:
         self._pdf_tools = pdf_tools or PopplerPdfTools()
 
     async def render(self, mime_type: str, original: bytes, page_count: int) -> list[RenderedPage]:
-        if mime_type != PDF_MIME_TYPE:
-            return split_text_pages(original, page_count)
-        images = await self._pdf_tools.render_pages(original)
-        return [RenderedPage(number, image=image) for number, image in enumerate(images, start=1)]
+        if mime_type == PDF_MIME_TYPE:
+            images = await self._pdf_tools.render_pages(original)
+            return [
+                RenderedPage(number, image=image, rendered_from="native-pdf-page-renderer")
+                for number, image in enumerate(images, start=1)
+            ]
+        if mime_type in IMAGE_MIME_TYPES:
+            return [
+                RenderedPage(1, image=await to_upright_png(original), rendered_from="image-page-renderer")
+            ]
+        return split_text_pages(original, page_count)
 
 
 def split_text_pages(original: bytes, page_count: int) -> list[RenderedPage]:

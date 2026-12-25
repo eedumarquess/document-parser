@@ -1,12 +1,14 @@
 """Page rendering, OCR, LLM adapters and the worker configuration."""
 
 import asyncio
+import io
 import json
 from collections.abc import Sequence
 from pathlib import Path
 
 import httpx
 import pytest
+from PIL import Image
 
 from document_parser.infrastructure.native_tools import CommandOutput, PopplerPdfTools, TesseractOcrTools
 from document_parser.kernel.errors import FatalFailureError
@@ -31,6 +33,7 @@ from document_parser.worker.llm.remote import (
 )
 
 PDF_FIXTURE = Path(__file__).parents[1] / "fixtures" / "clinical-one-page.pdf"
+ORIENTATION_TAG = 0x0112
 
 
 class FakeTools:
@@ -54,6 +57,75 @@ async def test_pdf_pages_are_rendered_and_read_by_the_native_tools() -> None:
     ocr = await DocumentOcrEngine(TesseractOcrTools(tools)).extract(pages[0])
     assert (ocr.text, ocr.confidence) == ("texto lido", 0.9)
     assert ocr.raw_payload == {"provider": "tesseract", "language": "por", "stderr": "aviso"}
+
+
+def encoded(image: Image.Image, image_format: str, *, orientation: int | None = None) -> bytes:
+    exif = Image.Exif()
+    if orientation is not None:
+        exif[ORIENTATION_TAG] = orientation
+    output = io.BytesIO()
+    image.save(output, image_format, exif=exif)
+    return output.getvalue()
+
+
+async def rendered_image(mime_type: str, content: bytes) -> Image.Image:
+    [page] = await DocumentPageRenderer().render(mime_type, content, 1)
+    assert (page.page_number, page.source_text, page.rendered_from) == (1, "", "image-page-renderer")
+    assert page.image is not None
+    image = Image.open(io.BytesIO(page.image))
+    assert image.format == "PNG"
+    return image
+
+
+@pytest.mark.parametrize(
+    ("mime_type", "image_format", "mode"),
+    [
+        ("image/png", "PNG", "RGB"),
+        ("image/png", "PNG", "RGBA"),
+        ("image/png", "PNG", "1"),
+        ("image/jpeg", "JPEG", "L"),
+        ("image/jpeg", "JPEG", "CMYK"),
+        ("image/jpeg", "PNG", "RGB"),
+    ],
+)
+async def test_an_image_is_one_page(mime_type: str, image_format: str, mode: str) -> None:
+    image = await rendered_image(mime_type, encoded(Image.new(mode, (30, 20)), image_format))
+    assert image.size == (30, 20)
+
+
+async def test_a_phone_photo_is_turned_upright() -> None:
+    """Phones store the photo lying down and only note the rotation, which Tesseract ignores."""
+    lying = Image.new("L", (30, 20), 255)
+    lying.paste(0, (0, 0, 10, 20))
+    image = await rendered_image("image/jpeg", encoded(lying, "JPEG", orientation=6))
+    assert image.size == (20, 30)
+    top, bottom = image.getpixel((10, 2)), image.getpixel((10, 27))
+    assert isinstance(top, int) and isinstance(bottom, int)
+    assert top < 50 and bottom > 200
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"/app/other-document.png\n",
+        b"\x89PNG\r\n\x1a\nlixo",
+        encoded(Image.effect_noise((200, 200), 50), "JPEG")[:2000],
+        encoded(Image.effect_noise((200, 200), 50), "PNG")[:2000],
+        encoded(Image.new("L", (30, 20)), "TIFF"),
+    ],
+    ids=["list of files", "broken", "truncated jpeg", "truncated png", "other format"],
+)
+async def test_only_real_images_reach_tesseract(content: bytes) -> None:
+    """Tesseract would open the files listed in anything that is not an image."""
+    with pytest.raises(FatalFailureError, match="not a valid PNG or JPEG"):
+        await DocumentPageRenderer().render("image/png", content, 1)
+
+
+async def test_an_image_too_large_to_decode_is_a_fatal_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    content = encoded(Image.new("1", (100, 100)), "PNG")
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    with pytest.raises(FatalFailureError, match="not a valid PNG or JPEG"):
+        await DocumentPageRenderer().render("image/png", content, 1)
 
 
 async def test_text_is_split_into_pages() -> None:
@@ -288,6 +360,22 @@ async def test_native_tools_read_a_real_pdf() -> None:
     ocr = await DocumentOcrEngine().extract(rendered)
     assert ocr.confidence == 0.9
     assert "FlateDecode" not in ocr.text
+
+
+@pytest.mark.native_pdf
+@pytest.mark.parametrize("orientation", [None, 6])
+async def test_native_tools_read_a_real_photo(orientation: int | None) -> None:
+    [page] = await PopplerPdfTools().render_pages(PDF_FIXTURE.read_bytes())
+    expected = await DocumentOcrEngine().extract(RenderedPage(1, image=page))
+    photo = Image.open(io.BytesIO(page)).convert("RGB")
+    if orientation is not None:
+        photo = photo.transpose(Image.Transpose.ROTATE_90)
+    [rendered] = await DocumentPageRenderer().render(
+        "image/jpeg", encoded(photo, "JPEG", orientation=orientation), 1
+    )
+    ocr = await DocumentOcrEngine().extract(rendered)
+    words = set(expected.text.split())
+    assert len(words & set(ocr.text.split())) > 0.9 * len(words)
 
 
 @pytest.mark.native_pdf

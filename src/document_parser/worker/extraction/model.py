@@ -17,8 +17,9 @@ class RenderedPage:
     page_number: int
     source_text: str = ""
     image: bytes | None = None
-    """PNG of the page; only PDFs have it."""
+    """PNG of the page; text sources have none."""
     mime_type: str = "image/png"
+    rendered_from: str = "default-page-renderer"
 
 
 @dataclass(frozen=True, slots=True)

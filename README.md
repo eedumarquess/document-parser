@@ -1,12 +1,12 @@
 # Document Parser
 
-Parser documental assíncrono para fichas clínicas: recebe um PDF, faz OCR, devolve o texto consolidado e, com templates, extrai os campos.
+Parser documental assíncrono para fichas clínicas: recebe um PDF ou uma imagem, faz OCR, devolve o texto consolidado e, com templates, extrai os campos.
 
 Feito em Python 3.12 com FastAPI, RabbitMQ, MongoDB, MinIO, Poppler e Tesseract.
 
 **Para usar o sistema, leia o [manual do usuário](docs/manual-do-usuario.md).**
 
-> **Limitações atuais:** PNG e JPEG são aceitos no envio, mas ainda não passam pelo OCR. A detecção de manuscrito e checkbox e o fallback para LLM existem na pipeline, mas só são acionados por marcadores de teste no texto, não por documentos reais.
+> **Limitações atuais:** a detecção de manuscrito e checkbox e o fallback para LLM existem na pipeline, mas só são acionados por marcadores de teste no texto, não por documentos reais.
 
 ## Rodar
 
@@ -82,7 +82,7 @@ src/document_parser/
   kernel/          erros, auditoria, observabilidade, redação e retenção
   processing/      job, tentativa, resultado, retry, chave de compatibilidade e portas
   templates/       templates versionados, classificação e extração de campos
-  infrastructure/  MongoDB, RabbitMQ, MinIO, Poppler, Tesseract e versões em memória
+  infrastructure/  MongoDB, RabbitMQ, MinIO, Poppler, Tesseract, imagens e versões em memória
   api/             casos de uso da API; as rotas ficam em api/http
   worker/          consumo da fila, extração (extraction/) e provedores de LLM (llm/)
 tests/             domain, application, contracts e e2e
