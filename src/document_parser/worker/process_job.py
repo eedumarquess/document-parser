@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from ..kernel.errors import error_message
+from ..kernel.errors import TransientFailureError, error_message
 from ..kernel.observability import LogLevel, LogRecord, Observability, elapsed_ms
 from ..kernel.records import JobRequestedMessage, Metadata
 from ..kernel.redaction import redact
@@ -27,15 +27,27 @@ class ProcessJobMessage:
     persister: SuccessPersister
     recovery: FailureRecovery
 
-    async def execute(self, message: JobRequestedMessage) -> None:
-        """Returns when the message is done with; raises when it went to the dead letters."""
+    async def execute(self, message: JobRequestedMessage, redelivered: bool = False) -> None:
+        """Returns when the message is done with; raises when it went to the dead letters.
+
+        `redelivered`: the queue had already delivered it, to a consumer that never acknowledged it.
+        """
         started = time.monotonic()
         attributes = {"jobId": message.job_id, "attemptId": message.attempt_id}
         async with self.observability.tracing.span(
             message.trace_id, "worker.process_job_message", attributes
         ):
             try:
-                await self._process(message)
+                await self._process(message, redelivered)
+            except DuplicateMessageError as duplicate:
+                await self._count(message, "queue_publication_outbox.duplicate_skipped")
+                await self._log(
+                    message,
+                    "warn",
+                    "Processing message ignored because the job or attempt already advanced",
+                    _OPERATION,
+                    duplicate.metadata,
+                )
             finally:
                 await self.observability.metrics.record_histogram(
                     "worker.process_job_message.duration_ms",
@@ -44,11 +56,14 @@ class ProcessJobMessage:
                     tags=message_tags(message, _OPERATION),
                 )
 
-    async def _process(self, message: JobRequestedMessage) -> None:
+    async def _process(self, message: JobRequestedMessage, redelivered: bool) -> None:
         context: ProcessingContext | None = None
         try:
             async with self._stage(message, "context_load"):
                 context = await self.loader.load(message)
+            if redelivered and context.in_progress:
+                # Counts as a failed attempt, so a document that kills the worker does not loop forever.
+                raise TransientFailureError("The worker stopped before finishing the attempt")
             async with self._stage(message, "attempt_start"):
                 context = await self.starter.start(context, self.clock.now())
             async with self._stage(message, "extraction"):
@@ -59,15 +74,8 @@ class ProcessJobMessage:
                 message, "info", "Processing completed successfully", _OPERATION, {"status": outcome.status}
             )
             await self._count(message, "process_job_message.succeeded")
-        except DuplicateMessageError as duplicate:
-            await self._count(message, "queue_publication_outbox.duplicate_skipped")
-            await self._log(
-                message,
-                "warn",
-                "Processing message ignored because the job or attempt already advanced",
-                _OPERATION,
-                duplicate.metadata,
-            )
+        except DuplicateMessageError:
+            raise
         except Exception as error:
             await self._recover(message, context, error)
 
@@ -77,6 +85,8 @@ class ProcessJobMessage:
         try:
             async with self._stage(message, "failure_recovery"):
                 await self.recovery.recover(error, context, self.clock.now())
+        except DuplicateMessageError:
+            raise
         except Exception as final:
             await self._count(message, "process_job_message.failed")
             broken_context = isinstance(final, ContextIntegrityError)

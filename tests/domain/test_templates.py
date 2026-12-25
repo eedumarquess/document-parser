@@ -236,6 +236,17 @@ class TestFieldExtractor:
         field = self.field("patient_name")
         assert (field.status, field.value, field.handwritten) == ("FOUND", "José da Silva", False)
 
+    @pytest.mark.parametrize("value", ["Rua A - bloco 2: fundos", "10-20", "2026-01-04"])
+    def test_only_label_of_the_template_reads_the_whole_line(self, value: str) -> None:
+        single = parse_template_definition(
+            {
+                "matchingRules": {"requiredAnchors": ["Ficha"]},
+                "fields": [{"key": "address", "label": "Endereço", "aliases": ["End."], "type": "TEXT"}],
+            }
+        )
+        [field] = extract_template_values(f"Endereço: {value}\nOutra linha", single).fields
+        assert (field.status, field.value) == ("FOUND", value)
+
     @pytest.mark.parametrize(
         ("raw", "expected"),
         [("04/01/2000", "2000-01-04"), ("2000-01-04", "2000-01-04"), ("4.1.26", "2026-01-04")],

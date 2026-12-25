@@ -4,6 +4,19 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2026-12-24] - Job de worker interrompido, campo de template cortado e erros 500
+
+### Fixed
+
+- Um worker morto no meio de um job deixava o job em `PROCESSING` para sempre. Agora, quando o RabbitMQ reentrega a mensagem, a tentativa interrompida conta como `TRANSIENT_FAILURE` e segue o retry normal. Um documento que sempre derruba o worker termina nas dead letters apos 3 tentativas.
+- Um worker que perdeu a tentativa para outro nao grava mais resultado, retry nem dead letter por cima.
+- Em templates com um unico rotulo, o valor do campo era cortado no primeiro `:` ou `-`.
+- Erros 500 inesperados mostravam a mensagem da excecao ao cliente. Agora a resposta diz `Internal server error`, e o log do servidor guarda tipo, mensagem mascarada e stack com o mesmo `x-trace-id`. O contexto operacional nao recebe a stack.
+
+### Technical Notes
+
+- Jobs que ja estavam presos antes desta versao nao tem mais mensagem na fila. Use `POST /v1/parsing/jobs/{jobId}/reprocess`.
+
 ## [2026-12-23] - Migracao de NestJS para Python
 
 ### Changed

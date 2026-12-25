@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from ..kernel.constants import AttemptStatus, JobStatus
 from ..kernel.errors import FatalFailureError
 from ..kernel.records import JobRequestedMessage, Metadata
 from ..kernel.serialization import without_none
@@ -32,6 +33,10 @@ class ProcessingContext:
     @property
     def trace_id(self) -> str:
         return self.message.trace_id
+
+    @property
+    def in_progress(self) -> bool:
+        return self.job.status == JobStatus.PROCESSING and self.attempt.status == AttemptStatus.PROCESSING
 
     def tags(self, operation: str) -> dict[str, str]:
         return message_tags(self.message, operation)

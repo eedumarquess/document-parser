@@ -9,7 +9,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
 from ...kernel.constants import ErrorCode
-from ...kernel.errors import ApplicationError, ValidationError, error_message
+from ...kernel.errors import ApplicationError, ValidationError
 from ...kernel.serialization import Record, to_json
 from ..responses import ErrorResponse
 
@@ -28,7 +28,8 @@ class JsonResponse(Response):
 
 def render_error(error: Exception) -> JsonResponse:
     if not isinstance(error, ApplicationError):
-        body = ErrorResponse(error_code=ErrorCode.FATAL_FAILURE, message=error_message(error))
+        # The message may hold internal details; the log has it, under the same trace id.
+        body = ErrorResponse(error_code=ErrorCode.FATAL_FAILURE, message="Internal server error")
         return JsonResponse(body, 500)
     # The metadata of fatal failures has internal details, such as command lines.
     metadata = None if error.error_code == ErrorCode.FATAL_FAILURE else error.metadata

@@ -1,5 +1,6 @@
 """Worker use case with in-memory dependencies and the real pipeline."""
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
@@ -9,6 +10,7 @@ from document_parser.kernel.constants import AttemptStatus, JobStatus
 from document_parser.kernel.errors import FatalFailureError, TransientFailureError
 from document_parser.kernel.observability import InMemoryLogging, InMemoryMetrics, InMemoryTracing
 from document_parser.kernel.records import OutboxRecord, ProcessingOutcome
+from document_parser.processing.lifecycle import start_attempt
 from document_parser.processing.models import AttemptRecord, DeadLetterRecord, JobRecord, ResultRecord
 from document_parser.worker.bootstrap import WorkerOptions, build_worker
 from document_parser.worker.context import ContextIntegrityError, ProcessingContext
@@ -72,8 +74,8 @@ class Scenario:
         await self.prepare(**preparation)
         await self.process()
 
-    async def process(self) -> None:
-        await self.worker.process_job.execute(build_message())
+    async def process(self, *, redelivered: bool = False) -> None:
+        await self.worker.process_job.execute(build_message(), redelivered)
 
     async def job(self) -> JobRecord:
         job = await self.deps.jobs.find_by_id("job-1")
@@ -300,6 +302,77 @@ class TestDuplicateDelivery:
         await scenario.process()
         assert (await scenario.job()).status == JobStatus.QUEUED
         assert await scenario.deps.results.find_by_job_id("job-1") is None
+
+
+class HookedPipeline:
+    """Runs something else while the document is being extracted."""
+
+    def __init__(self, hook: Callable[[], Awaitable[None]]) -> None:
+        self.hook = hook
+
+    async def extract(self, _: ProcessingContext, __: bytes) -> ProcessingOutcome:
+        await self.hook()
+        return build_outcome()
+
+
+class TestInterruptedWorker:
+    """The worker died halfway: RabbitMQ delivers the message again, with the job in PROCESSING."""
+
+    async def interrupted(self, *, attempt_number: int = 1) -> Scenario:
+        scenario = Scenario(b"conteudo extraido")
+        await scenario.prepare(attempt_number=attempt_number)
+        job, attempt = start_attempt(await scenario.job(), await scenario.attempt(), NOW)
+        await scenario.deps.jobs.save(job)
+        await scenario.deps.attempts.save(attempt)
+        return scenario
+
+    async def test_redelivery_schedules_a_new_attempt(self) -> None:
+        scenario = await self.interrupted()
+        await scenario.process(redelivered=True)
+
+        assert (await scenario.job()).status == JobStatus.PUBLISH_PENDING
+        attempt = await scenario.attempt()
+        assert (attempt.status, attempt.error_code) == (AttemptStatus.FAILED, "TRANSIENT_FAILURE")
+        assert (await scenario.attempt((await scenario.retry()).attempt_id)).attempt_number == 2
+
+    async def test_document_that_always_kills_the_worker_ends_in_the_dead_letters(self) -> None:
+        scenario = await self.interrupted(attempt_number=3)
+        with pytest.raises(TransientFailureError):
+            await scenario.process(redelivered=True)
+        assert (await scenario.job()).status == JobStatus.FAILED
+        assert (await scenario.dead_letter()).retry_count == 3
+
+    async def test_copy_of_the_message_does_not_interrupt_the_worker_in_progress(self) -> None:
+        scenario = await self.interrupted()
+        await scenario.process()
+        assert (await scenario.job()).status == JobStatus.PROCESSING
+        assert await scenario.deps.outbox.list_all() == []
+
+    async def test_redelivery_of_a_finished_job_is_ignored(self) -> None:
+        scenario = Scenario(b"conteudo extraido")
+        await scenario.run()
+        await scenario.process(redelivered=True)
+        assert (await scenario.job()).status == JobStatus.COMPLETED
+        assert await scenario.deps.outbox.list_all() == []
+
+    @pytest.mark.parametrize("error", [None, TransientFailureError("late failure")])
+    async def test_worker_that_lost_the_attempt_changes_nothing(self, error: Exception | None) -> None:
+        """It was only disconnected from RabbitMQ, and another worker took the job over."""
+
+        async def lose_the_attempt() -> None:
+            await scenario.process(redelivered=True)
+            if error is not None:
+                raise error
+
+        pipeline = HookedPipeline(lose_the_attempt)
+        scenario = Scenario(b"conteudo extraido", WorkerOptions(extraction=pipeline))
+        await scenario.run()
+
+        assert (await scenario.job()).status == JobStatus.PUBLISH_PENDING
+        assert await scenario.deps.results.find_by_job_id("job-1") is None
+        assert len(await scenario.deps.attempts.list_by_job_id("job-1")) == 2
+        assert len(await scenario.deps.outbox.list_all()) == 1
+        assert "worker.queue_publication_outbox.duplicate_skipped" in scenario.metric_names
 
 
 class TestBrokenContext:
