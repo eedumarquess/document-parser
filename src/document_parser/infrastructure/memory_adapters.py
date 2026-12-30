@@ -18,6 +18,12 @@ class InMemoryBinaryStorage:
         self.objects[object_key] = bytes(content)
         return StorageReference(bucket="documents", object_key=object_key)
 
+    async def store_crop(self, *, job_id: str, name: str, content: bytes) -> StorageReference:
+        """Nothing expires here: the objects end with the process."""
+        object_key = f"crops/{job_id}/{name}.png"
+        self.objects[object_key] = bytes(content)
+        return StorageReference(bucket="crops", object_key=object_key)
+
     async def read(self, reference: StorageReference) -> bytes:
         content = self.objects.get(reference.object_key)
         if content is None:

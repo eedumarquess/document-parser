@@ -288,8 +288,8 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 | `status` do ponto | O que quer dizer |
 | --- | --- |
 | `CERTAIN` | Lido sem dúvida. Com `blank: true`, está em branco no papel |
-| `DOUBTFUL` | Confira no original. O motivo está em `reason` |
-| `UNREAD` | Não foi possível ler |
+| `DOUBTFUL` | [Confira na imagem](#conferir-uma-dúvida). O motivo está em `reason` |
+| `UNREAD` | Não foi possível ler. O motivo também está em `reason` |
 
 | `reason` | O que aconteceu |
 | --- | --- |
@@ -303,6 +303,26 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 | `PAGE_MISSING` | O documento não tem a página da pergunta |
 | `PAGE_NOT_ALIGNED` | A página não encaixou no template: poucos rótulos achados ou fora do lugar |
 | `OUTSIDE_PAGE` | Parte da pergunta ficou fora da imagem |
+
+#### Conferir uma dúvida
+
+Um ponto `DOUBTFUL` ou `UNREAD` costuma trazer `cropUrl`, o endereço da imagem para conferir:
+
+```json
+{ "key": "fuma", "status": "DOUBTFUL", "reason": "MULTIPLE_MARKS", "cropUrl": "/v1/parsing/jobs/job-123/points/fuma/crop" }
+```
+
+Abra no navegador, com o endereço do sistema na frente: `http://localhost:3000/v1/parsing/jobs/job-123/points/fuma/crop`.
+
+| Situação | O que a imagem mostra |
+| --- | --- |
+| Pergunta em dúvida | O pedaço da página com todas as opções, cada uma contornada em vermelho |
+| Página que não encaixou, ou pergunta com parte fora da imagem | A página inteira, sem contorno |
+| Campo em dúvida | A página inteira onde ele foi achado |
+
+Campo que não foi achado (`VALUE_NOT_FOUND`) e pergunta de uma página que o documento não tem (`PAGE_MISSING`) não trazem `cropUrl`: confira no original.
+
+A imagem dura 30 dias a partir da leitura. Depois disso, o endereço responde que ela não existe mais. Para gerar de novo, envie o documento com `forceReprocess` marcado. O sistema registra quem abriu cada imagem.
 
 ### Mudar ou aposentar um template
 
@@ -378,7 +398,7 @@ O fim do relatório lista o que não deu para comparar, como um documento sem ga
 
 - **Tudo fica no seu computador**, a não ser que você configure uma chave do OpenRouter ou do Hugging Face.
 - **Não há senha.** Quem conseguir abrir a página vê todos os documentos. Não coloque o sistema na internet.
-- **Prazo:** os resultados somem depois de 90 dias. Os arquivos enviados não são apagados sozinhos.
+- **Prazo:** os resultados somem depois de 90 dias. As imagens das dúvidas somem depois de 30. Os arquivos enviados não são apagados sozinhos.
 
 Para apagar tudo, documentos, resultados e templates, sem volta:
 

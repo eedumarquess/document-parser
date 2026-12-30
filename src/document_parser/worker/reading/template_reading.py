@@ -21,6 +21,7 @@ from ..extraction.model import PageExtraction
 from ..extraction.page_reader import PageReader, estimated_latency_ms, observed_stage, page_artifacts
 from ..extraction.text import consolidate
 from .alignment import find_placement
+from .crops import PointCrops
 from .engine import PointImage, ReadingEngine
 from .sheet import Sheet
 
@@ -41,6 +42,8 @@ class TemplateReading:
     engines: Mapping[str, ReadingEngine]
     observability: Observability
     on_engine_read: EngineTimer = _ignore_time
+    crops: PointCrops | None = None
+    """Without it, no image is kept."""
 
     async def read(
         self, choice: TemplateChoice, context: ProcessingContext, original: bytes
@@ -61,8 +64,9 @@ class TemplateReading:
                 "No page fits the chosen template: the document does not seem to be of this template", details
             )
         async with observed_stage(self.observability, context, "point_reading"):
+            fields = read_labelled_fields(_page_texts(pages, texts, sheets), chosen.definition)
             points = [
-                *read_labelled_fields(_page_texts(pages, texts, sheets), chosen.definition),
+                *(point for point, _ in fields),
                 *[await self._answer(question, sheets) for question in chosen.definition.questions],
             ]
         match = chosen.snapshot(points)
@@ -78,6 +82,18 @@ class TemplateReading:
         if (summary.total - summary.unread) * 2 < summary.total:
             warnings.append(ExtractionWarning.TEMPLATE_MOSTLY_UNREAD.value)
         artifacts = page_artifacts(context.job.job_id, pages)
+        if self.crops is not None:
+            async with observed_stage(self.observability, context, "point_crops"):
+                points, crops = await self.crops.keep(
+                    context,
+                    points,
+                    chosen.definition.questions,
+                    {point.key: page.number for point, page in fields if page is not None},
+                    pages,
+                    sheets,
+                )
+            match = match.evolve(points=points)
+            artifacts += crops
         return ProcessingOutcome(
             status=JobStatus.COMPLETED if summary.certain == summary.total else JobStatus.PARTIAL,
             engine_used=_engines_used(points),
@@ -156,6 +172,7 @@ def _page_texts(
 ) -> list[PageText]:
     return [
         PageText(
+            page.number,
             text,
             page.ocr.confidence,
             has_doubtful_words(page),

@@ -103,6 +103,9 @@ class InMemoryArtifactRepository:
     async def save_many(self, artifacts: Sequence[ArtifactRecord]) -> None:
         self._artifacts.update({artifact.artifact_id: artifact for artifact in artifacts})
 
+    async def find_by_id(self, artifact_id: str) -> ArtifactRecord | None:
+        return self._artifacts.get(artifact_id)
+
     async def list_by_job_id(self, job_id: str) -> list[ArtifactRecord]:
         return [artifact for artifact in self._artifacts.values() if artifact.job_id == job_id]
 

@@ -100,6 +100,7 @@ As decisões estão em [docs/adr](docs/adr), e os contextos do domínio em [docs
 | `POST /v1/parsing/jobs` | Envia o documento (`multipart/form-data`: `file` e, se quiser, `templateId`) |
 | `GET /v1/parsing/jobs/{jobId}` | Status do job |
 | `GET /v1/parsing/jobs/{jobId}/result` | Texto consolidado, confiança e avisos |
+| `GET /v1/parsing/jobs/{jobId}/points/{pointKey}/crop` | Imagem de um ponto em dúvida ou não lido, por 30 dias |
 | `POST /v1/parsing/jobs/{jobId}/reprocess` | Processa de novo o mesmo documento |
 | `POST /v1/parsing/dead-letters/{dlqEventId}/replay` | Reprocessa uma falha definitiva |
 | `GET /v1/ops/jobs/{jobId}/context` | Histórico completo do job, com dados sensíveis redigidos |

@@ -14,7 +14,7 @@ O contexto foi ativado pelo [ADR 0001](../adr/0001-ativar-template-management.md
 | Aplicação | `templates/use_cases.py`, `ports.py` | `TemplateAdministration` (criar, salvar rascunho, publicar, arquivar, consultar), `ChosenTemplates` (template escolhido no envio) e `DocumentClassifier` |
 | Persistência | `templates/repositories.py` | `InMemoryTemplateRepository` e `MongoTemplateRepository` (coleção `templates`) |
 | Administração | `api/http/templates_api.py`, `api/template_administration.py` | Rotas HTTP `/v1/templates` e auditoria da API |
-| Leitura | `worker/reading` (`TemplateReading`, `alignment`, `InkEngine`) | Com template escolhido: alinha as páginas, lê os pontos e decide o status |
+| Leitura | `worker/reading` (`TemplateReading`, `alignment`, `InkEngine`, `PointCrops`) | Com template escolhido: alinha as páginas, lê os pontos, decide o status e guarda a imagem de cada dúvida |
 | Classificação | `worker/template_stage.py` (`TemplateClassificationStage`) | Sem escolha: roda depois da extração e anexa `templateMatch`, conforme o modo configurado |
 | Medição | `measurement` | Lê uma pasta com um template, publicado ou não, e compara cada ponto com o gabarito |
 | Conferência | `drawing` | Desenha as perguntas e opções de um template, publicado ou não, sobre as páginas de um documento, onde o worker as leria |
@@ -33,6 +33,7 @@ Os caminhos são relativos a `src/document_parser/`. A API e o worker não reimp
 - **Etapa**: passo da leitura, em `stages`. Hoje só `align`, com o motor `anchor-alignment`: usa rótulos impressos para achar a página na imagem. Página que não encaixa não é lida.
 - **Motor**: recebe as imagens de um ponto e os parâmetros, e devolve valor, confiança e avisos. Qualquer aviso deixa o ponto em dúvida. Hoje só o `ink` é escolhido pelo template: mede a tinta dentro de cada opção (`threshold`) e procura um círculo em volta dela (`around`).
 - **Ponto**: a leitura de um campo ou pergunta. O status é `CERTAIN`, `DOUBTFUL` ou `UNREAD`, com `reason` nos dois últimos. `blank` é uma leitura certa.
+- **Recorte**: imagem para conferir um ponto em dúvida ou não lido. A pergunta aparece com todas as opções. Quando não se sabe a posição, mostra a página inteira. Dura 30 dias.
 - **templateMatch**: snapshot imutável do que o template leu, gravado no `ProcessingResult`. O status é `SELECTED` quando o template foi escolhido no envio.
 
 ## Fluxos

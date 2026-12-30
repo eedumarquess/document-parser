@@ -25,6 +25,22 @@ O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de con
 - A meta de 80% certas nao foi atingida (57%). Todas as nao lidas sao de paginas que nao encaixam por falta de rotulos no OCR: fichas 06 e 07 inteiras e pagina 3 das fichas 03 e 04 (issue #14). Nas paginas que encaixam, 194 de 196 sairam certas.
 - Os limites foram escolhidos nas mesmas fichas da medicao, que sao geradas por computador. Papel e letra de verdade ainda nao foram medidos.
 
+## [2026-12-30] - Imagem de cada duvida
+
+### Added
+
+- Com template escolhido, cada ponto em duvida ou nao lido traz `cropUrl`, o endereco de uma imagem PNG para conferir. A pergunta aparece com todas as opcoes contornadas. Pagina que nao encaixa aparece inteira. Uso: [manual](manual-do-usuario.md#conferir-uma-dúvida).
+- `GET /v1/parsing/jobs/{jobId}/points/{pointKey}/crop` devolve a imagem para `OWNER` e `OPERATOR`. Cada abertura gera `POINT_CROP_VIEWED` na auditoria, com quem abriu e qual ponto.
+- A imagem dura 30 dias. Depois disso, a rota responde `404`, tambem em um resultado reaproveitado. Para ter imagens novas, envie com `forceReprocess`.
+
+### Technical Notes
+
+- As imagens ficam no bucket `<MINIO_BUCKET_ORIGINALS>-crops`, criado no primeiro uso com uma regra que apaga cada objeto depois de 30 dias. A credencial do MinIO precisa poder criar esse bucket e a regra. Sem a regra, nenhuma imagem e gravada.
+- Falha ao gerar ou guardar uma imagem nao muda a leitura: o ponto fica sem `cropUrl`, as imagens seguintes do documento nao sao tentadas, e saem um aviso no log e a metrica `worker.point_crops.failed`.
+- Resultado reaproveitado aponta para a imagem do job que fez a leitura. O prazo conta dessa leitura.
+- Campos ainda nao tem posicao no template (issue #18): em duvida, mostram a pagina inteira. Campo nao encontrado (`VALUE_NOT_FOUND`) nao tem imagem, porque nada diz em que pagina ele estaria. Pergunta de pagina que o documento nao tem tambem nao.
+- `outputVersion` nao mudou: `cropUrl` so acrescenta. Resultado gravado antes desta versao continua sem imagem.
+
 ## [2026-12-30] - Medicao da leitura com um gabarito
 
 ### Added

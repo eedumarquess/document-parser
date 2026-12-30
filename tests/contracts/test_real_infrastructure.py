@@ -23,7 +23,7 @@ from document_parser.kernel.errors import TransientFailureError
 from document_parser.kernel.records import JobRequestedMessage
 from document_parser.worker.bootstrap import Worker, WorkerOptions, build_worker, worker_from_env
 
-from ..real_infra import mongo_client, queue_name, take_message
+from ..real_infra import minio_client, mongo_client, queue_name, take_message
 from ..support import build_attempt, build_document, build_message, queued_job
 
 pytestmark = pytest.mark.real_infra
@@ -72,6 +72,20 @@ async def test_collections_and_ttl_indexes(real_deps: Dependencies) -> None:
         "telemetry_events",
         "queue_publication_outbox",
     }
+
+
+async def test_only_the_images_of_points_expire_in_the_storage(real_deps: Dependencies) -> None:
+    original = await real_deps.storage.store_original(
+        document_id="doc-1", mime_type="image/png", original_name="ficha.png", content=b"png"
+    )
+    crop = await real_deps.storage.store_crop(job_id="job-1", name="fuma", content=b"png")
+    client = minio_client()
+    assert client.get_bucket_lifecycle(bucket_name=original.bucket) is None
+    lifecycle = client.get_bucket_lifecycle(bucket_name=crop.bucket)
+    assert lifecycle is not None
+    (rule,) = lifecycle.rules
+    assert (rule.status, rule.expiration and rule.expiration.days) == ("Enabled", 30)
+    assert not (rule.rule_filter and rule.rule_filter.prefix)
 
 
 async def test_messages_and_retries_reach_the_queue(real_deps: Dependencies) -> None:
