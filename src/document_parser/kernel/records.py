@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from .constants import JobStatus, OutboxStatus, Role
+from .constants import JobStatus, OutboxStatus, PointReason, Role
 from .serialization import Record
 
 type Metadata = dict[str, Any]
@@ -91,11 +91,32 @@ class TemplateFieldValue(Record):
     handwritten: bool
 
 
-class TemplateCheckboxValue(Record):
+class PointReading(Record):
+    """What was read in one point of interest: a field or a question of the chosen template."""
+
     key: str
     label: str
+    kind: Literal["FIELD", "QUESTION"]
     required: bool
-    status: Literal["CHECKED", "UNCHECKED", "ILLEGIBLE", "MISSING"]
+    status: Literal["CERTAIN", "DOUBTFUL", "UNREAD"]
+    blank: bool = False
+    """Empty on the paper. It is a certain reading, unlike UNREAD."""
+    value: str | int | float | list[str] | None = None
+    """Questions with several answers have a list."""
+    raw_value: str | None = None
+    candidates: list[str] | None = None
+    """Options that look marked in a doubtful question: the system does not choose one."""
+    confidence: float | None = None
+    engine: str | None = None
+    warnings: list[str]
+    reason: PointReason | None = None
+
+
+class PointSummary(Record):
+    total: int
+    certain: int
+    doubtful: int
+    unread: int
 
 
 class TemplateChoice(Record):
@@ -108,8 +129,8 @@ class TemplateChoice(Record):
 class TemplateMatchSnapshot(Record):
     """Immutable snapshot of what a template read, stored with the processing result.
 
-    SELECTED: the template was chosen in the submission. The other statuses come from the
-    classification of the text. Produced by the template context; the others only carry it.
+    SELECTED: the template was chosen in the submission and has points and summary. The other
+    statuses come from the classification of the text and have fields.
     """
 
     status: Literal["SELECTED", "MATCHED", "UNKNOWN", "AMBIGUOUS"]
@@ -119,8 +140,9 @@ class TemplateMatchSnapshot(Record):
     template_version: int | None = None
     score: float | None = None
     matched_anchors: list[str] | None = None
-    fields: list[TemplateFieldValue]
-    checkboxes: list[TemplateCheckboxValue]
+    fields: list[TemplateFieldValue] | None = None
+    points: list[PointReading] | None = None
+    summary: PointSummary | None = None
     missing_required: list[str]
     classified_at: str
 

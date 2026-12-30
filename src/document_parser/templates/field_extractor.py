@@ -1,30 +1,23 @@
-"""Reads the fields and checkboxes of a matched template from the consolidated document text."""
+"""Reads the fields of a template from the document text, in the form "Label: value"."""
 
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
-from typing import Literal
 
-from ..kernel.records import TemplateCheckboxValue, TemplateFieldValue
-from .template import CheckboxDefinition, FieldDefinition, TemplateDefinition
+from ..kernel.records import TemplateFieldValue
+from .template import FieldDefinition, TemplateDefinition
 from .text_folding import FoldedText, fold_with_index, phrase_pattern
 
 _ILLEGIBLE_MARKER = "[ilegivel]"
 _HANDWRITTEN_MARKER = "[manuscrito]"
-_CHECKBOX_STATUS: dict[str, Literal["CHECKED", "UNCHECKED", "ILLEGIBLE"]] = {
-    "marcado": "CHECKED",
-    "desmarcado": "UNCHECKED",
-    "ilegivel": "ILLEGIBLE",
-}
 
 
 @dataclass(frozen=True, slots=True)
 class ExtractedValues:
     fields: list[TemplateFieldValue]
-    checkboxes: list[TemplateCheckboxValue]
     missing_required: list[str]
-    """Keys of required fields/checkboxes that are missing, illegible or invalid."""
+    """Keys of required fields that are missing, illegible or invalid."""
 
 
 def _any_label(labels: Iterable[str]) -> str:
@@ -102,28 +95,11 @@ def _extract_field(text: FoldedText, field: FieldDefinition, all_labels: list[st
     )
 
 
-def _extract_checkbox(text: FoldedText, checkbox: CheckboxDefinition) -> TemplateCheckboxValue:
-    match = re.search(
-        rf"{_any_label(checkbox.labels)}[ \t]*:[ \t]*\[(marcado|desmarcado|ilegivel)\]", text.folded
-    )
-    return TemplateCheckboxValue(
-        key=checkbox.key,
-        label=checkbox.label,
-        required=checkbox.required,
-        status="MISSING" if match is None else _CHECKBOX_STATUS[match[1]],
-    )
-
-
 def extract_template_values(text: str, definition: TemplateDefinition) -> ExtractedValues:
     folded = fold_with_index(text)
-    all_labels = [label for item in (*definition.fields, *definition.checkboxes) for label in item.labels]
+    all_labels = [label for field in definition.fields for label in field.labels]
     fields = [_extract_field(folded, field, all_labels) for field in definition.fields]
-    checkboxes = [_extract_checkbox(folded, checkbox) for checkbox in definition.checkboxes]
     return ExtractedValues(
         fields=fields,
-        checkboxes=checkboxes,
-        missing_required=[
-            *(field.key for field in fields if field.required and field.status != "FOUND"),
-            *(box.key for box in checkboxes if box.required and box.status in ("MISSING", "ILLEGIBLE")),
-        ],
+        missing_required=[field.key for field in fields if field.required and field.status != "FOUND"],
     )

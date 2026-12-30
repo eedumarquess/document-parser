@@ -85,7 +85,7 @@ class Scenario:
         result = build_result(
             job_id=job_id,
             document_id=job.document_id,
-            compatibility_key=f"{document.hash}:STANDARD:dev-sha:1.0.0",
+            compatibility_key=f"{document.hash}:STANDARD:dev-sha:2.0.0",
             **changes,
         )
         await self.deps.results.save(result)
@@ -214,7 +214,7 @@ class TestReuse:
         scenario = Scenario()
         original = await scenario.submit()
         match = TemplateMatchSnapshot(
-            status="UNKNOWN", fields=[], checkboxes=[], missing_required=[], classified_at="2026-03-25"
+            status="UNKNOWN", fields=[], missing_required=[], classified_at="2026-03-25"
         )
         source = await scenario.complete(original.job_id, prompt_version="prompt-1", template_match=match)
         scenario.clock.advance(days=1)

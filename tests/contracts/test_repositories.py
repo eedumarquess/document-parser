@@ -226,7 +226,16 @@ async def test_templates_use_unique_names_and_optimistic_concurrency(deps: Depen
     definition = {
         "matchingRules": {"requiredAnchors": ["ficha"], "optionalAnchors": [], "minScore": 0.5},
         "fields": [{"key": "name", "label": "Nome", "type": "TEXT", "required": True}],
-        "checkboxes": [],
+        "questions": [
+            {
+                "key": "smokes",
+                "label": "Fuma?",
+                "options": [
+                    {"value": value, "position": {"page": 1, "box": [left, 0.1, left + 0.05, 0.12]}}
+                    for value, left in (("Sim", 0.1), ("Não", 0.3))
+                ],
+            }
+        ],
     }
     template = await deps.templates.insert(published_template("Ficha", definition))
     assert template.revision == 1

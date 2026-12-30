@@ -10,6 +10,8 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
+from .images import to_gray
+
 type Box = tuple[int, int, int, int]
 """left, top, width, height"""
 
@@ -31,7 +33,7 @@ _INK_RUN = re.compile(rb"\xff+")
 
 def count_unread_lines(image_path: Path, read_words: Sequence[Box]) -> int:
     with Image.open(image_path) as original:
-        gray = _to_gray(original)
+        gray = to_gray(original)
     scale = _LONG_SIDE / max(gray.size)
     gray = gray.resize(
         (max(1, round(gray.width * scale)), max(1, round(gray.height * scale))), Image.Resampling.BILINEAR
@@ -53,15 +55,6 @@ def count_unread_lines(image_path: Path, read_words: Sequence[Box]) -> int:
             fill=0,
         )
     return _count_lines(_glyphs(ink))
-
-
-def _to_gray(image: Image.Image) -> Image.Image:
-    if image.mode.startswith("I"):  # 16-bit: a plain conversion would turn it all white
-        return image.point(lambda value: value * (1 / 256)).convert("L")
-    if image.has_transparency_data:
-        paper = Image.new("RGBA", image.size, "white")
-        return Image.alpha_composite(paper, image.convert("RGBA")).convert("L")
-    return image.convert("L")
 
 
 def _glyphs(ink: Image.Image) -> list[Box]:

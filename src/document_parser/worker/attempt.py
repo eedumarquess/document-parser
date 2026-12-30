@@ -21,7 +21,8 @@ from ..processing.ports import (
 )
 from .context import ProcessingContext
 from .extraction.pipeline import ExtractionPipeline
-from .template_stage import TemplateStage
+from .reading.template_reading import TemplateReading
+from .template_stage import TemplateClassificationStage
 
 _STARTABLE_JOB = (JobStatus.PUBLISH_PENDING, JobStatus.QUEUED)
 _STARTABLE_ATTEMPT = (AttemptStatus.PENDING, AttemptStatus.QUEUED)
@@ -69,12 +70,15 @@ class AttemptStarter:
 class AttemptExecutor:
     storage: BinaryStorage
     extraction: ExtractionPipeline
-    templates: TemplateStage
+    classification: TemplateClassificationStage
+    template_reading: TemplateReading
 
     async def execute(self, context: ProcessingContext) -> ProcessingOutcome:
         original = await self.storage.read(context.document.storage_reference)
+        if context.job.template is not None:
+            return await self.template_reading.read(context.job.template, context, original)
         outcome = await self.extraction.extract(context, original)
-        return await self.templates.apply(outcome, context)
+        return await self.classification.apply(outcome, context)
 
 
 @dataclass(frozen=True, slots=True)

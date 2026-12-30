@@ -1,17 +1,21 @@
 """Template administration (writes are OWNER only), classification and reading of documents."""
 
+from dataclasses import dataclass
+
 from ..kernel.audit import IdGenerator
 from ..kernel.constants import Role
 from ..kernel.errors import AuthorizationError, ConflictError, FatalFailureError, NotFoundError
-from ..kernel.records import AuditActor, TemplateChoice, TemplateMatchSnapshot
+from ..kernel.records import AuditActor, PointReading, TemplateChoice, TemplateMatchSnapshot
 from ..kernel.serialization import iso
 from ..processing.ports import Clock
 from .classifier import Candidate, classify_document_text
 from .field_extractor import extract_template_values
+from .points import missing_required, summarize
 from .ports import TemplateAudit, TemplateAuditEvent, TemplateAuditEventType, TemplateRepository
 from .template import (
     TemplateRecord,
     TemplateStatus,
+    TemplateVersion,
     archive_template,
     create_template,
     publish_template_version,
@@ -162,7 +166,6 @@ class DocumentClassifier:
                 status=result.status,
                 reason=result.reason,
                 fields=[],
-                checkboxes=[],
                 missing_required=[],
                 classified_at=classified_at,
             )
@@ -177,7 +180,6 @@ class DocumentClassifier:
             score=result.match.score,
             matched_anchors=result.match.matched_anchors,
             fields=values.fields,
-            checkboxes=values.checkboxes,
             missing_required=values.missing_required,
             classified_at=classified_at,
         )
@@ -197,23 +199,36 @@ class ChosenTemplates:
             raise ConflictError("Template is archived", {"templateId": template_id})
         if template.published is None:
             raise ConflictError("Template has no published version", {"templateId": template_id})
+        if not template.published.has_points:  # saved when templates had checkboxes
+            raise ConflictError(
+                "Published version of the template has nothing to read", {"templateId": template_id}
+            )
         return TemplateChoice(template_id=template_id, template_version=template.published.version)
 
-    async def read(self, choice: TemplateChoice, text: str) -> TemplateMatchSnapshot:
-        """Uses the chosen version even if it was deprecated or archived after the submission."""
+    async def load(self, choice: TemplateChoice) -> "ChosenTemplate":
+        """The chosen version, even if it was deprecated or archived after the submission."""
         template = await self._templates.find_by_id(choice.template_id)
         versions = [] if template is None else template.versions
         version = next((item for item in versions if item.version == choice.template_version), None)
         if template is None or version is None:
             raise FatalFailureError("Chosen template version no longer exists", choice.to_document())
-        values = extract_template_values(text, version)
+        return ChosenTemplate(template, version, self._clock)
+
+
+@dataclass(frozen=True, slots=True)
+class ChosenTemplate:
+    template: TemplateRecord
+    definition: TemplateVersion
+    clock: Clock
+
+    def snapshot(self, points: list[PointReading]) -> TemplateMatchSnapshot:
         return TemplateMatchSnapshot(
             status="SELECTED",
-            template_id=choice.template_id,
-            template_name=template.name,
-            template_version=choice.template_version,
-            fields=values.fields,
-            checkboxes=values.checkboxes,
-            missing_required=values.missing_required,
-            classified_at=iso(self._clock.now()),
+            template_id=self.template.template_id,
+            template_name=self.template.name,
+            template_version=self.definition.version,
+            points=points,
+            summary=summarize(points),
+            missing_required=missing_required(points),
+            classified_at=iso(self.clock.now()),
         )

@@ -14,10 +14,10 @@ Modo padrao local: `memory`.
 
 - `kernel`: erros, constantes, auditoria, observabilidade, redacao, retencao e serializacao.
 - `processing`: ciclo de vida de `job/attempt/result`, retry, outbox, chave de compatibilidade e portas (`ports.py`).
-- `templates`: contexto Template Management (ADR 0001): templates versionados, classificacao por ancoras e extracao de campos.
+- `templates`: contexto Template Management (ADR 0001): templates versionados, classificacao por ancoras, campos por rotulo, perguntas e placar dos pontos.
 - `infrastructure`: adapters de `Mongo`, `RabbitMQ`, `MinIO`, `pdfinfo`, `pdftoppm` e `tesseract`, mais as versoes em memoria.
 - `api`: casos de uso da API; `api/http` so traduz HTTP.
-- `worker`: casos de uso do worker; `extraction` e a pipeline de OCR/fallback, `llm` os provedores.
+- `worker`: casos de uso do worker; `extraction` e a pipeline de OCR/fallback, `reading` a leitura com template escolhido e os motores, `llm` os provedores.
 
 ## Limites
 
@@ -32,8 +32,10 @@ Modo padrao local: `memory`.
 - `x-role` aceita apenas `OWNER` e `OPERATOR`. Header ausente assume `OWNER`. Qualquer outro valor deve retornar `400 VALIDATION_ERROR`.
 - A chave de compatibilidade define o reaproveitamento. Nao duplique essa regra fora de `processing/compatibility_key.py`.
 - Template e versao entram na chave de compatibilidade so quando escolhidos no envio (`templateId`, ADR 0004). A classificacao do texto (ADR 0001) nunca entra.
-- O template escolhido fica fixo no job (`JobRecord.template`): o retry le com a versao do envio; reprocessamento e replay usam a publicada no momento. Com ele, a classificacao e o fallback de LLM nao rodam.
-- Regra de template fica em `templates`; API e worker so ligam (`/v1/templates` e `templateId` na API, `TemplateStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
+- O template escolhido fica fixo no job (`JobRecord.template`): o retry le com a versao do envio; reprocessamento e replay usam a publicada no momento. Com ele, a leitura e a de `worker/reading` (`TemplateReading`): a classificacao e o fallback de LLM nao rodam, e so os pontos decidem o status.
+- Uma duvida nunca sai como certa: qualquer aviso de motor deixa o ponto `DOUBTFUL`, com `reason`. Pergunta sem marca so e "em branco" quando o miolo de todas as opcoes esta limpo.
+- Motores implementam `ReadingEngine` (`worker/reading/engine.py`). Nomes e parametros aceitos ficam em `templates/engines.py` e sao validados ao salvar o template.
+- Regra de template fica em `templates`; API e worker so ligam (`/v1/templates` e `templateId` na API, `TemplateReading` e `TemplateClassificationStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
 - `ProcessingResult` persistido e terminal so para `COMPLETED` ou `PARTIAL`.
 - `PDF` nao deve ser tratado como texto UTF-8. A API conta paginas com `pdfinfo`; o worker renderiza com `pdftoppm` e faz OCR com `tesseract`.
 - Nao reintroduza regex em buffer cru para contar paginas nem fallback textual em bytes de `PDF`.

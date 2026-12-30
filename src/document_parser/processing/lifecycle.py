@@ -3,7 +3,13 @@
 from collections.abc import Collection
 from datetime import datetime
 
-from ..kernel.constants import DEFAULT_PRIORITY, AttemptStatus, ErrorCode, JobStatus
+from ..kernel.constants import (
+    DEFAULT_OUTPUT_VERSION,
+    DEFAULT_PRIORITY,
+    AttemptStatus,
+    ErrorCode,
+    JobStatus,
+)
 from ..kernel.errors import ValidationError
 from ..kernel.records import AuditActor, Metadata, ProcessingOutcome, TemplateChoice
 from ..kernel.serialization import iso
@@ -87,7 +93,7 @@ def create_reprocessing_job(
         requested_mode=original.requested_mode,
         queue_name=queue_name,
         pipeline_version=original.pipeline_version,
-        output_version=original.output_version,
+        output_version=DEFAULT_OUTPUT_VERSION,  # the original may be older than the current contract
         requested_by=requested_by,
         force_reprocess=True,
         template=template,

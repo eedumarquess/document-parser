@@ -4,6 +4,31 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2026-12-30] - Perguntas lidas pela tinta
+
+### Added
+
+- O template pode ter `questions`, com opcoes e a posicao de cada uma na pagina. O motor `ink` compara a tinta das opcoes e devolve a resposta da pergunta, unica ou multipla.
+- Com template escolhido, `templateMatch` traz `points` (valor, confianca, motor, avisos e motivo da duvida) e `summary` (certos, em duvida e nao lidos).
+- Aviso `TEMPLATE_MOSTLY_UNREAD`, quando menos da metade dos pontos foi lida.
+
+### Changed
+
+- Com template escolhido, so os pontos decidem o status: `COMPLETED` com todos certos, `PARTIAL` com algo lido, `FAILED` com nada lido. Os avisos do texto continuam em `warnings`, e `confidence` e a parte dos pontos que saiu certa.
+- Campo por rotulo tambem e um ponto. Valor invalido, ou vindo de pagina que o OCR leu com duvida, sai em duvida.
+- `outputVersion` passa a `2.0.0`. Um documento ja lido e processado de novo no proximo envio, e um reprocessamento usa sempre a versao atual.
+
+### Removed
+
+- `checkboxes` saiu do template e do resultado. Enviar `checkboxes` preenchido e recusado. Um template publicado so com eles nao pode ser escolhido: cadastre as perguntas em uma versao nova.
+- Com template escolhido, `templateMatch.fields` deu lugar a `points`. Na classificacao pelo texto, `fields` continua.
+
+### Technical Notes
+
+- Uma opcao so conta como marcada com tinta a mais que a opcao mais vazia **e** no miolo, porque a borda impressa fica nas beiradas. Se os dois sinais discordam, ou se nenhuma opcao parece vazia, a pergunta sai em duvida.
+- Medido em 42 perguntas da primeira pagina das sete fichas ficticias, ja alinhadas: 17 certas, 24 em duvida e 1 errada sem aviso, em que o quadrado foi circulado por fora. O ajuste e da issue #16.
+- A pagina ainda nao e alinhada (issue #13): documento torto ou deslocado pode ser lido fora do lugar.
+
 ## [2026-12-30] - Template escolhido no envio
 
 ### Added
