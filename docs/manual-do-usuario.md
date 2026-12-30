@@ -119,6 +119,7 @@ Abra `http://localhost:3000/ops/jobs/` seguido do `jobId`. Essa página mostra t
 | --- | --- |
 | `No usable payload after OCR and allowed fallbacks` | Nenhuma página tem texto legível. Escaneie de novo, com mais nitidez |
 | `Image is not a valid PNG or JPEG` | O arquivo está corrompido ou é de outro formato, como HEIC, com o nome trocado. Abra-o e salve como PNG ou JPEG |
+| `No page fits the chosen template...` | Os rótulos do template não foram achados no lugar esperado. Confira se escolheu o template certo ou envie uma imagem melhor |
 | `No point of the template could be read` | Nada do template foi achado no documento. Confira se escolheu o template certo |
 | `Document did not match any published template` | O modo `required` está ligado e nenhum template serviu. Cadastre o template e repita |
 
@@ -186,7 +187,37 @@ Junto de `fields`, o `draft` pode ter `questions`. Cada opção diz onde está o
 - **multiple:** `true` se a pessoa pode marcar mais de uma opção.
 - **read:** opcional. `[{ "engine": "ink", "params": { "threshold": 0.06 } }]` muda quanta tinta conta como marca.
 
-A página ainda não é alinhada: um documento escaneado torto ou deslocado pode sair em dúvida ou errado.
+Se os documentos são escaneados ou fotografados, alinhe a página, como explicado a seguir. Sem isso, uma folha deslocada pode ser lida no lugar errado, sem nenhum aviso.
+
+#### Alinhar a página
+
+O scanner desloca e inclina a folha. Para corrigir, diga onde ficam alguns textos impressos, que aparecem em toda cópia do formulário. Eles vão em `stages`, junto de `questions`:
+
+```json
+"stages": [
+  {
+    "stage": "align",
+    "engine": "anchor-alignment",
+    "params": {
+      "minAnchors": 5,
+      "anchors": [
+        { "text": "Ficha Clínica", "page": 1, "at": [0.50, 0.05] },
+        { "text": "Nascimento", "page": 1, "at": [0.09, 0.19] }
+      ]
+    }
+  }
+]
+```
+
+O exemplo mostra dois rótulos; um template de verdade precisa de pelo menos `minAnchors` em cada página com perguntas.
+
+- **text:** o texto impresso, com pelo menos 3 letras. Prefira um que apareça uma vez só na página.
+- **at:** o centro do texto, a partir da esquerda e do topo, em fração da página.
+- **minAnchors:** opcional. Quantos rótulos precisam concordar para a página ser lida. O padrão é 5 e o menor valor é 4.
+
+Cadastre bem mais que o mínimo, porque em papel ruim o OCR acha só uma parte: de 40 a 60 por página é um bom número, e o limite é 100. Espalhe os rótulos pela folha toda, perto das perguntas. Se só os do topo forem achados, as perguntas do fim não são lidas.
+
+A página que não encaixa não é lida, nem os campos dela, e as outras seguem. Uma foto precisa mostrar só a folha: com a mesa em volta, ela não encaixa.
 
 ### 2. Publicar
 
@@ -233,6 +264,8 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 | `VALUE_NOT_FOUND` | O rótulo não apareceu ou estava sem valor |
 | `ILLEGIBLE` | O valor está ilegível |
 | `PAGE_MISSING` | O documento não tem a página da pergunta |
+| `PAGE_NOT_ALIGNED` | A página não encaixou no template: poucos rótulos achados ou fora do lugar |
+| `OUTSIDE_PAGE` | Parte da pergunta ficou fora da imagem |
 
 ### Mudar ou aposentar um template
 

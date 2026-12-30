@@ -1,17 +1,17 @@
 """Reads the points of interest of the chosen template and decides how the job ends."""
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-
-from PIL import Image
 
 from ...infrastructure.images import open_gray_page
 from ...kernel.constants import DEFAULT_NORMALIZATION_VERSION, ExtractionWarning, JobStatus, PointReason
 from ...kernel.errors import FatalFailureError
 from ...kernel.observability import Observability
 from ...kernel.records import PointReading, PointSummary, ProcessingOutcome, TemplateChoice
+from ...templates.engines import AlignParams
 from ...templates.points import PageText, answer_question, read_labelled_fields, unread_question
-from ...templates.template import Position, QuestionDefinition, TemplateDefinition
+from ...templates.template import QuestionDefinition, TemplateDefinition
 from ...templates.use_cases import ChosenTemplates
 from ..context import ProcessingContext
 from ..extraction.fallback import text_without_fallback
@@ -19,7 +19,9 @@ from ..extraction.heuristics import assess_quality, has_doubtful_words
 from ..extraction.model import PageExtraction
 from ..extraction.page_reader import PageReader, estimated_latency_ms, observed_stage, page_artifacts
 from ..extraction.text import consolidate
+from .alignment import find_placement
 from .engine import PointImage, ReadingEngine
+from .sheet import Sheet
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,22 +37,27 @@ class TemplateReading:
         chosen = await self.templates.load(choice)
         pages = await self.pages.read(context, original)
         texts = [text_without_fallback(page) for page in pages]
+        details = {
+            "jobId": context.job.job_id,
+            "attemptId": context.attempt.attempt_id,
+            **choice.to_document(),
+        }
+        async with observed_stage(self.observability, context, "page_alignment"):
+            sheets = await _open_sheets(chosen.definition, pages)
+        alignment = chosen.definition.alignment
+        if alignment is not None and not any(sheets.get(anchor.page) for anchor in alignment.anchors):
+            raise FatalFailureError(
+                "No page fits the chosen template: the document does not seem to be of this template", details
+            )
         async with observed_stage(self.observability, context, "point_reading"):
             points = [
-                *read_labelled_fields(_page_texts(pages, texts), chosen.definition),
-                *await self._answer_questions(chosen.definition, pages),
+                *read_labelled_fields(_page_texts(pages, texts, sheets), chosen.definition),
+                *[await self._answer(question, sheets) for question in chosen.definition.questions],
             ]
         match = chosen.snapshot(points)
         summary = match.summary
         if summary is None or summary.unread == summary.total:
-            raise FatalFailureError(
-                "No point of the template could be read",
-                {
-                    "jobId": context.job.job_id,
-                    "attemptId": context.attempt.attempt_id,
-                    **choice.to_document(),
-                },
-            )
+            raise FatalFailureError("No point of the template could be read", details)
 
         payload = consolidate(texts)
         # The warnings of the text are kept, but only the points decide the status.
@@ -73,41 +80,74 @@ class TemplateReading:
             template_match=match,
         )
 
-    async def _answer_questions(
-        self, definition: TemplateDefinition, pages: Sequence[PageExtraction]
-    ) -> list[PointReading]:
-        wanted = {option.position.page for question in definition.questions for option in question.options}
-        images = {
-            page.number: await open_gray_page(page.page.image)
-            for page in pages
-            if page.number in wanted and page.page.image is not None
-        }
-        return [await self._answer(question, images) for question in definition.questions]
-
-    async def _answer(self, question: QuestionDefinition, pages: Mapping[int, Image.Image]) -> PointReading:
-        if any(option.position.page not in pages for option in question.options):
-            return unread_question(question, PointReason.PAGE_MISSING)
-        crops = [
-            PointImage(option.value, _crop(pages[option.position.page], option.position))
-            for option in question.options
-        ]
+    async def _answer(self, question: QuestionDefinition, sheets: Mapping[int, Sheet | None]) -> PointReading:
+        crops: list[PointImage] = []
+        for option in question.options:
+            if option.position.page not in sheets:
+                return unread_question(question, PointReason.PAGE_MISSING)
+            sheet = sheets[option.position.page]
+            if sheet is None:
+                return unread_question(question, PointReason.PAGE_NOT_ALIGNED)
+            crop = sheet.crop(option.position)
+            if crop is None:
+                return unread_question(question, PointReason.OUTSIDE_PAGE)
+            crops.append(PointImage(option.value, crop))
         call = question.read[0]
         return answer_question(
             question, call.engine, await self.engines[call.engine].read(crops, call.params)
         )
 
 
-def _page_texts(pages: Sequence[PageExtraction], texts: Sequence[str]) -> list[PageText]:
+async def _open_sheets(
+    definition: TemplateDefinition, pages: Sequence[PageExtraction]
+) -> dict[int, Sheet | None]:
+    """Pages with something to look at. The ones that do not fit the template are None."""
+    alignment = definition.alignment
+    positions: dict[int, list[tuple[float, float]]] = {}
+    for question in definition.questions:
+        for option in question.options:
+            left, top, right, bottom = option.position.box
+            center = ((left + right) / 2, (top + bottom) / 2)
+            positions.setdefault(option.position.page, []).append(center)
+    anchored = set() if alignment is None else {anchor.page for anchor in alignment.anchors}
+    return {
+        page.number: await _open_sheet(page, alignment, positions.get(page.number, []))
+        for page in pages
+        if page.number in anchored or (page.number in positions and page.page.image is not None)
+    }
+
+
+async def _open_sheet(
+    page: PageExtraction, alignment: AlignParams | None, positions: Sequence[tuple[float, float]]
+) -> Sheet | None:
+    if page.page.image is None:
+        return None
+    image = await open_gray_page(page.page.image)
+    if alignment is None:
+        return Sheet(image)
+    placement = await asyncio.to_thread(
+        find_placement,
+        [anchor for anchor in alignment.anchors if anchor.page == page.number],
+        page.ocr.words or (),
+        image.size,
+        alignment.min_anchors,
+        positions,
+    )
+    return None if placement is None else Sheet(image, placement)
+
+
+def _page_texts(
+    pages: Sequence[PageExtraction], texts: Sequence[str], sheets: Mapping[int, Sheet | None]
+) -> list[PageText]:
     return [
-        PageText(text, page.ocr.confidence, has_doubtful_words(page))
+        PageText(
+            text,
+            page.ocr.confidence,
+            has_doubtful_words(page),
+            fits=page.number not in sheets or sheets[page.number] is not None,
+        )
         for page, text in zip(pages, texts, strict=True)
     ]
-
-
-def _crop(page: Image.Image, position: Position) -> Image.Image:
-    left, top, right, bottom = position.box
-    x, y = round(left * page.width), round(top * page.height)
-    return page.crop((x, y, max(x + 1, round(right * page.width)), max(y + 1, round(bottom * page.height))))
 
 
 def _engines_used(points: Sequence[PointReading]) -> str:

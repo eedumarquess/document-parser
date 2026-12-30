@@ -1,6 +1,6 @@
 # ADR 0004: O template dirige a leitura
 
-- Status: decidido com o Eduardo em 2026-12-30. Itens 1 a 3 (issue #11) e 8 (issue #12) implementados; os outros, ainda não
+- Status: decidido com o Eduardo em 2026-12-30. Itens 1 a 3 (issue #11), 7 (issue #13) e 8 (issue #12) implementados; os outros, ainda não
 - Muda o [ADR 0001](0001-ativar-template-management.md) nos itens 5 (checkboxes por rótulo) e 7 (chave de compatibilidade)
 
 No ADR 0001, o template só separava valores de um texto já lido, e por isso ficava fora da chave de compatibilidade. Isso não funciona em formulários: nas fichas de teste, nenhum campo foi achado. O template passa a mandar na leitura: define as etapas e a ordem delas, os pontos de interesse e os motores de cada um. Os termos estão no [glossário](../../GLOSSARY.md).

@@ -10,7 +10,8 @@ from pydantic import Field
 from ..kernel.constants import MAX_PAGES
 from ..kernel.errors import ConflictError, ValidationError
 from ..kernel.serialization import Record, without_none
-from .engines import EngineCall, InkParams
+from .engines import AlignParams, AnchorDefinition, EngineCall, InkParams, StageCall
+from .text_folding import only_letters
 
 type TemplateStatus = Literal["ACTIVE", "ARCHIVED"]
 type TemplateVersionStatus = Literal["DRAFT", "PUBLISHED", "DEPRECATED"]
@@ -25,6 +26,8 @@ _MAX_ITEMS = 100
 _MIN_OPTIONS = 2  # the ink of an option only means something compared with the others
 _MIN_BOX_SIDE = 0.004  # a few pixels: anything smaller is a typing mistake
 _INK_THRESHOLD_RANGE = (0.01, 0.5)
+_MIN_ANCHOR_LETTERS = 3
+_LOWEST_MIN_ANCHORS = 4  # two labels always fit perfectly, and three still fit by chance
 _KEY_PATTERN = "^[a-z][a-z0-9_]{0,63}$"
 
 
@@ -74,12 +77,17 @@ class QuestionDefinition(Record):
 
 class TemplateDefinition(Record):
     matching_rules: MatchingRules
+    stages: list[StageCall] = Field(default_factory=list)
     fields: list[FieldDefinition]
     questions: list[QuestionDefinition] = Field(default_factory=list)
 
     @property
     def has_points(self) -> bool:
         return bool(self.fields or self.questions)
+
+    @property
+    def alignment(self) -> AlignParams | None:
+        return self.stages[0].params if self.stages else None
 
 
 class TemplateVersion(TemplateDefinition):
@@ -170,7 +178,102 @@ def parse_template_definition(raw: object) -> TemplateDefinition:
     questions = [
         _parse_question(item, f"questions[{index}]", used_keys) for index, item in enumerate(raw_questions)
     ]
-    return TemplateDefinition(matching_rules=matching_rules, fields=fields, questions=questions)
+    stages = _parse_stages(source.get("stages") or [])
+    definition = TemplateDefinition(
+        matching_rules=matching_rules, stages=stages, fields=fields, questions=questions
+    )
+    _assert_anchors_cover_the_pages(definition)
+    return definition
+
+
+def _parse_stages(raw: object) -> list[StageCall]:
+    if not isinstance(raw, list) or len(raw) > 1:
+        raise ValidationError("stages must be a list with at most the align stage", {"field": "stages"})
+    return [_parse_align_stage(item, f"stages[{index}]") for index, item in enumerate(raw)]
+
+
+def _parse_align_stage(raw: object, path: str) -> StageCall:
+    stage = _mapping(raw)
+    for name, expected in (("stage", "align"), ("engine", "anchor-alignment")):
+        if stage.get(name) != expected:
+            raise ValidationError(f"{path}.{name} must be {expected}", {"field": f"{path}.{name}"})
+    params = stage.get("params")
+    path = f"{path}.params"
+    if not isinstance(params, Mapping):
+        raise ValidationError(f"{path} must be an object with the anchors", {"field": path})
+    if unknown := [name for name in params if name not in ("minAnchors", "anchors")]:
+        raise ValidationError(
+            f"{path}.{unknown[0]} is not a parameter of anchor-alignment", {"field": f"{path}.{unknown[0]}"}
+        )
+    anchors = _parse_anchors(params.get("anchors"), f"{path}.anchors")
+    if "minAnchors" not in params:
+        return StageCall(params=AlignParams(anchors=anchors))
+    minimum = params["minAnchors"]
+    if (
+        isinstance(minimum, bool)
+        or not isinstance(minimum, int)
+        or not _LOWEST_MIN_ANCHORS <= minimum <= _MAX_ITEMS
+    ):
+        raise ValidationError(
+            f"{path}.minAnchors must be between {_LOWEST_MIN_ANCHORS} and {_MAX_ITEMS}",
+            {"field": f"{path}.minAnchors"},
+        )
+    return StageCall(params=AlignParams(min_anchors=minimum, anchors=anchors))
+
+
+def _parse_anchors(raw: object, path: str) -> list[AnchorDefinition]:
+    if not isinstance(raw, list) or not 1 <= len(raw) <= _MAX_ITEMS * MAX_PAGES:
+        raise ValidationError(f"{path} must be a list with up to {_MAX_ITEMS} labels a page", {"field": path})
+    anchors: list[AnchorDefinition] = []
+    for index, raw_anchor in enumerate(raw):
+        item, item_path = _mapping(raw_anchor), f"{path}[{index}]"
+        text = _require_text(item.get("text"), f"{item_path}.text")
+        if len(only_letters(text)) < _MIN_ANCHOR_LETTERS:
+            raise ValidationError(
+                f"Anchor '{text}': {item_path}.text must have at least {_MIN_ANCHOR_LETTERS} "
+                "letters or numbers",
+                {"field": f"{item_path}.text"},
+            )
+        at = item.get("at")
+        if (
+            not isinstance(at, list)
+            or len(at) != 2
+            or not all(_is_number(value) and 0 <= value <= 1 for value in at)
+        ):
+            raise ValidationError(
+                f"Anchor '{text}': {item_path}.at must have two numbers from 0 to 1: the center of the "
+                "label, from the left and from the top",
+                {"field": f"{item_path}.at"},
+            )
+        anchor = AnchorDefinition(
+            text=text, page=_parse_page(item.get("page"), f"{item_path}.page"), at=(at[0], at[1])
+        )
+        if any((anchor.page, anchor.at) == (other.page, other.at) for other in anchors):
+            raise ValidationError(
+                f"Anchor '{text}': another anchor is in the same place", {"field": f"{item_path}.at"}
+            )
+        anchors.append(anchor)
+    return anchors
+
+
+def _assert_anchors_cover_the_pages(definition: TemplateDefinition) -> None:
+    """A page that can never fit would never be read, and the template would look right."""
+    alignment = definition.alignment
+    if alignment is None:
+        return
+    anchored = [anchor.page for anchor in alignment.anchors]
+    read = [option.position.page for question in definition.questions for option in question.options]
+    for page in sorted({*anchored, *read}):
+        if anchored.count(page) > _MAX_ITEMS:
+            raise ValidationError(
+                f"Page {page} has more than {_MAX_ITEMS} anchors",
+                {"field": "stages[0].params.anchors", "page": page},
+            )
+        if anchored.count(page) < alignment.min_anchors:
+            raise ValidationError(
+                f"Page {page} has {anchored.count(page)} anchors and needs at least {alignment.min_anchors}",
+                {"field": "stages[0].params.anchors", "page": page},
+            )
 
 
 def _parse_matching_rules(raw: Mapping[str, Any]) -> MatchingRules:
@@ -285,9 +388,7 @@ def _parse_options(raw: object, path: str) -> list[OptionDefinition]:
 
 def _parse_position(raw: object, path: str) -> Position:
     position = _mapping(raw)
-    page = position.get("page")
-    if isinstance(page, bool) or not isinstance(page, int) or not 1 <= page <= MAX_PAGES:
-        raise ValidationError(f"{path}.page must be between 1 and {MAX_PAGES}", {"field": f"{path}.page"})
+    page = _parse_page(position.get("page"), f"{path}.page")
     box = position.get("box")
     if not isinstance(box, list) or len(box) != 4 or not all(_is_number(side) for side in box):
         raise ValidationError(
@@ -303,6 +404,12 @@ def _parse_position(raw: object, path: str) -> Position:
     if min(right - left, bottom - top) < _MIN_BOX_SIDE:
         raise ValidationError(f"{path}.box is too small to be read", {"field": f"{path}.box"})
     return Position(page=page, box=(left, top, right, bottom))
+
+
+def _parse_page(raw: object, path: str) -> int:
+    if isinstance(raw, bool) or not isinstance(raw, int) or not 1 <= raw <= MAX_PAGES:
+        raise ValidationError(f"{path} must be between 1 and {MAX_PAGES}", {"field": path})
+    return raw
 
 
 def _is_number(value: object) -> bool:
@@ -339,11 +446,7 @@ def save_draft_version(template: TemplateRecord, raw_definition: object, now: da
     """Creates the next draft version, or replaces the definition of the current draft."""
     _assert_active(template)
     definition = parse_template_definition(raw_definition)
-    content = {
-        "matching_rules": definition.matching_rules,
-        "fields": definition.fields,
-        "questions": definition.questions,
-    }
+    content = {name: getattr(definition, name) for name in TemplateDefinition.model_fields}
     draft = template.draft
     if draft is None:
         last_version = max((version.version for version in template.versions), default=0)

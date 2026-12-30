@@ -47,7 +47,7 @@ class DocumentOcrEngine:
             recognized.text,
             recognized.confidence_score,
             recognized.raw_payload,
-            recognized.word_confidences,
+            recognized.words,
             recognized.unread_lines,
         )
 
