@@ -15,6 +15,8 @@ class PointImage:
 
     name: str
     image: Image.Image
+    margin: int = 0
+    """Pixels on each side of the image that are outside the point."""
 
 
 class ReadingEngine(Protocol):

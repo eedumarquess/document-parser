@@ -168,6 +168,8 @@ def test_definition_limits() -> None:
         ({"read": [{"engine": "ink", "params": {"limite": 1}}]}, "read[0].params.limite"),
         ({"read": [{"engine": "ink", "params": {"threshold": 6}}]}, "read[0].params.threshold"),
         ({"read": [{"engine": "ink", "params": {"threshold": None}}]}, "read[0].params.threshold"),
+        ({"read": [{"engine": "ink", "params": {"around": 0.6}}]}, "read[0].params.around"),
+        ({"read": [{"engine": "ink", "params": {"around": -0.1}}]}, "read[0].params.around"),
     ],
 )
 def test_invalid_questions_name_the_question_and_the_field(changes: dict[str, Any], field: str) -> None:
@@ -179,10 +181,12 @@ def test_invalid_questions_name_the_question_and_the_field(changes: dict[str, An
 def test_question_defaults() -> None:
     [parsed] = parse_template_definition(definition()).questions
     assert (parsed.required, parsed.multiple) == (False, False)
-    assert [call.to_document() for call in parsed.read] == [{"engine": "ink", "params": {"threshold": 0.06}}]
-    custom = question(read=[{"engine": "ink", "params": {"threshold": 0.1}}])
+    assert [call.to_document() for call in parsed.read] == [
+        {"engine": "ink", "params": {"threshold": 0.12, "around": 0.25}}
+    ]
+    custom = question(read=[{"engine": "ink", "params": {"threshold": 0.1, "around": 0}}])
     [parsed] = parse_template_definition(definition(questions=[custom])).questions
-    assert parsed.read[0].params.threshold == 0.1
+    assert (parsed.read[0].params.threshold, parsed.read[0].params.around) == (0.1, 0)
 
 
 def candidate(

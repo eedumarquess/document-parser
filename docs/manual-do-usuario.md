@@ -186,7 +186,11 @@ Junto de `fields`, o `draft` pode ter `questions`. Cada opção diz onde está o
 
 - **box:** esquerda, topo, direita e base do quadrado, em fração da página. Em uma página de 1000 pixels de largura, o pixel 100 é `0.10`. Marque o quadrado todo, sem pegar o texto ao lado.
 - **multiple:** `true` se a pessoa pode marcar mais de uma opção.
-- **read:** opcional. `[{ "engine": "ink", "params": { "threshold": 0.06 } }]` muda quanta tinta conta como marca.
+- **read:** opcional. Ajusta a leitura da marca, como em `[{ "engine": "ink", "params": { "threshold": 0.12, "around": 0.25 } }]`. Os valores do exemplo são os padrões:
+  - **threshold:** quanto do lado de dentro do quadrado precisa ter tinta para contar como marca. `0.12` é 12%.
+  - **around:** até onde procurar um círculo em volta do quadrado, em relação à altura dele. Use `0` para não aceitar círculos.
+
+Valem como marca um X, um traço, um rabisco ou um círculo em volta do quadrado.
 
 Se os documentos são escaneados ou fotografados, alinhe a página, como explicado a seguir. Sem isso, uma folha deslocada pode ser lida no lugar errado, sem nenhum aviso.
 
@@ -219,6 +223,10 @@ O exemplo mostra dois rótulos; um template de verdade precisa de pelo menos `mi
 Cadastre bem mais que o mínimo, porque em papel ruim o OCR acha só uma parte: de 40 a 60 por página é um bom número, e o limite é 100. Espalhe os rótulos pela folha toda, perto das perguntas. Se só os do topo forem achados, as perguntas do fim não são lidas.
 
 A página que não encaixa não é lida, nem os campos dela, e as outras seguem. Uma foto precisa mostrar só a folha: com a mesa em volta, ela não encaixa.
+
+#### Começar por um template pronto
+
+O arquivo `examples/ficha-clinica.json`, na pasta do projeto, tem as 49 perguntas de uma ficha clínica de quatro páginas, já com os rótulos para alinhar. Para usá-lo, cole o conteúdo inteiro no corpo de `POST /v1/templates`. Ele serve só para aquele formulário: para outro, use-o como modelo e troque as posições e os textos.
 
 #### Conferir as posições
 
@@ -286,8 +294,8 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 | `reason` | O que aconteceu |
 | --- | --- |
 | `MULTIPLE_MARKS` | Mais de uma opção marcada em uma pergunta de resposta única. As opções estão em `candidates` |
-| `UNCLEAR_MARK` | Há uma marca fraca ou fora do centro do quadrado |
-| `NO_EMPTY_OPTION` | Todas as opções parecem marcadas, ou a posição está errada |
+| `UNCLEAR_MARK` | Há uma marca fraca, ou um círculo que invade o quadrado vizinho |
+| `NO_EMPTY_OPTION` | Todas as opções parecem marcadas, a imagem está escura demais ou a posição está errada |
 | `INVALID_VALUE` | Achou, mas não é uma data ou um número. O texto original fica em `rawValue` |
 | `LOW_CONFIDENCE` | O OCR leu a página com dúvida |
 | `VALUE_NOT_FOUND` | O rótulo não apareceu ou estava sem valor |

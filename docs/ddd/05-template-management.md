@@ -31,7 +31,7 @@ Os caminhos são relativos a `src/document_parser/`. A API e o worker não reimp
 - **Campo**: valor lido no formato `Rótulo: valor` (o rótulo aceita aliases), dos tipos `TEXT`, `DATE` (normalizada para ISO) e `NUMBER` (formato pt-BR). O status é `FOUND`, `MISSING`, `ILLEGIBLE` (`[ilegivel]`) ou `INVALID`. `[manuscrito]` marca `handwritten`.
 - **Pergunta**: respondida marcando uma ou mais opções (`multiple`). Cada opção tem um `value` e uma posição: `page` e `box` (esquerda, topo, direita e base, em fração da página).
 - **Etapa**: passo da leitura, em `stages`. Hoje só `align`, com o motor `anchor-alignment`: usa rótulos impressos para achar a página na imagem. Página que não encaixa não é lida.
-- **Motor**: recebe as imagens de um ponto e os parâmetros, e devolve valor, confiança e avisos. Qualquer aviso deixa o ponto em dúvida. Hoje só o `ink` é escolhido pelo template.
+- **Motor**: recebe as imagens de um ponto e os parâmetros, e devolve valor, confiança e avisos. Qualquer aviso deixa o ponto em dúvida. Hoje só o `ink` é escolhido pelo template: mede a tinta dentro de cada opção (`threshold`) e procura um círculo em volta dela (`around`).
 - **Ponto**: a leitura de um campo ou pergunta. O status é `CERTAIN`, `DOUBTFUL` ou `UNREAD`, com `reason` nos dois últimos. `blank` é uma leitura certa.
 - **templateMatch**: snapshot imutável do que o template leu, gravado no `ProcessingResult`. O status é `SELECTED` quando o template foi escolhido no envio.
 

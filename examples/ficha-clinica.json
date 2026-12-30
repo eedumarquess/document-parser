@@ -1,0 +1,752 @@
+{
+  "name": "Ficha clínica",
+  "draft": {
+    "matchingRules": {"requiredAnchors": ["ficha clínica"]},
+    "stages": [
+      {
+        "stage": "align",
+        "engine": "anchor-alignment",
+        "params": {
+          "anchors": [
+            {"text": "EXEMPLO", "page": 1, "at": [0.1577, 0.0626]},
+            {"text": "FICTÍCIA", "page": 1, "at": [0.3883, 0.0897]},
+            {"text": "LTDA", "page": 1, "at": [0.522, 0.0905]},
+            {"text": "Funcionário", "page": 1, "at": [0.0851, 0.1045]},
+            {"text": "Código", "page": 1, "at": [0.1427, 0.1053]},
+            {"text": "Nome", "page": 1, "at": [0.1964, 0.1055]},
+            {"text": "Unidade", "page": 1, "at": [0.0752, 0.1468]},
+            {"text": "Setor", "page": 1, "at": [0.427, 0.1469]},
+            {"text": "Cargo", "page": 1, "at": [0.0685, 0.1695]},
+            {"text": "Sexo", "page": 1, "at": [0.4254, 0.1686]},
+            {"text": "Idade", "page": 1, "at": [0.6046, 0.1685]},
+            {"text": "LEITURA", "page": 1, "at": [0.894, 0.1762]},
+            {"text": "Nascimento", "page": 1, "at": [0.0853, 0.1896]},
+            {"text": "Admissão", "page": 1, "at": [0.2595, 0.1896]},
+            {"text": "Entrada", "page": 1, "at": [0.4335, 0.1896]},
+            {"text": "Saída", "page": 1, "at": [0.6032, 0.1894]},
+            {"text": "Periódico", "page": 1, "at": [0.0744, 0.2196]},
+            {"text": "Coprocultura", "page": 1, "at": [0.0847, 0.2617]},
+            {"text": "Clínico", "page": 1, "at": [0.175, 0.2613]},
+            {"text": "Parasitológico", "page": 1, "at": [0.2298, 0.2615]},
+            {"text": "Fezes", "page": 1, "at": [0.296, 0.261]},
+            {"text": "Anamnese", "page": 1, "at": [0.0808, 0.2919]},
+            {"text": "Temperatura", "page": 1, "at": [0.0881, 0.3275]},
+            {"text": "Respiratória", "page": 1, "at": [0.3764, 0.3271]},
+            {"text": "Pressão", "page": 1, "at": [0.5256, 0.3264]},
+            {"text": "mmHg", "page": 1, "at": [0.619, 0.3273]},
+            {"text": "Pulso", "page": 1, "at": [0.827, 0.3264]},
+            {"text": "Altura", "page": 1, "at": [0.069, 0.3464]},
+            {"text": "Biotipo", "page": 1, "at": [0.2976, 0.3472]},
+            {"text": "Indice", "page": 1, "at": [0.7478, 0.3464]},
+            {"text": "Massa", "page": 1, "at": [0.803, 0.3466]},
+            {"text": "Corpórea", "page": 1, "at": [0.8486, 0.3471]},
+            {"text": "Cintura", "page": 1, "at": [0.1315, 0.3663]},
+            {"text": "Quadril", "page": 1, "at": [0.5829, 0.3672]},
+            {"text": "Texto", "page": 1, "at": [0.0677, 0.3871]},
+            {"text": "Hábitos", "page": 1, "at": [0.4484, 0.4262]},
+            {"text": "Estilo", "page": 1, "at": [0.5073, 0.4265]},
+            {"text": "Vida", "page": 1, "at": [0.5633, 0.4263]},
+            {"text": "quanto", "page": 1, "at": [0.1784, 0.4456]},
+            {"text": "atividade", "page": 1, "at": [0.271, 0.4446]},
+            {"text": "pratica", "page": 1, "at": [0.3671, 0.4456]},
+            {"text": "hortaliças", "page": 1, "at": [0.6748, 0.4454]},
+            {"text": "consome", "page": 1, "at": [0.7492, 0.4453]},
+            {"text": "porção", "page": 1, "at": [0.848, 0.4453]},
+            {"text": "pratico", "page": 1, "at": [0.1437, 0.4592]},
+            {"text": "consumo", "page": 1, "at": [0.5978, 0.459]},
+            {"text": "atividades", "page": 1, "at": [0.1157, 0.488]},
+            {"text": "consumiu", "page": 1, "at": [0.2117, 0.5178]},
+            {"text": "doses", "page": 1, "at": [0.304, 0.5177]},
+            {"text": "bebidas", "page": 1, "at": [0.356, 0.5175]},
+            {"text": "alcoólicas", "page": 1, "at": [0.4014, 0.5175]},
+            {"text": "como", "page": 1, "at": [0.5849, 0.5184]},
+            {"text": "classificaria", "page": 1, "at": [0.6552, 0.5177]},
+            {"text": "sono", "page": 1, "at": [0.7308, 0.5177]},
+            {"text": "ocasião", "page": 1, "at": [0.1101, 0.5272]},
+            {"text": "meses", "page": 1, "at": [0.1534, 0.5845]},
+            {"text": "realizou", "page": 1, "at": [0.219, 0.5832]},
+            {"text": "check-up", "page": 1, "at": [0.2968, 0.584]},
+            {"text": "preventivo", "page": 1, "at": [0.402, 0.5841]},
+            {"text": "eventualmente", "page": 1, "at": [0.723, 0.584]},
+            {"text": "fumei", "page": 1, "at": [0.6256, 0.5975]},
+            {"text": "parei", "page": 1, "at": [0.8109, 0.5983]},
+            {"text": "fumar", "page": 1, "at": [0.8567, 0.5975]},
+            {"text": "Antecedentes", "page": 1, "at": [0.4282, 0.6762]},
+            {"text": "Pessoais", "page": 1, "at": [0.5893, 0.6762]},
+            {"text": "família", "page": 1, "at": [0.1131, 0.6943]},
+            {"text": "alguém", "page": 1, "at": [0.2538, 0.695]},
+            {"text": "Cardiovasculares", "page": 1, "at": [0.1899, 0.7377]},
+            {"text": "Outras", "page": 1, "at": [0.3401, 0.7675]},
+            {"text": "Cerebrovasculares", "page": 1, "at": [0.4133, 0.7377]},
+            {"text": "infecciosas", "page": 1, "at": [0.6248, 0.7457]},
+            {"text": "parasitárias", "page": 1, "at": [0.5815, 0.756]},
+            {"text": "imunitários", "page": 1, "at": [0.5804, 0.7781]},
+            {"text": "D50-D89", "page": 1, "at": [0.6365, 0.7789]},
+            {"text": "comportamentais", "page": 1, "at": [0.5956, 0.8013]},
+            {"text": "anexos", "page": 1, "at": [0.6645, 0.8143]},
+            {"text": "circulatório", "page": 1, "at": [0.6865, 0.8362]},
+            {"text": "digestivo", "page": 1, "at": [0.6815, 0.86]},
+            {"text": "osteomuscular", "page": 1, "at": [0.5887, 0.8918]},
+            {"text": "originadas", "page": 1, "at": [0.6694, 0.9146]},
+            {"text": "período", "page": 1, "at": [0.5718, 0.9242]},
+            {"text": "perinatal", "page": 1, "at": [0.6147, 0.9245]},
+            {"text": "anormais", "page": 1, "at": [0.5754, 0.9562]},
+            {"text": "clínicos", "page": 1, "at": [0.6754, 0.956]},
+            {"text": "E10-E14", "page": 1, "at": [0.8839, 0.7236]},
+            {"text": "Neoplasias", "page": 1, "at": [0.799, 0.7464]},
+            {"text": "nutricionais", "page": 1, "at": [0.9058, 0.7687]},
+            {"text": "metabólicas", "page": 1, "at": [0.8113, 0.7781]},
+            {"text": "nervoso", "page": 1, "at": [0.8935, 0.792]},
+            {"text": "apófise", "page": 1, "at": [0.9117, 0.8141]},
+            {"text": "mastóide", "page": 1, "at": [0.7952, 0.8231]},
+            {"text": "H60-H95", "page": 1, "at": [0.8466, 0.824]},
+            {"text": "respiratório", "page": 1, "at": [0.9073, 0.8369]},
+            {"text": "pele", "page": 1, "at": [0.8435, 0.8599]},
+            {"text": "subcutâneo", "page": 1, "at": [0.8008, 0.8687]},
+            {"text": "geniturinário", "page": 1, "at": [0.9103, 0.8826]},
+            {"text": "congênitas", "page": 1, "at": [0.8718, 0.9146]},
+            {"text": "cromossômicas", "page": 1, "at": [0.8099, 0.9332]},
+            {"text": "envenenamentos", "page": 1, "at": [0.8546, 0.9467]},
+            {"text": "causas", "page": 1, "at": [0.9236, 0.957]},
+            {"text": "laboratoriais", "page": 2, "at": [0.5835, 0.0385]},
+            {"text": "S00-T98", "page": 2, "at": [0.8425, 0.0392]},
+            {"text": "morbidade", "page": 2, "at": [0.6782, 0.0516]},
+            {"text": "Fatores", "page": 2, "at": [0.7909, 0.0517]},
+            {"text": "influenciam", "page": 2, "at": [0.8615, 0.0516]},
+            {"text": "mortalidade", "page": 2, "at": [0.5825, 0.0607]},
+            {"text": "indicação", "page": 2, "at": [0.706, 0.1465]},
+            {"text": "quanto", "page": 2, "at": [0.2315, 0.1757]},
+            {"text": "Antecedentes", "page": 2, "at": [0.4562, 0.2175]},
+            {"text": "longo", "page": 2, "at": [0.0897, 0.2367]},
+            {"text": "carreira", "page": 2, "at": [0.1625, 0.2366]},
+            {"text": "exerceu", "page": 2, "at": [0.2437, 0.2366]},
+            {"text": "outras", "page": 2, "at": [0.2817, 0.236]},
+            {"text": "reabilitado", "page": 2, "at": [0.5893, 0.2359]},
+            {"text": "enquadrado", "page": 2, "at": [0.7143, 0.2367]},
+            {"text": "nunca", "page": 2, "at": [0.145, 0.2503]},
+            {"text": "passado", "page": 2, "at": [0.4167, 0.2504]},
+            {"text": "exerço", "page": 2, "at": [0.1452, 0.266]},
+            {"text": "Auditiva", "page": 2, "at": [0.5724, 0.2644]},
+            {"text": "Visual", "page": 2, "at": [0.7867, 0.2644]},
+            {"text": "Intelectual", "page": 2, "at": [0.5788, 0.2789]},
+            {"text": "diagnosticado", "page": 2, "at": [0.1482, 0.317]},
+            {"text": "sofreu", "page": 2, "at": [0.3917, 0.3161]},
+            {"text": "qualquer", "page": 2, "at": [0.5552, 0.3171]},
+            {"text": "resposta", "page": 2, "at": [0.601, 0.3173]},
+            {"text": "positiva", "page": 2, "at": [0.6454, 0.3173]},
+            {"text": "esteve", "page": 2, "at": [0.1149, 0.3615]},
+            {"text": "afastado", "page": 2, "at": [0.155, 0.3612]},
+            {"text": "motivo", "page": 2, "at": [0.2673, 0.3615]},
+            {"text": "Atual", "page": 2, "at": [0.5567, 0.4052]},
+            {"text": "classificaria", "page": 2, "at": [0.2062, 0.4233]},
+            {"text": "queixa", "page": 2, "at": [0.6133, 0.4245]},
+            {"text": "relação", "page": 2, "at": [0.6696, 0.4242]},
+            {"text": "Regular", "page": 2, "at": [0.123, 0.4528]},
+            {"text": "está", "page": 2, "at": [0.0966, 0.489]},
+            {"text": "investigação", "page": 2, "at": [0.1591, 0.4897]},
+            {"text": "acompanhamento", "page": 2, "at": [0.6306, 0.4899]},
+            {"text": "especializado", "page": 2, "at": [0.7103, 0.4899]},
+            {"text": "psicoterapia", "page": 2, "at": [0.83, 0.4899]},
+            {"text": "fisioterapia", "page": 2, "at": [0.8948, 0.4897]},
+            {"text": "contínuo", "page": 2, "at": [0.146, 0.5339]},
+            {"text": "medicamentos", "page": 2, "at": [0.2244, 0.5342]},
+            {"text": "enxergar", "page": 2, "at": [0.6635, 0.5349]},
+            {"text": "ouvir", "page": 2, "at": [0.2048, 0.5703]},
+            {"text": "limitação", "page": 2, "at": [0.6788, 0.5707]},
+            {"text": "restrição", "page": 2, "at": [0.7407, 0.5707]},
+            {"text": "exercer", "page": 2, "at": [0.8083, 0.5708]},
+            {"text": "SRQ-20", "page": 2, "at": [0.5476, 0.6588]},
+            {"text": "marque", "page": 2, "at": [0.1734, 0.6763]},
+            {"text": "apenas", "page": 2, "at": [0.2151, 0.677]},
+            {"text": "respostas", "page": 2, "at": [0.2738, 0.6765]},
+            {"text": "positivas", "page": 2, "at": [0.3234, 0.6763]},
+            {"text": "dores", "page": 2, "at": [0.1415, 0.6899]},
+            {"text": "cabeça", "page": 2, "at": [0.1907, 0.6906]},
+            {"text": "frequentes", "page": 2, "at": [0.2401, 0.6906]},
+            {"text": "falta", "page": 2, "at": [0.3583, 0.6899]},
+            {"text": "apetite", "page": 2, "at": [0.4075, 0.6907]},
+            {"text": "Dorme", "page": 2, "at": [0.1208, 0.7048]},
+            {"text": "Assusta-se", "page": 2, "at": [0.3498, 0.7048]},
+            {"text": "11-20", "page": 2, "at": [0.6232, 0.7128]},
+            {"text": "tremores", "page": 2, "at": [0.15, 0.7196]},
+            {"text": "nervoso(a", "page": 2, "at": [0.398, 0.7202]},
+            {"text": "tenso(a", "page": 2, "at": [0.45, 0.7202]},
+            {"text": "alto", "page": 2, "at": [0.5641, 0.7216]},
+            {"text": "preocupado(a", "page": 2, "at": [0.3625, 0.7299]},
+            {"text": "digestão", "page": 2, "at": [0.1702, 0.7429]},
+            {"text": "pensar", "page": 2, "at": [0.446, 0.7437]},
+            {"text": "clareza", "page": 2, "at": [0.3433, 0.752]},
+            {"text": "mais", "page": 2, "at": [0.402, 0.7653]},
+            {"text": "costume", "page": 2, "at": [0.347, 0.7744]},
+            {"text": "tomar", "page": 2, "at": [0.4484, 0.7876]},
+            {"text": "decisões", "page": 2, "at": [0.347, 0.7969]},
+            {"text": "triste", "page": 2, "at": [0.1938, 0.7653]},
+            {"text": "ultimamente", "page": 2, "at": [0.1373, 0.7742]},
+            {"text": "satisfação", "page": 2, "at": [0.152, 0.7976]},
+            {"text": "diárias", "page": 2, "at": [0.1228, 0.8066]},
+            {"text": "serviço", "page": 2, "at": [0.222, 0.8207]},
+            {"text": "penoso", "page": 2, "at": [0.1764, 0.831]},
+            {"text": "desempenhar", "page": 2, "at": [0.4226, 0.8206]},
+            {"text": "papel", "page": 2, "at": [0.3369, 0.8302]},
+            {"text": "afirmativo", "page": 2, "at": [0.5766, 0.7868]},
+            {"text": "indícios", "page": 2, "at": [0.8569, 0.7866]},
+            {"text": "maior", "page": 2, "at": [0.9077, 0.7869]},
+            {"text": "gravidade", "page": 2, "at": [0.5331, 0.7972]},
+            {"text": "contato", "page": 2, "at": [0.6323, 0.7968]},
+            {"text": "imediatamente", "page": 2, "at": [0.6907, 0.7966]},
+            {"text": "equipe", "page": 2, "at": [0.7798, 0.7973]},
+            {"text": "gestão", "page": 2, "at": [0.8315, 0.797]},
+            {"text": "sofrimento", "page": 2, "at": [0.1349, 0.8399]},
+            {"text": "inútil", "page": 2, "at": [0.2258, 0.8528]},
+            {"text": "perdido", "page": 2, "at": [0.3665, 0.8531]},
+            {"text": "interesse", "page": 2, "at": [0.4196, 0.8525]},
+            {"text": "pelas", "page": 2, "at": [0.4579, 0.8532]},
+            {"text": "préstimo", "page": 2, "at": [0.128, 0.8626]},
+            {"text": "coisas", "page": 2, "at": [0.3409, 0.8622]},
+            {"text": "cansado(a", "page": 2, "at": [0.3972, 0.8759]},
+            {"text": "sensações", "page": 2, "at": [0.153, 0.8981]},
+            {"text": "desagradáveis", "page": 2, "at": [0.2161, 0.8981]},
+            {"text": "Cansa-se", "page": 2, "at": [0.3458, 0.8975]},
+            {"text": "estômago", "page": 2, "at": [0.1308, 0.9078]},
+            {"text": "olhos", "page": 3, "at": [0.0998, 0.0426]},
+            {"text": "mucosas", "page": 3, "at": [0.147, 0.0433]},
+            {"text": "[Cabeça", "page": 3, "at": [0.5248, 0.0425]},
+            {"text": "Pescoço", "page": 3, "at": [0.577, 0.0435]},
+            {"text": "respiratório", "page": 3, "at": [0.1298, 0.0795]},
+            {"text": "cardiovascular", "page": 3, "at": [0.5849, 0.0798]},
+            {"text": "osteomuscular", "page": 3, "at": [0.1365, 0.1156]},
+            {"text": "articular", "page": 3, "at": [0.571, 0.1157]},
+            {"text": "coluna", "page": 3, "at": [0.1171, 0.1502]},
+            {"text": "pelve", "page": 3, "at": [0.575, 0.1511]},
+            {"text": "extremidades", "page": 3, "at": [0.1504, 0.1856]},
+            {"text": "diástese", "page": 3, "at": [0.5677, 0.1854]},
+            {"text": "varizes", "page": 3, "at": [0.6173, 0.1857]},
+            {"text": "testes", "page": 3, "at": [0.1228, 0.2218]},
+            {"text": "ortopédicos", "page": 3, "at": [0.1692, 0.2221]},
+            {"text": "Tinel", "page": 3, "at": [0.2163, 0.2222]},
+            {"text": "Phalen", "page": 3, "at": [0.2536, 0.2221]},
+            {"text": "Finkelstein", "page": 3, "at": [0.3028, 0.2223]},
+            {"text": "Lasegue", "page": 3, "at": [0.3544, 0.2226]},
+            {"text": "outros", "page": 3, "at": [0.4044, 0.2225]},
+            {"text": "fezes", "page": 3, "at": [0.1587, 0.2819]},
+            {"text": "Psicossocial", "page": 3, "at": [0.1367, 0.3337]},
+            {"text": "visual", "page": 3, "at": [0.5706, 0.4346]},
+            {"text": "jejum", "page": 3, "at": [0.5825, 0.4855]},
+            {"text": "Conclusão", "page": 3, "at": [0.4617, 0.5774]},
+            {"text": "Condutas", "page": 3, "at": [0.5417, 0.5775]},
+            {"text": "Paciente", "page": 3, "at": [0.0806, 0.5959]},
+            {"text": "hígido", "page": 3, "at": [0.1208, 0.5964]},
+            {"text": "ocupacionais", "page": 3, "at": [0.2363, 0.5966]},
+            {"text": "importantes", "page": 3, "at": [0.6401, 0.6006]},
+            {"text": "investigações", "page": 3, "at": [0.6766, 0.6328]},
+            {"text": "adicionais", "page": 3, "at": [0.577, 0.642]},
+            {"text": "encaminhamento", "page": 3, "at": [0.5952, 0.6739]},
+            {"text": "INSS", "page": 3, "at": [0.6683, 0.674]},
+            {"text": "reavaliação", "page": 3, "at": [0.6714, 0.6876]},
+            {"text": "ocupacional", "page": 3, "at": [0.5819, 0.6974]},
+            {"text": "específica", "page": 3, "at": [0.6333, 0.7104]},
+            {"text": "especiais", "page": 3, "at": [0.6276, 0.7204]},
+            {"text": "risco", "page": 3, "at": [0.5649, 0.7293]},
+            {"text": "NR-33", "page": 3, "at": [0.598, 0.7299]},
+            {"text": "NR-35", "page": 3, "at": [0.6371, 0.7299]},
+            {"text": "adequação", "page": 3, "at": [0.7992, 0.6425]},
+            {"text": "profissionais", "page": 3, "at": [0.8032, 0.6524]},
+            {"text": "especialista/médico", "page": 3, "at": [0.8204, 0.6745]},
+            {"text": "assistente", "page": 3, "at": [0.8958, 0.674]},
+            {"text": "critérios", "page": 3, "at": [0.8091, 0.6869]},
+            {"text": "suficientes", "page": 3, "at": [0.8577, 0.687]},
+            {"text": "enquadramento", "page": 3, "at": [0.8113, 0.6974]},
+            {"text": "como", "page": 3, "at": [0.8667, 0.6974]},
+            {"text": "função", "page": 3, "at": [0.1421, 0.801]}
+          ]
+        }
+      }
+    ],
+    "questions": [
+      {
+        "key": "atividade_fisica",
+        "label": "Em seu tempo livre, quanto tempo de atividade física você pratica por semana?",
+        "options": [
+          {"value": "Não pratico", "position": {"page": 1, "box": [0.0585, 0.4538, 0.0952, 0.4652]}},
+          {"value": "Até 150min", "position": {"page": 1, "box": [0.279, 0.4538, 0.3145, 0.4652]}},
+          {"value": "150min ou mais", "position": {"page": 1, "box": [0.0585, 0.4686, 0.0952, 0.48]}}
+        ]
+      },
+      {
+        "key": "frutas_hortalicas",
+        "label": "Quantas porções de frutas e hortaliças você consome por dia?",
+        "options": [
+          {"value": "Não consumo", "position": {"page": 1, "box": [0.5089, 0.4538, 0.5444, 0.4652]}},
+          {"value": "1 - 4 porções", "position": {"page": 1, "box": [0.7274, 0.4538, 0.7629, 0.4652]}},
+          {"value": "5 ou mais porções", "position": {"page": 1, "box": [0.5089, 0.4686, 0.5444, 0.48]}}
+        ]
+      },
+      {
+        "key": "alcool_5_doses_30_dias",
+        "label": "Nos últimos 30 dias, você consumiu 5 ou mais doses de bebidas alcoólicas em uma única ocasião?",
+        "options": [
+          {"value": "Não", "position": {"page": 1, "box": [0.0585, 0.5365, 0.0952, 0.5479]}},
+          {"value": "Sim", "position": {"page": 1, "box": [0.279, 0.5365, 0.3145, 0.5479]}}
+        ]
+      },
+      {
+        "key": "sono",
+        "label": "Atualmente, como você classificaria o seu sono?",
+        "options": [
+          {"value": "Muito bom", "position": {"page": 1, "box": [0.5089, 0.5274, 0.5444, 0.5382]}},
+          {"value": "Bom", "position": {"page": 1, "box": [0.7274, 0.5274, 0.7629, 0.5382]}},
+          {"value": "Regular", "position": {"page": 1, "box": [0.5089, 0.5422, 0.5444, 0.553]}},
+          {"value": "Ruim", "position": {"page": 1, "box": [0.7274, 0.5422, 0.7629, 0.553]}},
+          {"value": "Muito ruim", "position": {"page": 1, "box": [0.5089, 0.557, 0.5444, 0.5678]}},
+          {"value": "Não Sabe", "position": {"page": 1, "box": [0.7274, 0.557, 0.7629, 0.5678]}}
+        ]
+      },
+      {
+        "key": "checkup_12_meses",
+        "label": "Nos últimos 12 meses, você realizou algum check-up ou exame preventivo?",
+        "options": [
+          {"value": "Não", "position": {"page": 1, "box": [0.0585, 0.5924, 0.0952, 0.6038]}},
+          {"value": "Sim", "position": {"page": 1, "box": [0.279, 0.5924, 0.3145, 0.6038]}}
+        ]
+      },
+      {
+        "key": "fuma",
+        "label": "Atualmente, você fuma (ainda que eventualmente)?",
+        "options": [
+          {"value": "Não, nunca fumei", "position": {"page": 1, "box": [0.5089, 0.5924, 0.5444, 0.6038]}},
+          {"value": "Não, parei de fumar", "position": {"page": 1, "box": [0.7274, 0.5924, 0.7629, 0.6038]}},
+          {"value": "Sim", "position": {"page": 1, "box": [0.5089, 0.6072, 0.5444, 0.6186]}}
+        ]
+      },
+      {
+        "key": "historico_familiar",
+        "label": "Na sua família (pai, mãe e irmãos), alguém já foi diagnosticado com alguma doença?",
+        "multiple": true,
+        "options": [
+          {"value": "Não", "position": {"page": 1, "box": [0.0585, 0.7035, 0.0952, 0.7149]}},
+          {"value": "Não sabe", "position": {"page": 1, "box": [0.279, 0.7035, 0.3145, 0.7149]}},
+          {"value": "Hipertensão", "position": {"page": 1, "box": [0.0585, 0.7184, 0.0952, 0.7298]}},
+          {"value": "Diabetes", "position": {"page": 1, "box": [0.279, 0.7184, 0.3145, 0.7298]}},
+          {"value": "Cardiovasculares", "position": {"page": 1, "box": [0.0585, 0.7332, 0.0952, 0.7446]}},
+          {"value": "Cerebrovasculares", "position": {"page": 1, "box": [0.279, 0.7332, 0.3145, 0.7446]}},
+          {"value": "Osteomusculares", "position": {"page": 1, "box": [0.0585, 0.748, 0.0952, 0.7594]}},
+          {"value": "Tumores ou câncer", "position": {"page": 1, "box": [0.279, 0.748, 0.3145, 0.7594]}},
+          {"value": "Transtornos mentais", "position": {"page": 1, "box": [0.0585, 0.7628, 0.0952, 0.7742]}},
+          {"value": "Outras", "position": {"page": 1, "box": [0.279, 0.7628, 0.3145, 0.7742]}}
+        ]
+      },
+      {
+        "key": "diagnostico_pessoal",
+        "label": "Você já foi diagnosticado com alguma doença?",
+        "multiple": true,
+        "options": [
+          {"value": "Não", "position": {"page": 1, "box": [0.5089, 0.7035, 0.5444, 0.7149]}},
+          {"value": "Não sabe", "position": {"page": 1, "box": [0.7274, 0.7035, 0.7629, 0.7149]}},
+          {"value": "I10", "position": {"page": 1, "box": [0.5089, 0.7184, 0.5444, 0.7298]}},
+          {"value": "E10-E14", "position": {"page": 1, "box": [0.7274, 0.7184, 0.7629, 0.7298]}},
+          {"value": "A00-B99", "position": {"page": 1, "box": [0.5089, 0.7412, 0.5444, 0.7526]}},
+          {"value": "C00-D48", "position": {"page": 1, "box": [0.7274, 0.7412, 0.7629, 0.7526]}},
+          {"value": "D50-D89", "position": {"page": 1, "box": [0.5089, 0.7634, 0.5444, 0.7748]}},
+          {"value": "E00-E90", "position": {"page": 1, "box": [0.7274, 0.7634, 0.7629, 0.7748]}},
+          {"value": "F00-F99", "position": {"page": 1, "box": [0.5089, 0.7862, 0.5444, 0.7976]}},
+          {"value": "G00-G99", "position": {"page": 1, "box": [0.7274, 0.7862, 0.7629, 0.7976]}},
+          {"value": "H00-H59", "position": {"page": 1, "box": [0.5089, 0.809, 0.5444, 0.8204]}},
+          {"value": "H60-H95", "position": {"page": 1, "box": [0.7274, 0.809, 0.7629, 0.8204]}},
+          {"value": "I00-I99", "position": {"page": 1, "box": [0.5089, 0.8318, 0.5444, 0.8435]}},
+          {"value": "J00-J99", "position": {"page": 1, "box": [0.7274, 0.8318, 0.7629, 0.8435]}},
+          {"value": "K00-K93", "position": {"page": 1, "box": [0.5089, 0.8546, 0.5444, 0.8663]}},
+          {"value": "L00-L99", "position": {"page": 1, "box": [0.7274, 0.8546, 0.7629, 0.8663]}},
+          {"value": "M00-M99", "position": {"page": 1, "box": [0.5089, 0.8774, 0.5444, 0.8885]}},
+          {"value": "N00-N99", "position": {"page": 1, "box": [0.7274, 0.8774, 0.7629, 0.8885]}},
+          {"value": "P00-P96", "position": {"page": 1, "box": [0.5089, 0.9093, 0.5444, 0.921]}},
+          {"value": "Q00-Q99", "position": {"page": 1, "box": [0.7274, 0.9093, 0.7629, 0.921]}},
+          {"value": "R00-R99", "position": {"page": 1, "box": [0.5089, 0.9418, 0.5444, 0.9535]}},
+          {"value": "S00-T98", "position": {"page": 1, "box": [0.7274, 0.9418, 0.7629, 0.9535]}},
+          {"value": "V01-Y98", "position": {"page": 2, "box": [0.5089, 0.0465, 0.5444, 0.0582]}},
+          {"value": "Z00-Z99", "position": {"page": 2, "box": [0.7274, 0.0465, 0.7629, 0.0582]}}
+        ]
+      },
+      {
+        "key": "tratamento_saude",
+        "label": "Você já fez algum tratamento de saúde?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.0585, 0.1548, 0.0952, 0.1665]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.279, 0.1548, 0.3145, 0.1665]}}
+        ]
+      },
+      {
+        "key": "cirurgia",
+        "label": "Você já fez alguma cirurgia ou tem indicação para realizar?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.5089, 0.1548, 0.5444, 0.1665]}},
+          {"value": "Não Sabe", "position": {"page": 2, "box": [0.7274, 0.1548, 0.7629, 0.1665]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.5089, 0.1696, 0.5444, 0.1813]}}
+        ]
+      },
+      {
+        "key": "outras_atividades",
+        "label": "Ao longo da sua carreira, você já exerceu outras atividades profissionais?",
+        "options": [
+          {"value": "Não, nunca exerci", "position": {"page": 2, "box": [0.0585, 0.2452, 0.0952, 0.2566]}},
+          {"value": "Sim, exerci no passado", "position": {"page": 2, "box": [0.279, 0.2452, 0.3145, 0.2566]}},
+          {"value": "Sim, exerço atualmente", "position": {"page": 2, "box": [0.0585, 0.26, 0.0952, 0.2714]}}
+        ]
+      },
+      {
+        "key": "reabilitado_pcd",
+        "label": "Você já foi reabilitado pelo INSS ou enquadrado como pessoa com deficiência?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.5089, 0.2452, 0.5444, 0.2566]}},
+          {"value": "Física", "position": {"page": 2, "box": [0.7274, 0.2452, 0.7629, 0.2566]}},
+          {"value": "Auditiva", "position": {"page": 2, "box": [0.5089, 0.26, 0.5444, 0.2714]}},
+          {"value": "Visual", "position": {"page": 2, "box": [0.7274, 0.26, 0.7629, 0.2714]}},
+          {"value": "Intelectual", "position": {"page": 2, "box": [0.5089, 0.2748, 0.5444, 0.2862]}},
+          {"value": "Mental/Psicossocial", "position": {"page": 2, "box": [0.7274, 0.2748, 0.7629, 0.2862]}},
+          {"value": "Múltipla", "position": {"page": 2, "box": [0.5089, 0.2896, 0.5444, 0.301]}},
+          {"value": "Reabilitada", "position": {"page": 2, "box": [0.7274, 0.2896, 0.7629, 0.301]}}
+        ]
+      },
+      {
+        "key": "doenca_ocupacional_ou_acidente",
+        "label": "Você já foi diagnosticado com alguma doença ocupacional ou já sofreu algum acidente de trabalho?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.0585, 0.3352, 0.0952, 0.3466]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.279, 0.3352, 0.3145, 0.3466]}}
+        ]
+      },
+      {
+        "key": "afastado_inss",
+        "label": "Você já esteve afastado pelo INSS por motivo de doença ocupacional ou acidente de trabalho?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.0585, 0.3803, 0.0952, 0.3917]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.279, 0.3803, 0.3145, 0.3917]}}
+        ]
+      },
+      {
+        "key": "estado_de_saude",
+        "label": "Atualmente, como você classificaria seu estado de saúde?",
+        "options": [
+          {"value": "Muito bom", "position": {"page": 2, "box": [0.0585, 0.4327, 0.0952, 0.4441]}},
+          {"value": "Bom", "position": {"page": 2, "box": [0.279, 0.4327, 0.3145, 0.4441]}},
+          {"value": "Regular", "position": {"page": 2, "box": [0.0585, 0.4476, 0.0952, 0.459]}},
+          {"value": "Ruim", "position": {"page": 2, "box": [0.279, 0.4476, 0.3145, 0.459]}},
+          {"value": "Muito ruim", "position": {"page": 2, "box": [0.0585, 0.4624, 0.0952, 0.4738]}},
+          {"value": "Não sabe", "position": {"page": 2, "box": [0.279, 0.4624, 0.3145, 0.4738]}}
+        ]
+      },
+      {
+        "key": "queixa_de_saude",
+        "label": "Você tem alguma queixa em relação a sua saúde (física e/ou mental)?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.5089, 0.4327, 0.5444, 0.4441]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.7274, 0.4327, 0.7629, 0.4441]}}
+        ]
+      },
+      {
+        "key": "em_investigacao_ou_tratamento",
+        "label": "Você está em investigação ou tratamento para alguma doença?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.0585, 0.4983, 0.0952, 0.5097]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.279, 0.4983, 0.3145, 0.5097]}}
+        ]
+      },
+      {
+        "key": "acompanhamento_especializado",
+        "label": "Você faz algum acompanhamento especializado em saúde (psicoterapia, fisioterapia, outros)?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.5089, 0.508, 0.5444, 0.5194]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.7274, 0.508, 0.7629, 0.5194]}}
+        ]
+      },
+      {
+        "key": "medicamento_continuo",
+        "label": "Você faz uso contínuo de medicamentos?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.0585, 0.5439, 0.0952, 0.5553]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.279, 0.5439, 0.3145, 0.5553]}}
+        ]
+      },
+      {
+        "key": "dificuldade_enxergar",
+        "label": "Você tem dificuldade para enxergar?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.5089, 0.5439, 0.5444, 0.5553]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.7274, 0.5439, 0.7629, 0.5553]}}
+        ]
+      },
+      {
+        "key": "dificuldade_ouvir",
+        "label": "Você tem dificuldade para ouvir?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.0585, 0.5793, 0.0952, 0.5907]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.279, 0.5793, 0.3145, 0.5907]}}
+        ]
+      },
+      {
+        "key": "limitacao_no_trabalho",
+        "label": "Você tem alguma dificuldade, limitação ou restrição para exercer suas atividades profissionais?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.5089, 0.5889, 0.5444, 0.6003]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.7274, 0.5889, 0.7629, 0.6003]}}
+        ]
+      },
+      {
+        "key": "deficiencia",
+        "label": "Atualmente, você tem alguma deficiência?",
+        "options": [
+          {"value": "Não", "position": {"page": 2, "box": [0.0585, 0.6249, 0.0952, 0.6363]}},
+          {"value": "Sim", "position": {"page": 2, "box": [0.279, 0.6249, 0.3145, 0.6363]}}
+        ]
+      },
+      {
+        "key": "srq20",
+        "label": "Atualmente, você: (marque apenas as respostas positivas)",
+        "multiple": true,
+        "options": [
+          {"value": "dores de cabeça", "position": {"page": 2, "box": [0.0585, 0.6853, 0.0952, 0.6967]}},
+          {"value": "falta de apetite", "position": {"page": 2, "box": [0.279, 0.6853, 0.3145, 0.6967]}},
+          {"value": "dorme mal", "position": {"page": 2, "box": [0.0585, 0.7001, 0.0952, 0.7115]}},
+          {"value": "assusta-se fácil", "position": {"page": 2, "box": [0.279, 0.7001, 0.3145, 0.7115]}},
+          {"value": "tremores de mão", "position": {"page": 2, "box": [0.0585, 0.7149, 0.0952, 0.7263]}},
+          {"value": "nervoso/tenso", "position": {"page": 2, "box": [0.279, 0.7149, 0.3145, 0.7263]}},
+          {"value": "má digestão", "position": {"page": 2, "box": [0.0585, 0.7377, 0.0952, 0.7486]}},
+          {"value": "dificuldade de pensar", "position": {"page": 2, "box": [0.279, 0.7377, 0.3145, 0.7486]}},
+          {"value": "triste", "position": {"page": 2, "box": [0.0585, 0.76, 0.0952, 0.7714]}},
+          {"value": "chora mais", "position": {"page": 2, "box": [0.279, 0.76, 0.3145, 0.7714]}},
+          {"value": "atividades diárias", "position": {"page": 2, "box": [0.0585, 0.7828, 0.0952, 0.7942]}},
+          {"value": "decisões", "position": {"page": 2, "box": [0.279, 0.7828, 0.3145, 0.7942]}},
+          {"value": "dificuldade no serviço", "position": {"page": 2, "box": [0.0585, 0.8153, 0.0952, 0.8267]}},
+          {"value": "incapaz de papel útil", "position": {"page": 2, "box": [0.279, 0.8153, 0.3145, 0.8267]}},
+          {"value": "pessoa inútil", "position": {"page": 2, "box": [0.0585, 0.8472, 0.0952, 0.8589]}},
+          {"value": "perda de interesse", "position": {"page": 2, "box": [0.279, 0.8472, 0.3145, 0.8589]}},
+          {"value": "ideias de acabar com a vida", "position": {"page": 2, "box": [0.0585, 0.87, 0.0952, 0.8817]}},
+          {"value": "cansado o tempo todo", "position": {"page": 2, "box": [0.279, 0.87, 0.3145, 0.8817]}},
+          {"value": "estômago", "position": {"page": 2, "box": [0.0585, 0.8928, 0.0952, 0.9045]}},
+          {"value": "cansa-se fácil", "position": {"page": 2, "box": [0.279, 0.8928, 0.3145, 0.9045]}}
+        ]
+      },
+      {
+        "key": "resultado_srq20",
+        "label": "Resultado do SRQ-20",
+        "options": [
+          {"value": "0-6 (baixo)", "position": {"page": 2, "box": [0.5089, 0.6853, 0.5444, 0.6967]}},
+          {"value": "7-10 (moderado)", "position": {"page": 2, "box": [0.7274, 0.6853, 0.7629, 0.6967]}},
+          {"value": "11-20 (alto)", "position": {"page": 2, "box": [0.5089, 0.7075, 0.5444, 0.7189]}}
+        ]
+      },
+      {
+        "key": "pele_olhos_mucosas",
+        "label": "Pele, olhos e mucosas",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.0585, 0.0522, 0.0952, 0.0633]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.279, 0.0522, 0.3145, 0.0633]}}
+        ]
+      },
+      {
+        "key": "cabeca_pescoco",
+        "label": "Cabeça e Pescoço",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.5089, 0.0522, 0.5444, 0.0633]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.7274, 0.0522, 0.7629, 0.0633]}}
+        ]
+      },
+      {
+        "key": "respiratorio",
+        "label": "Sistema respiratório",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.0585, 0.0875, 0.0952, 0.0992]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.279, 0.0875, 0.3145, 0.0992]}}
+        ]
+      },
+      {
+        "key": "cardiovascular",
+        "label": "Sistema cardiovascular",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.5089, 0.0875, 0.5444, 0.0992]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.7274, 0.0875, 0.7629, 0.0992]}}
+        ]
+      },
+      {
+        "key": "osteomuscular",
+        "label": "Sistema osteomuscular",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.0585, 0.1234, 0.0952, 0.1351]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.279, 0.1234, 0.3145, 0.1351]}}
+        ]
+      },
+      {
+        "key": "articular",
+        "label": "Sistema articular",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.5089, 0.1234, 0.5444, 0.1351]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.7274, 0.1234, 0.7629, 0.1351]}}
+        ]
+      },
+      {
+        "key": "dorso_coluna",
+        "label": "Dorso e coluna",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.0585, 0.1593, 0.0952, 0.171]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.279, 0.1593, 0.3145, 0.171]}}
+        ]
+      },
+      {
+        "key": "abdome_pelve",
+        "label": "Abdôme e pelve",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.5089, 0.1593, 0.5444, 0.171]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.7274, 0.1593, 0.7629, 0.171]}}
+        ]
+      },
+      {
+        "key": "membros",
+        "label": "Membros e extremidades",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.0585, 0.1956, 0.0952, 0.207]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.279, 0.1956, 0.3145, 0.207]}}
+        ]
+      },
+      {
+        "key": "hernia_varizes",
+        "label": "Hérnia, diástese e varizes",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.5089, 0.1956, 0.5444, 0.207]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.7274, 0.1956, 0.7629, 0.207]}}
+        ]
+      },
+      {
+        "key": "marcha_testes",
+        "label": "Marcha e testes ortopédicos",
+        "options": [
+          {"value": "Normal", "position": {"page": 3, "box": [0.0585, 0.2309, 0.0952, 0.2423]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.279, 0.2309, 0.3145, 0.2423]}}
+        ]
+      },
+      {
+        "key": "parasitologico",
+        "label": "Parasitológico de fezes",
+        "options": [
+          {"value": "Não se aplica", "position": {"page": 3, "box": [0.0585, 0.2913, 0.0952, 0.3027]}},
+          {"value": "Normal", "position": {"page": 3, "box": [0.279, 0.2913, 0.3145, 0.3027]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.0585, 0.3062, 0.0952, 0.3176]}}
+        ]
+      },
+      {
+        "key": "hemograma",
+        "label": "Hemograma",
+        "options": [
+          {"value": "Não se aplica", "position": {"page": 3, "box": [0.5089, 0.2913, 0.5444, 0.3027]}},
+          {"value": "Normal", "position": {"page": 3, "box": [0.7274, 0.2913, 0.7629, 0.3027]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.5089, 0.3062, 0.5444, 0.3176]}}
+        ]
+      },
+      {
+        "key": "psicossocial",
+        "label": "Avaliação Psicossocial",
+        "options": [
+          {"value": "Não se aplica", "position": {"page": 3, "box": [0.0585, 0.3421, 0.0952, 0.3535]}},
+          {"value": "Normal", "position": {"page": 3, "box": [0.279, 0.3421, 0.3145, 0.3535]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.0585, 0.3569, 0.0952, 0.3683]}}
+        ]
+      },
+      {
+        "key": "coprocultura",
+        "label": "Coprocultura",
+        "options": [
+          {"value": "Não se aplica", "position": {"page": 3, "box": [0.5089, 0.3421, 0.5444, 0.3535]}},
+          {"value": "Normal", "position": {"page": 3, "box": [0.7274, 0.3421, 0.7629, 0.3535]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.5089, 0.3569, 0.5444, 0.3683]}}
+        ]
+      },
+      {
+        "key": "eletrocardiograma",
+        "label": "Eletrocardiograma",
+        "options": [
+          {"value": "Não se aplica", "position": {"page": 3, "box": [0.0585, 0.3928, 0.0952, 0.4042]}},
+          {"value": "Normal", "position": {"page": 3, "box": [0.279, 0.3928, 0.3145, 0.4042]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.0585, 0.4076, 0.0952, 0.419]}}
+        ]
+      },
+      {
+        "key": "audiometria",
+        "label": "Audiometria tonal",
+        "options": [
+          {"value": "Não se aplica", "position": {"page": 3, "box": [0.5089, 0.3928, 0.5444, 0.4042]}},
+          {"value": "Normal", "position": {"page": 3, "box": [0.7274, 0.3928, 0.7629, 0.4042]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.5089, 0.4076, 0.5444, 0.419]}}
+        ]
+      },
+      {
+        "key": "espirometria",
+        "label": "Espirometria",
+        "options": [
+          {"value": "Não se aplica", "position": {"page": 3, "box": [0.0585, 0.4436, 0.0952, 0.4544]}},
+          {"value": "Normal", "position": {"page": 3, "box": [0.279, 0.4436, 0.3145, 0.4544]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.0585, 0.4584, 0.0952, 0.4692]}}
+        ]
+      },
+      {
+        "key": "acuidade_visual",
+        "label": "Acuidade visual",
+        "options": [
+          {"value": "Não se aplica", "position": {"page": 3, "box": [0.5089, 0.4436, 0.5444, 0.4544]}},
+          {"value": "Normal", "position": {"page": 3, "box": [0.7274, 0.4436, 0.7629, 0.4544]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.5089, 0.4584, 0.5444, 0.4692]}}
+        ]
+      },
+      {
+        "key": "rx_torax",
+        "label": "RX tórax",
+        "options": [
+          {"value": "Não se aplica", "position": {"page": 3, "box": [0.0585, 0.4937, 0.0952, 0.5051]}},
+          {"value": "Normal", "position": {"page": 3, "box": [0.279, 0.4937, 0.3145, 0.5051]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.0585, 0.5085, 0.0952, 0.52]}}
+        ]
+      },
+      {
+        "key": "glicemia",
+        "label": "Glicemia de jejum",
+        "options": [
+          {"value": "Não se aplica", "position": {"page": 3, "box": [0.5089, 0.4937, 0.5444, 0.5051]}},
+          {"value": "Normal", "position": {"page": 3, "box": [0.7274, 0.4937, 0.7629, 0.5051]}},
+          {"value": "Alterado", "position": {"page": 3, "box": [0.5089, 0.5085, 0.5444, 0.52]}}
+        ]
+      },
+      {
+        "key": "paciente_higido",
+        "label": "Paciente hígido, sem queixas ocupacionais ou alterações significativas no exame clínico",
+        "options": [
+          {"value": "Sim", "position": {"page": 3, "box": [0.0585, 0.6146, 0.0952, 0.626]}},
+          {"value": "Não", "position": {"page": 3, "box": [0.279, 0.6146, 0.3145, 0.626]}}
+        ]
+      },
+      {
+        "key": "condutas",
+        "label": "Condutas",
+        "multiple": true,
+        "options": [
+          {"value": "queixas/alterações clínicas", "position": {"page": 3, "box": [0.5089, 0.5952, 0.5444, 0.6066]}},
+          {"value": "alterações em exames", "position": {"page": 3, "box": [0.7274, 0.5952, 0.7629, 0.6066]}},
+          {"value": "investigações adicionais", "position": {"page": 3, "box": [0.5089, 0.6277, 0.5444, 0.6391]}},
+          {"value": "restrição/adequação", "position": {"page": 3, "box": [0.7274, 0.6277, 0.7629, 0.6391]}},
+          {"value": "encaminhamento INSS", "position": {"page": 3, "box": [0.5089, 0.6596, 0.5444, 0.671]}},
+          {"value": "avaliação especialista", "position": {"page": 3, "box": [0.7274, 0.6596, 0.7629, 0.671]}},
+          {"value": "reavaliação ocupacional", "position": {"page": 3, "box": [0.5089, 0.6824, 0.5444, 0.6938]}},
+          {"value": "enquadramento PCD", "position": {"page": 3, "box": [0.7274, 0.6824, 0.7629, 0.6938]}},
+          {"value": "aptidão específica", "position": {"page": 3, "box": [0.5089, 0.7053, 0.5444, 0.7167]}},
+          {"value": "outras", "position": {"page": 3, "box": [0.7274, 0.7053, 0.7629, 0.7167]}}
+        ]
+      },
+      {
+        "key": "aptidao",
+        "label": "Aptidão para função",
+        "options": [
+          {"value": "Apto", "position": {"page": 3, "box": [0.0585, 0.8102, 0.0952, 0.8216]}},
+          {"value": "Apto com restrição", "position": {"page": 3, "box": [0.279, 0.8102, 0.3145, 0.8216]}},
+          {"value": "Inapto", "position": {"page": 3, "box": [0.0585, 0.825, 0.0952, 0.8364]}},
+          {"value": "Pendente", "position": {"page": 3, "box": [0.279, 0.825, 0.3145, 0.8367]}}
+        ]
+      }
+    ]
+  }
+}

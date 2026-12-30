@@ -126,7 +126,7 @@ async def test_clean_document_completes_without_fallback() -> None:
     assert (result.status, result.engine_used, result.payload) == ("COMPLETED", "OCR", "conteudo extraido")
     assert (result.confidence, result.warnings, result.total_latency_ms) == (0.96, [], 360)
     assert (result.model_version, result.template_match) == (None, None)
-    assert result.compatibility_key == "sha256:hash:STANDARD:dev-sha:2.0.0"
+    assert result.compatibility_key == "sha256:hash:STANDARD:dev-sha:2.1.0"
     assert (await scenario.job()).status == JobStatus.COMPLETED
     assert (await scenario.attempt()).status == AttemptStatus.COMPLETED
 

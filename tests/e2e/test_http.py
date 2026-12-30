@@ -97,7 +97,7 @@ class TestJobs:
             "status": "COMPLETED",
             "requestedMode": "STANDARD",
             "pipelineVersion": "dev-sha",
-            "outputVersion": "2.0.0",
+            "outputVersion": "2.1.0",
             "confidence": 0.95,
             "warnings": [],
         }

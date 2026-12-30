@@ -152,7 +152,7 @@ class TestChosenTemplate:
         document = await server.deps.documents.find_by_id(plain.json()["documentId"])
         assert stored is not None
         assert document is not None
-        assert stored.compatibility_key == f"{document.hash}:STANDARD:dev-sha:2.0.0"
+        assert stored.compatibility_key == f"{document.hash}:STANDARD:dev-sha:2.1.0"
 
     async def test_automatic_retry_keeps_the_version_of_the_submission(self, start: StartServer) -> None:
         server: Server = await start(worker=WorkerOptions(renderer=FailsOnce()))

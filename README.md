@@ -87,6 +87,7 @@ src/document_parser/
   worker/          consumo da fila, extração (extraction/), leitura com template (reading/) e LLM (llm/)
   measurement/     comando que compara a leitura com um gabarito
   drawing/         comando que desenha os pontos de um template sobre a página
+examples/          template pronto da ficha clínica, para cadastrar pela API
 tests/             domain, application, contracts e e2e
 ```
 
@@ -111,7 +112,7 @@ Headers opcionais: `x-role` (`OWNER`, o padrão, ou `OPERATOR`, que só lê), `x
 
 Um template diz quais campos separar do texto. Há dois jeitos de usar:
 
-- **Escolher no envio:** mande o `templateId`. O documento é lido com a versão publicada naquele momento, sem LLM. Além dos campos por rótulo, responde perguntas de marcar pela posição de cada opção, corrige folhas tortas ou deslocadas pelos rótulos impressos, e diz o que saiu em dúvida. Publicar outra versão provoca uma leitura nova no próximo envio.
+- **Escolher no envio:** mande o `templateId`. O documento é lido com a versão publicada naquele momento, sem LLM. Além dos campos por rótulo, responde perguntas de marcar pela posição de cada opção, corrige folhas tortas ou deslocadas pelos rótulos impressos, e diz o que saiu em dúvida. Publicar outra versão provoca uma leitura nova no próximo envio. Há um exemplo pronto, com as 49 perguntas de uma ficha clínica, em [examples/ficha-clinica.json](examples/ficha-clinica.json).
 - **Deixar o worker reconhecer** o documento por palavras-âncora. Vem desligado e é controlado por `TEMPLATE_CLASSIFICATION_MODE`:
   - `disabled` (padrão): não classifica;
   - `optional`: o resultado ganha `templateMatch`;

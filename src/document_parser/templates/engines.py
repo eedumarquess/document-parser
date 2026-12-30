@@ -8,8 +8,10 @@ from ..kernel.serialization import Record
 
 
 class InkParams(Record):
-    threshold: float = 0.06
-    """An option is marked when it has this much more ink than the emptiest option (share of its area)."""
+    threshold: float = 0.12
+    """An option is marked when this share of its inside has ink."""
+    around: float = 0.25
+    """How far outside the option a circle is looked for, as a share of its height. 0 does not look."""
 
 
 class AnchorDefinition(Record):
