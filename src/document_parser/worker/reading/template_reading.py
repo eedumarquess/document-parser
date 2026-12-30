@@ -52,7 +52,7 @@ class TemplateReading:
             **choice.to_document(),
         }
         async with observed_stage(self.observability, context, "page_alignment"):
-            sheets = await _open_sheets(chosen.definition, pages)
+            sheets = await open_sheets(chosen.definition, pages)
         alignment = chosen.definition.alignment
         if alignment is not None and not any(sheets.get(anchor.page) for anchor in alignment.anchors):
             raise FatalFailureError(
@@ -108,10 +108,13 @@ class TemplateReading:
         return answer_question(question, call.engine, reading)
 
 
-async def _open_sheets(
+async def open_sheets(
     definition: TemplateDefinition, pages: Sequence[PageExtraction]
 ) -> dict[int, Sheet | None]:
-    """Pages with something to look at. The ones that do not fit the template are None."""
+    """Pages with something to look at. The ones that do not fit the template are None.
+
+    Also used to draw the points, which have to be where they are read.
+    """
     alignment = definition.alignment
     positions: dict[int, list[tuple[float, float]]] = {}
     for question in definition.questions:

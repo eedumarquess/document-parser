@@ -27,6 +27,20 @@ O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de con
 - As fichas nao estao no repositorio. Os dois templates estao em `docs/medicao/`.
 - Abrir as paginas com o `pdftoppm` leva mais tempo que o OCR: cerca de 70% do tempo de cada ficha no Windows.
 
+## [2026-12-30] - Pontos do template desenhados sobre a pagina
+
+### Added
+
+- `python -m document_parser.drawing template.json documento pasta-de-saida` salva uma imagem por pagina, com cada pergunta e cada opcao desenhada e identificada, para conferir as posicoes. Aceita PDF, PNG e JPEG. O template nao precisa estar publicado. Uso: [manual](manual-do-usuario.md#conferir-as-posições).
+- Com a etapa `align`, os pontos aparecem na posicao ja alinhada. A pagina que nao encaixa sai com as posicoes originais e um aviso.
+- O comando aponta pergunta em pagina que o documento nao tem e opcao que ficou fora da imagem, e termina com codigo `1`.
+
+### Technical Notes
+
+- As posicoes sao as do worker: os dois usam `open_sheets` e `Sheet.corners`.
+- Campos ainda nao tem posicao no template (issue #18). O comando so avisa que sao lidos pelo rotulo.
+- Os nomes saem sem acento na imagem: a fonte que vem com o Pillow nao tem acentos, e a imagem Docker nao tem outra.
+
 ## [2026-12-30] - Pagina alinhada pelos rotulos impressos
 
 ### Added

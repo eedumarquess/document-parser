@@ -18,6 +18,7 @@ Modo padrao local: `memory`.
 - `infrastructure`: adapters de `Mongo`, `RabbitMQ`, `MinIO`, `pdfinfo`, `pdftoppm` e `tesseract`, mais as versoes em memoria.
 - `api`: casos de uso da API; `api/http` so traduz HTTP.
 - `measurement`: comando que compara a leitura com um gabarito, sem API, fila ou banco. Usa a leitura do worker (`build_template_reading`) e os limites de envio da API, e nenhum outro modulo o importa.
+- `drawing`: comando que desenha os pontos de um template sobre as paginas, sem API, fila ou banco. Usa as posicoes do worker (`open_sheets`), e nenhum outro modulo o importa.
 - `worker`: casos de uso do worker; `extraction` e a pipeline de OCR/fallback, `reading` a leitura com template escolhido e os motores, `llm` os provedores.
 
 ## Limites
@@ -56,6 +57,7 @@ docker compose up --build    # tudo
 docker compose up -d --wait mongodb rabbitmq minio
 uv run python scripts/smoke.py
 uv run python -m document_parser.measurement template.json pasta gabarito.json
+uv run python -m document_parser.drawing template.json documento pasta-de-saida
 ```
 
 `.\start-dev.ps1` sobe a infra e abre API + worker com reload no Windows. A API fica em `http://localhost:3000`.
