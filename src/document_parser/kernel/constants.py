@@ -6,7 +6,7 @@ from typing import Final
 DEFAULT_REQUESTED_MODE: Final = "STANDARD"
 DEFAULT_PRIORITY: Final = "NORMAL"
 DEFAULT_PROCESSING_QUEUE_NAME: Final = "document-processing.requested"
-DEFAULT_OUTPUT_VERSION: Final = "2.0.0"
+DEFAULT_OUTPUT_VERSION: Final = "2.1.0"
 DEFAULT_PIPELINE_VERSION: Final = "dev-sha"
 DEFAULT_NORMALIZATION_VERSION: Final = "dev-sha"
 DEFAULT_PROMPT_VERSION: Final = "dev-sha"

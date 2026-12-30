@@ -3,11 +3,11 @@
 import io
 
 import pytest
-from PIL import ImageDraw
+from PIL import Image, ImageDraw
 
 from document_parser.worker.bootstrap import WorkerOptions
 
-from .form import OPTIONS, DrawnPages, FixedOcr, draw_page, png, points, publish, question, send, square
+from .form import OPTIONS, SIZE, DrawnPages, FixedOcr, draw_page, png, points, publish, question, send, square
 from .server import Server, StartServer
 
 
@@ -37,7 +37,7 @@ async def test_single_and_multiple_answers(form: Server) -> None:
     assert points(result)["dor"]["value"] == ["Nunca", "Sim"]
     assert result["templateMatch"]["summary"] == {"total": 2, "certain": 2, "doubtful": 0, "unread": 0}
     assert (result["confidence"], result["warnings"], result["payload"]) == (1, [], "FICHA CLINICA")
-    assert result["outputVersion"] == "2.0.0"
+    assert result["outputVersion"] == "2.1.0"
 
 
 @pytest.mark.parametrize("struck", [None, ("fuma", "Nunca")])
@@ -58,7 +58,7 @@ async def test_two_marks_in_a_single_answer_are_a_doubt(form: Server, struck: tu
 
 @pytest.mark.parametrize("multiple", [False, True])
 async def test_every_option_marked_is_never_taken_for_blank(form: Server, multiple: bool) -> None:
-    """There is no empty option to compare with, so the ink of all of them is the same."""
+    """It may be the wrong place of the page, so not even a multiple answer is certain."""
     template_id = await publish(form, question("fuma", multiple=multiple))
     result = await send(form, template_id, draw_page({"fuma": OPTIONS}), "PARTIAL")
     point = points(result)["fuma"]
@@ -72,6 +72,56 @@ async def test_faint_mark_is_a_doubt_and_not_a_blank(form: Server) -> None:
     template_id = await publish(form, question("fuma"))
     point = points(await send(form, template_id, page, "PARTIAL"))["fuma"]
     assert (point["status"], point["blank"], point["reason"]) == ("DOUBTFUL", False, "UNCLEAR_MARK")
+
+
+def circle(page: Image.Image, option: int, *, reach: int) -> None:
+    """Around the square of an option of the first question, without touching the inside of it."""
+    left, top, right, bottom = square(0, option)
+    around = (left - reach, top - reach, right + reach, bottom + reach)
+    ImageDraw.Draw(page).rounded_rectangle(around, radius=15, outline=40, width=4)
+
+
+async def test_circle_around_the_square_is_a_mark(form: Server) -> None:
+    page = draw_page({})
+    circle(page, 1, reach=8)
+    template_id = await publish(form, question("fuma"))
+    point = points(await send(form, template_id, page, "COMPLETED"))["fuma"]
+    assert (point["status"], point["value"]) == ("CERTAIN", "Parei")
+
+    ignored = question("fuma", read=[{"engine": "ink", "params": {"around": 0}}])
+    template_id = await publish(form, ignored, name="Sem círculo")
+    point = points(await send(form, template_id, page, "COMPLETED"))["fuma"]
+    assert (point["status"], point["blank"]) == ("CERTAIN", True)
+
+
+async def test_circle_and_cross_in_the_same_question_are_a_doubt(form: Server) -> None:
+    """The circle of one option may be what looks like a mark inside the next one."""
+    page = draw_page({"fuma": ["Nunca"]})
+    circle(page, 1, reach=8)
+    template_id = await publish(form, question("fuma", multiple=True))
+    point = points(await send(form, template_id, page, "PARTIAL"))["fuma"]
+    assert (point["status"], point["reason"]) == ("DOUBTFUL", "UNCLEAR_MARK")
+
+
+async def test_printed_lines_around_the_squares_are_not_circles(form: Server) -> None:
+    page = draw_page({"fuma": ["Sim"]})
+    left, top, right, bottom = square(0, 0)
+    draw = ImageDraw.Draw(page)
+    draw.line((left - 60, top - 7, right + 700, top - 7), fill=30, width=2)
+    draw.line((left - 60, bottom + 7, right + 700, bottom + 7), fill=30, width=2)
+    draw.line((left - 7, top - 60, left - 7, bottom + 60), fill=30, width=2)
+    template_id = await publish(form, question("fuma"))
+    point = points(await send(form, template_id, page, "COMPLETED"))["fuma"]
+    assert (point["status"], point["value"]) == ("CERTAIN", "Sim")
+
+
+async def test_shadow_over_part_of_the_page_changes_nothing(form: Server) -> None:
+    page = draw_page({"fuma": ["Sim"], "sono": ["Nunca"]})
+    shaded = page.point(lambda value: round(value * 0.7))
+    page.paste(shaded.crop((400, 0, *SIZE)), (400, 0))
+    template_id = await publish(form, question("fuma"), question("sono"), question("dor"))
+    read = points(await send(form, template_id, page, "COMPLETED"))
+    assert [read[key].get("value") for key in ("fuma", "sono", "dor")] == ["Sim", "Nunca", None]
 
 
 async def test_blank_is_certain_and_only_warns_when_required(form: Server) -> None:

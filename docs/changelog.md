@@ -4,6 +4,27 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2026-12-30] - As 49 perguntas da ficha clinica
+
+### Added
+
+- `examples/ficha-clinica.json`: template pronto da ficha clinica, com 49 perguntas, 186 opcoes e 250 rotulos para alinhar. E o corpo de `POST /v1/templates`. A pagina 4 do formulario nao tem perguntas.
+- Um circulo em volta do quadrado conta como marca. O parametro `around` do motor `ink` diz ate onde procurar, em relacao a altura do quadrado. O padrao e `0.25`, e `0` desliga.
+
+### Changed
+
+- O motor `ink` mede a tinta dentro de cada opcao, em vez de comparar com a opcao mais vazia. O papel de referencia vem do proprio recorte, entao sombra em parte da folha nao atrapalha.
+- `threshold` mudou de sentido: agora e a parte do interior do quadrado com tinta, e o padrao passou de `0.06` para `0.12`. **Versao publicada antes desta mudanca guarda o `0.06` antigo e pode errar: publique uma versao nova.**
+- `outputVersion` passa a `2.1.0`. Um documento ja lido e processado de novo no proximo envio.
+
+### Technical Notes
+
+- Circulo grande invade o quadrado vizinho, que entao parece marcado por dentro. Quando a mesma pergunta tem uma opcao circulada e outra marcada por dentro, ela sai em duvida (`UNCLEAR_MARK`).
+- O circulo so conta com tinta nos quatro lados do quadrado, para nao confundir com as linhas impressas do formulario.
+- Medido com `document_parser.measurement` nas sete fichas ficticias, 342 perguntas: 194 certas, 2 em duvida, nenhuma errada sem aviso e 146 nao lidas. O motor anterior, com o mesmo template, dava 144 certas, 36 em duvida e 16 erradas. Pela API no Docker, com outra versao do Tesseract, foram 193 certas e 3 em duvida.
+- A meta de 80% certas nao foi atingida (57%). Todas as nao lidas sao de paginas que nao encaixam por falta de rotulos no OCR: fichas 06 e 07 inteiras e pagina 3 das fichas 03 e 04 (issue #14). Nas paginas que encaixam, 194 de 196 sairam certas.
+- Os limites foram escolhidos nas mesmas fichas da medicao, que sao geradas por computador. Papel e letra de verdade ainda nao foram medidos.
+
 ## [2026-12-30] - Imagem de cada duvida
 
 ### Added

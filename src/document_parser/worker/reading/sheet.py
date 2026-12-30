@@ -1,5 +1,6 @@
 """Page of the document where the points of the template can be found."""
 
+import math
 from dataclasses import dataclass
 
 from PIL import Image
@@ -34,29 +35,24 @@ class Sheet:
         )
         return corners if inside else None
 
-    def crop(self, position: Position) -> Image.Image | None:
-        """Straight piece of the page. None when part of it was left out of the scan."""
-        width, height = self.image.size
-        left, top, right, bottom = position.box
-        if self.placement is None:
-            x, y = round(left * width), round(top * height)
-            return self.image.crop(
-                (x, y, max(x + 1, round(right * width)), max(y + 1, round(bottom * height)))
-            )
+    def crop(self, position: Position, around: float = 0) -> tuple[Image.Image, int] | None:
+        """Straight piece of the page, and how many pixels of it are outside the position on each side.
+
+        around is the share of the height of the position to take on each side. None when part of the
+        position was left out of the scan.
+        """
         corners = self.corners(position)
         if corners is None:
             return None
-        turn = self.placement.turn
-        scale = abs(turn)
-        size = (
-            max(1, round((right - left) * width * scale)),
-            max(1, round((bottom - top) * height * scale)),
-        )
-        cos, sin = turn.real / scale, turn.imag / scale
-        return self.image.transform(
-            size,
+        (left, top), (across_x, across_y), _, (down_x, down_y) = corners
+        width, height = math.hypot(across_x - left, across_y - top), math.hypot(down_x - left, down_y - top)
+        cos, sin = (across_x - left) / width, (across_y - top) / width
+        margin = round(around * height)
+        crop = self.image.transform(
+            (max(1, round(width)) + 2 * margin, max(1, round(height)) + 2 * margin),
             Image.Transform.AFFINE,
-            (cos, -sin, corners[0][0], sin, cos, corners[0][1]),
+            (cos, -sin, left - margin * (cos - sin), sin, cos, top - margin * (sin + cos)),
             Image.Resampling.BICUBIC,
             fillcolor=_PAPER,
         )
+        return crop, margin

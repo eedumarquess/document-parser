@@ -85,7 +85,7 @@ class Scenario:
         result = build_result(
             job_id=job_id,
             document_id=job.document_id,
-            compatibility_key=f"{document.hash}:STANDARD:dev-sha:2.0.0",
+            compatibility_key=f"{document.hash}:STANDARD:dev-sha:2.1.0",
             **changes,
         )
         await self.deps.results.save(result)

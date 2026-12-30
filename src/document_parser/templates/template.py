@@ -23,9 +23,9 @@ TEMPLATE_FIELD_TYPES: tuple[str, ...] = get_args(TemplateFieldType.__value__)
 _MAX_NAME_LENGTH = 120
 _MAX_TEXT_LENGTH = 500
 _MAX_ITEMS = 100
-_MIN_OPTIONS = 2  # the ink of an option only means something compared with the others
+_MIN_OPTIONS = 2  # every option marked is a doubt, so a single one could never be answered
 _MIN_BOX_SIDE = 0.004  # a few pixels: anything smaller is a typing mistake
-_INK_THRESHOLD_RANGE = (0.01, 0.5)
+_INK_RANGES = {"threshold": (0.01, 0.5), "around": (0, 0.5)}
 _MIN_ANCHOR_LETTERS = 3
 _LOWEST_MIN_ANCHORS = 4  # two labels always fit perfectly, and three still fit by chance
 _KEY_PATTERN = "^[a-z][a-z0-9_]{0,63}$"
@@ -351,20 +351,17 @@ def _parse_ink_params(raw: object, path: str) -> InkParams:
         return InkParams()
     if not isinstance(raw, Mapping):
         raise ValidationError(f"{path} must be an object", {"field": path})
-    if unknown := [name for name in raw if name != "threshold"]:
+    if unknown := [name for name in raw if name not in _INK_RANGES]:
         raise ValidationError(
             f"{path}.{unknown[0]} is not a parameter of ink", {"field": f"{path}.{unknown[0]}"}
         )
-    if "threshold" not in raw:
-        return InkParams()
-    threshold = raw["threshold"]
-    lowest, highest = _INK_THRESHOLD_RANGE
-    if not _is_number(threshold) or not lowest <= threshold <= highest:
-        raise ValidationError(
-            f"{path}.threshold must be a number between {lowest} and {highest}",
-            {"field": f"{path}.threshold"},
-        )
-    return InkParams(threshold=threshold)
+    for name, value in raw.items():
+        lowest, highest = _INK_RANGES[name]
+        if not _is_number(value) or not lowest <= value <= highest:
+            raise ValidationError(
+                f"{path}.{name} must be a number between {lowest} and {highest}", {"field": f"{path}.{name}"}
+            )
+    return InkParams(**raw)
 
 
 def _parse_options(raw: object, path: str) -> list[OptionDefinition]:

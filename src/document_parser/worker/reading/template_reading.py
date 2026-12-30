@@ -25,6 +25,8 @@ from .crops import PointCrops
 from .engine import PointImage, ReadingEngine
 from .sheet import Sheet
 
+_AROUND = 0.5  # of the height of the point: paper that the engines may look at besides it
+
 type EngineTimer = Callable[[str, str, float], None]
 """Receives the key of the point, the engine that read it and how long it took, in milliseconds."""
 
@@ -113,10 +115,10 @@ class TemplateReading:
             sheet = sheets[option.position.page]
             if sheet is None:
                 return unread_question(question, PointReason.PAGE_NOT_ALIGNED)
-            crop = sheet.crop(option.position)
+            crop = sheet.crop(option.position, _AROUND)
             if crop is None:
                 return unread_question(question, PointReason.OUTSIDE_PAGE)
-            crops.append(PointImage(option.value, crop))
+            crops.append(PointImage(option.value, *crop))
         call = question.read[0]
         started = time.perf_counter()
         reading = await self.engines[call.engine].read(crops, call.params)

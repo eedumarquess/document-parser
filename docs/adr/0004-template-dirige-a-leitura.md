@@ -1,6 +1,6 @@
 # ADR 0004: O template dirige a leitura
 
-- Status: decidido com o Eduardo em 2026-12-30. Itens 1 a 3 (issue #11), 7 (issue #13) e 8 (issue #12) implementados; os outros, ainda não
+- Status: decidido com o Eduardo em 2026-12-30. Itens 1 a 3 (issue #11), 7 (issue #13) e 8 (issues #12 e #16) implementados; os outros, ainda não
 - Muda o [ADR 0001](0001-ativar-template-management.md) nos itens 5 (checkboxes por rótulo) e 7 (chave de compatibilidade)
 
 No ADR 0001, o template só separava valores de um texto já lido, e por isso ficava fora da chave de compatibilidade. Isso não funciona em formulários: nas fichas de teste, nenhum campo foi achado. O template passa a mandar na leitura: define as etapas e a ordem delas, os pontos de interesse e os motores de cada um. Os termos estão no [glossário](../../GLOSSARY.md).
@@ -30,6 +30,16 @@ Protótipo de 2026-12-29, na primeira página de sete fichas fictícias com gaba
 - Tratar como dúvida a pergunta com mais de uma opção marcada, ou nenhuma, deu 29 certas, 13 em dúvida e nenhuma errada sem aviso. O limite de tinta foi escolhido nas mesmas fichas.
 - Alinhar a página pelos rótulos impressos levou as perguntas de 38 para 40. Em três fichas, porém, o OCR achou no máximo quatro rótulos.
 - Limpar o ruído antes do OCR ajudou em três fichas e piorou outras duas. Nenhum modelo de visão foi testado ainda.
+
+Medição de 2026-12-30 (issue #16), com `document_parser.measurement`, as 49 perguntas nas sete fichas e as páginas alinhadas. São 342 leituras: a pergunta de condutas da ficha 01 não tem gabarito.
+
+| Perguntas | Certas | Em dúvida | Erradas sem aviso | Não lidas |
+| --- | --- | --- | --- | --- |
+| Tinta comparada com a opção mais vazia | 144 | 36 | 16 | 146 |
+| Tinta dentro da opção e círculo em volta | 194 | 2 | 0 | 146 |
+
+- As não lidas são de páginas que não encaixam, porque o OCR acha poucos rótulos: as fichas 06 e 07 inteiras e a página 3 das fichas 03 e 04. Por isso a meta de 80% de certas ainda não foi atingida (57%). O caminho é a issue #14.
+- Os limites de tinta foram escolhidos nas mesmas fichas em que foram medidos.
 
 ## Alternativas descartadas
 

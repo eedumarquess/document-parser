@@ -35,9 +35,10 @@ Modo padrao local: `memory`.
 - A chave de compatibilidade define o reaproveitamento. Nao duplique essa regra fora de `processing/compatibility_key.py`.
 - Template e versao entram na chave de compatibilidade so quando escolhidos no envio (`templateId`, ADR 0004). A classificacao do texto (ADR 0001) nunca entra.
 - O template escolhido fica fixo no job (`JobRecord.template`): o retry le com a versao do envio; reprocessamento e replay usam a publicada no momento. Com ele, a leitura e a de `worker/reading` (`TemplateReading`): a classificacao e o fallback de LLM nao rodam, e so os pontos decidem o status.
-- Uma duvida nunca sai como certa: qualquer aviso de motor deixa o ponto `DOUBTFUL`, com `reason`. Pergunta sem marca so e "em branco" quando o miolo de todas as opcoes esta limpo.
+- Uma duvida nunca sai como certa: qualquer aviso de motor deixa o ponto `DOUBTFUL`, com `reason`. Pergunta sem marca so e "em branco" quando o miolo de todas as opcoes esta limpo e nenhuma parece circulada. Os limites de `worker/reading/ink.py` foram medidos nas fichas: nao afrouxe sem medir de novo.
 - Com a etapa `align`, pagina que nao encaixa nao e lida (`PAGE_NOT_ALIGNED`), nem os campos por rotulo. Os limites de `worker/reading/alignment.py` foram medidos nas fichas: nao afrouxe sem medir o erro nas posicoes lidas.
 - Motores implementam `ReadingEngine` (`worker/reading/engine.py`). Nomes e parametros aceitos ficam em `templates/engines.py` e sao validados ao salvar o template.
+- `examples/ficha-clinica.json` e o corpo pronto de `POST /v1/templates` para a ficha clinica. So pode ter o texto impresso do formulario, nunca dados de uma ficha preenchida.
 - Imagem de ponto (`POINT_CROP`, `worker/reading/crops.py`) mostra dado de saude e nao pode ser mascarada: so sai pela rota da API, que audita cada abertura. Nunca exponha bucket, chave ou conteudo em erro, log ou contexto operacional. Falha ao guardar nao derruba a leitura.
 - Regra de template fica em `templates`; API e worker so ligam (`/v1/templates` e `templateId` na API, `TemplateReading` e `TemplateClassificationStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
 - `ProcessingResult` persistido e terminal so para `COMPLETED` ou `PARTIAL`.
