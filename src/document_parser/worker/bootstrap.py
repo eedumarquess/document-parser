@@ -12,7 +12,7 @@ from ..infrastructure.rabbitmq import RabbitMqJobListener
 from ..infrastructure.runtime import RuntimeResources, required_env, resolve_runtime_mode
 from ..kernel.audit import AuditRecorder
 from ..kernel.constants import Role
-from ..kernel.observability import fan_out
+from ..kernel.observability import Observability, fan_out
 from ..kernel.records import AuditActor, OutboxRecord
 from ..processing.outbox import DispatcherIdentity, OutboxDispatcher
 from ..templates.use_cases import ChosenTemplates, DocumentClassifier
@@ -69,17 +69,30 @@ class Worker:
         await self.resources.close_all()
 
 
+def _page_reader(options: WorkerOptions, observability: Observability) -> PageReader:
+    return PageReader(options.renderer, options.ocr, observability)
+
+
+def build_template_reading(
+    deps: Dependencies, options: WorkerOptions, observability: Observability
+) -> TemplateReading:
+    """Also used by the measurement, which has to read exactly like the worker."""
+    return TemplateReading(
+        _page_reader(options, observability),
+        ChosenTemplates(deps.templates, deps.clock),
+        {"ink": InkEngine()},
+        observability,
+    )
+
+
 def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Worker:
     options = options or WorkerOptions()
     observability = fan_out(deps.service_name, deps.observability, deps.telemetry)
     audit = AuditRecorder(deps.audit, deps.ids, default_actor=_WORKER_ACTOR)
-    pages = PageReader(options.renderer, options.ocr, observability)
+    pages = _page_reader(options, observability)
     extraction = options.extraction or OcrLlmPipeline(pages, options.llm, observability)
     classification = TemplateClassificationStage(
         DocumentClassifier(deps.templates, deps.clock), options.template_mode, observability.metrics
-    )
-    template_reading = TemplateReading(
-        pages, ChosenTemplates(deps.templates, deps.clock), {"ink": InkEngine()}, observability
     )
 
     async def postpone_publication(record: OutboxRecord, message: str) -> None:
@@ -106,7 +119,7 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
                 storage=deps.storage,
                 extraction=extraction,
                 classification=classification,
-                template_reading=template_reading,
+                template_reading=build_template_reading(deps, options, observability),
             ),
             persister=SuccessPersister(
                 ids=deps.ids,

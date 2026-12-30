@@ -13,6 +13,7 @@ Tudo roda no seu computador. Este manual usa só o navegador e um terminal.
 - [Entender o resultado](#entender-o-resultado)
 - [Quando um documento falha](#quando-um-documento-falha)
 - [Separar os campos com um template](#separar-os-campos-com-um-template)
+- [Medir a leitura com um gabarito](#medir-a-leitura-com-um-gabarito)
 - [Seus dados](#seus-dados)
 - [Problemas comuns](#problemas-comuns)
 
@@ -319,6 +320,51 @@ Um arquivo já lido precisa ser enviado com **forceReprocess** igual a `true`. Q
 Por esse caminho, o resultado traz os campos em `fields`, com `status` `FOUND`, `MISSING`, `INVALID` ou `ILLEGIBLE`, e as perguntas de marcar não são lidas.
 
 Para experimentar sem enviar documento, cole um texto em `POST /v1/templates/classify`.
+
+## Medir a leitura com um gabarito
+
+Antes de confiar em um template, compare o que ele lê com o que os documentos dizem de verdade. O template não precisa estar cadastrado nem publicado, e o sistema não precisa estar aberto.
+
+1. Crie uma pasta fora do projeto, como `C:\medir`, com três coisas:
+   - `documentos`: uma pasta com os PDFs ou imagens;
+   - `template.json`: o mesmo texto que você usa para [cadastrar](#1-cadastrar) o template;
+   - `gabarito.json`: as respostas certas de cada documento.
+
+   ```json
+   [
+     { "arquivo": "ficha-1.pdf", "paciente": "Maria Oliveira", "nascimento": "12/05/1984", "fuma": "Não" },
+     { "arquivo": "ficha-2.pdf", "paciente": "João Lima", "nascimento": "", "fuma": ["Sim"] }
+   ]
+   ```
+
+2. Na pasta do projeto, rode o comando do seu caso:
+
+   ```powershell
+   # Docker dentro do WSL
+   wsl docker compose run --build --rm --no-deps -v /mnt/c/medir:/medir worker document_parser.measurement /medir/template.json /medir/documentos /medir/gabarito.json
+
+   # Docker Desktop
+   docker compose run --build --rm --no-deps -v C:\medir:/medir worker document_parser.measurement /medir/template.json /medir/documentos /medir/gabarito.json
+   ```
+
+O relatório mostra o total e o detalhe por motor, por ponto e por documento:
+
+| Coluna | O que quer dizer |
+| --- | --- |
+| `certos` | O sistema deu como certo, e bate com o gabarito |
+| `em dúvida` | O sistema pediu para conferir |
+| `não lidos` | O sistema não conseguiu ler |
+| `errados sem aviso` | O sistema deu como certo, em vez de em dúvida, mas está errado. É o número que precisa ser zero |
+| `tempo/doc` | Tempo médio por documento. O OCR lê a página inteira de uma vez, então os campos não têm tempo próprio |
+
+**No gabarito:**
+
+- Os nomes são as chaves (`key`) do template. Eles podem estar dentro de seções, como `"impresso": { "paciente": "..." }`.
+- Vazio (`""`, `[]` ou `null`) quer dizer que está em branco no papel. Se você não souber a resposta, não escreva o nome: o ponto não é comparado.
+- Datas e números podem estar escritos de outro jeito. Textos precisam ser iguais, com acentos e maiúsculas.
+- Se um nome for diferente da chave, crie um `nomes.json` como `{ "paciente": "impresso.nome" }` e acrescente `--nomes /medir/nomes.json` no fim do comando.
+
+O fim do relatório lista o que não deu para comparar, como um documento sem gabarito, e respostas do gabarito que não combinam com o template. Confira essas primeiro: um erro no gabarito também aparece como `errados sem aviso`. O relatório mostra valores lidos dos documentos: cuidado ao compartilhar.
 
 ## Seus dados
 

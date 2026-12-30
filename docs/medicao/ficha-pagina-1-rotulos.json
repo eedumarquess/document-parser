@@ -1,0 +1,23 @@
+{
+  "name": "Ficha clínica fictícia, página 1",
+  "draft": {
+    "fields": [
+      {"key": "funcionario", "label": "Funcionário (Código / Nome)", "type": "TEXT", "required": true},
+      {"key": "cargo", "label": "Cargo", "type": "TEXT", "required": true},
+      {"key": "sexo", "label": "Sexo", "type": "TEXT", "required": true},
+      {"key": "idade", "label": "Idade", "type": "NUMBER", "required": true},
+      {"key": "nascimento", "label": "Nascimento", "type": "DATE", "required": true},
+      {"key": "admissao", "label": "Admissão", "type": "DATE", "required": true},
+      {"key": "data_ficha", "label": "Data Ficha", "type": "DATE", "required": true},
+      {"key": "medico", "label": "Médico(a)/", "type": "TEXT", "required": true},
+      {"key": "temperatura", "label": "Temperatura", "type": "NUMBER", "required": true},
+      {"key": "peso", "label": "Peso (Kg)", "type": "NUMBER", "required": true},
+      {"key": "atividade_fisica", "label": "Em seu tempo livre, quanto tempo de atividade física você pratica por semana?", "type": "TEXT", "required": true},
+      {"key": "frutas_hortalicas", "label": "Quantas porções de frutas e hortaliças você consome por dia?", "type": "TEXT", "required": true},
+      {"key": "alcool_5_doses_30_dias", "label": "Nos últimos 30 dias, você consumiu 5 ou mais doses de bebidas alcoólicas em uma única ocasião?", "type": "TEXT", "required": true},
+      {"key": "sono", "label": "Atualmente, como você classificaria o seu sono?", "type": "TEXT", "required": true},
+      {"key": "checkup_12_meses", "label": "Nos últimos 12 meses, você realizou algum check-up ou exame preventivo?", "type": "TEXT", "required": true},
+      {"key": "fuma", "label": "Atualmente, você fuma (ainda que eventualmente)?", "type": "TEXT", "required": true}
+    ]
+  }
+}

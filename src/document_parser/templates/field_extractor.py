@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from ..kernel.records import TemplateFieldValue
-from .template import FieldDefinition, TemplateDefinition
+from .template import FieldDefinition, TemplateDefinition, TemplateFieldType
 from .text_folding import FoldedText, fold_with_index, phrase_pattern
 
 _ILLEGIBLE_MARKER = "[ilegivel]"
@@ -56,6 +56,15 @@ def _parse_number(raw: str) -> int | float | None:
     return float(normalized) if "." in normalized else int(normalized)
 
 
+def parse_field_value(field_type: TemplateFieldType, raw: str) -> str | int | float | None:
+    """The value in the format of the type, or None when the text is not a date or a number."""
+    if field_type == "DATE":
+        return _parse_date(raw)
+    if field_type == "NUMBER":
+        return _parse_number(raw)
+    return raw
+
+
 def _extract_field(text: FoldedText, field: FieldDefinition, all_labels: list[str]) -> TemplateFieldValue:
     missing = TemplateFieldValue(
         key=field.key,
@@ -85,11 +94,7 @@ def _extract_field(text: FoldedText, field: FieldDefinition, all_labels: list[st
     if handwritten:
         raw = raw[len(_HANDWRITTEN_MARKER) :].strip()
 
-    value: str | int | float | None = raw
-    if field.type == "DATE":
-        value = _parse_date(raw)
-    elif field.type == "NUMBER":
-        value = _parse_number(raw)
+    value = parse_field_value(field.type, raw)
     return missing.evolve(
         status="INVALID" if value is None else "FOUND", value=value, raw_value=raw, handwritten=handwritten
     )

@@ -4,6 +4,29 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2026-12-30] - Medicao da leitura com um gabarito
+
+### Added
+
+- `python -m document_parser.measurement template.json pasta gabarito.json` le os documentos da pasta e compara com o gabarito. Mostra, no total, por motor, por ponto e por documento, quantos sairam certos, em duvida, nao lidos e errados sem aviso, com o tempo. Uso: [manual](manual-do-usuario.md#medir-a-leitura-com-um-gabarito).
+- O template nao precisa estar publicado. `--nomes` liga as chaves dele a nomes diferentes no gabarito.
+
+### Technical Notes
+
+- A leitura e a do worker: os dois a montam com `build_template_reading`.
+- Um documento que o sistema terminaria em `FAILED` conta como nao lido. Um que a API recusaria, ou que nem abriu, fica fora dos numeros, e o comando termina com codigo `1`.
+- Linha de base nas sete fichas ficticias, 16 pontos da primeira pagina de cada, sem a etapa `align`:
+
+| Template | Certos | Em duvida | Nao lidos | Errados sem aviso |
+| --- | --- | --- | --- | --- |
+| So campos por rotulo, como no ADR 0004 | 0 | 0 | 112 | 0 |
+| Com as 6 perguntas por posicao | 14 | 26 | 70 | 2 |
+
+- Com `align` e 26 rotulos, as mesmas 42 perguntas dao 25 certas, 2 em duvida, 12 nao lidas e 3 erradas sem aviso.
+- Sem `align`, os dois errados sao da ficha 05, perguntas obrigatorias lidas como em branco. O sistema so avisou `REQUIRED_BLANK`, sem marcar duvida.
+- As fichas nao estao no repositorio. Os dois templates estao em `docs/medicao/`.
+- Abrir as paginas com o `pdftoppm` leva mais tempo que o OCR: cerca de 70% do tempo de cada ficha no Windows.
+
 ## [2026-12-30] - Pontos do template desenhados sobre a pagina
 
 ### Added

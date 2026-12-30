@@ -1,7 +1,8 @@
 """Reads the points of interest of the chosen template and decides how the job ends."""
 
 import asyncio
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ...infrastructure.images import open_gray_page
@@ -23,6 +24,13 @@ from .alignment import find_placement
 from .engine import PointImage, ReadingEngine
 from .sheet import Sheet
 
+type EngineTimer = Callable[[str, str, float], None]
+"""Receives the key of the point, the engine that read it and how long it took, in milliseconds."""
+
+
+def _ignore_time(key: str, engine: str, milliseconds: float) -> None:
+    pass
+
 
 @dataclass(frozen=True, slots=True)
 class TemplateReading:
@@ -30,6 +38,7 @@ class TemplateReading:
     templates: ChosenTemplates
     engines: Mapping[str, ReadingEngine]
     observability: Observability
+    on_engine_read: EngineTimer = _ignore_time
 
     async def read(
         self, choice: TemplateChoice, context: ProcessingContext, original: bytes
@@ -93,9 +102,10 @@ class TemplateReading:
                 return unread_question(question, PointReason.OUTSIDE_PAGE)
             crops.append(PointImage(option.value, crop))
         call = question.read[0]
-        return answer_question(
-            question, call.engine, await self.engines[call.engine].read(crops, call.params)
-        )
+        started = time.perf_counter()
+        reading = await self.engines[call.engine].read(crops, call.params)
+        self.on_engine_read(question.key, call.engine, (time.perf_counter() - started) * 1000)
+        return answer_question(question, call.engine, reading)
 
 
 async def open_sheets(

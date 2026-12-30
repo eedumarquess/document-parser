@@ -85,6 +85,7 @@ src/document_parser/
   infrastructure/  MongoDB, RabbitMQ, MinIO, Poppler, Tesseract, imagens e versões em memória
   api/             casos de uso da API; as rotas ficam em api/http
   worker/          consumo da fila, extração (extraction/), leitura com template (reading/) e LLM (llm/)
+  measurement/     comando que compara a leitura com um gabarito
   drawing/         comando que desenha os pontos de um template sobre a página
 tests/             domain, application, contracts e e2e
 ```
@@ -147,6 +148,16 @@ Os testes com serviços e binários reais são opcionais:
 docker compose up -d --wait mongodb rabbitmq minio
 RUN_REAL_INFRA_TESTS=true RUN_NATIVE_PDF_TESTS=true uv run pytest
 ```
+
+### Medir a leitura
+
+Compara uma pasta de documentos com um gabarito, sem subir API, fila ou banco:
+
+```bash
+uv run python -m document_parser.measurement template.json pasta gabarito.json
+```
+
+O formato do gabarito e o uso com Docker estão no [manual](docs/manual-do-usuario.md#medir-a-leitura-com-um-gabarito). O repositório é público: deixe documentos reais fora dele.
 
 ### Conferir as posições de um template
 
