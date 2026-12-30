@@ -52,3 +52,13 @@ _Avoid_: ausente, nulo
 **Não lido**:
 **Ponto de Interesse** para o qual nenhum **Motor** conseguiu uma leitura.
 _Avoid_: em branco, faltando
+
+## Medição
+
+**Gabarito**:
+O que cada documento de teste realmente diz, usado para conferir a leitura.
+_Avoid_: resultado esperado, golden
+
+**Errado sem aviso**:
+Leitura entregue como certa que não bate com o **Gabarito**. É o erro mais grave, porque ninguém é avisado para conferir.
+_Avoid_: dúvida, falha

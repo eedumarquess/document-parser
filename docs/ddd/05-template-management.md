@@ -16,6 +16,7 @@ O contexto foi ativado pelo [ADR 0001](../adr/0001-ativar-template-management.md
 | Administração | `api/http/templates_api.py`, `api/template_administration.py` | Rotas HTTP `/v1/templates` e auditoria da API |
 | Leitura | `worker/reading` (`TemplateReading`, `InkEngine`) | Com template escolhido: lê os pontos nas páginas e decide o status |
 | Classificação | `worker/template_stage.py` (`TemplateClassificationStage`) | Sem escolha: roda depois da extração e anexa `templateMatch`, conforme o modo configurado |
+| Medição | `measurement` | Lê uma pasta com um template, publicado ou não, e compara cada ponto com o gabarito |
 | Snapshot | `TemplateMatchSnapshot` | Contrato do resultado, compartilhado entre API e worker |
 
 Os caminhos são relativos a `src/document_parser/`. A API e o worker não reimplementam regra de template.
