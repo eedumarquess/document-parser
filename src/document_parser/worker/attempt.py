@@ -21,7 +21,7 @@ from ..processing.ports import (
 )
 from .context import ProcessingContext
 from .extraction.pipeline import ExtractionPipeline
-from .template_stage import TemplateClassificationStage
+from .template_stage import TemplateStage
 
 _STARTABLE_JOB = (JobStatus.PUBLISH_PENDING, JobStatus.QUEUED)
 _STARTABLE_ATTEMPT = (AttemptStatus.PENDING, AttemptStatus.QUEUED)
@@ -69,7 +69,7 @@ class AttemptStarter:
 class AttemptExecutor:
     storage: BinaryStorage
     extraction: ExtractionPipeline
-    templates: TemplateClassificationStage
+    templates: TemplateStage
 
     async def execute(self, context: ProcessingContext) -> ProcessingOutcome:
         original = await self.storage.read(context.document.storage_reference)
@@ -134,6 +134,7 @@ class SuccessPersister:
                 requested_mode=job.requested_mode,
                 pipeline_version=job.pipeline_version,
                 output_version=job.output_version,
+                template=job.template,
             ),
             status=outcome.status,
             requested_mode=job.requested_mode,

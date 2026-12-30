@@ -4,7 +4,13 @@ from datetime import datetime
 from typing import Literal
 
 from ..kernel.constants import AttemptStatus, JobStatus
-from ..kernel.records import ArtifactReference, AuditActor, Metadata, TemplateMatchSnapshot
+from ..kernel.records import (
+    ArtifactReference,
+    AuditActor,
+    Metadata,
+    TemplateChoice,
+    TemplateMatchSnapshot,
+)
 from ..kernel.serialization import Record
 
 
@@ -45,6 +51,8 @@ class JobRecord(Record):
     source_job_id: str | None = None
     source_result_id: str | None = None
     reprocess_of_job_id: str | None = None
+    template: TemplateChoice | None = None
+    """Fixed for the whole job, so its retries read with the same version."""
     pipeline_version: str
     output_version: str
     accepted_at: datetime

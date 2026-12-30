@@ -9,7 +9,7 @@ from ..infrastructure.runtime import RuntimeMode, RuntimeResources, int_env, res
 from ..kernel.audit import AuditRecorder
 from ..kernel.observability import fan_out
 from ..processing.outbox import DispatcherIdentity, OutboxDispatcher
-from ..templates.use_cases import DocumentClassifier, TemplateAdministration
+from ..templates.use_cases import ChosenTemplates, DocumentClassifier, TemplateAdministration
 from .operational_context import GetOperationalContext
 from .operations import OperationRecorder, UnexpectedErrorLog
 from .publication import ORCHESTRATOR_OWNER_SERVICE, PublicationFailure, PublicationQueue
@@ -58,7 +58,8 @@ def build_api(deps: Dependencies, options: ApiOptions | None = None) -> Api:
     audit = AuditRecorder(deps.audit, deps.ids)
     operations = OperationRecorder(deps.clock, observability)
     queue = PublicationQueue(deps.ids, deps.jobs, deps.attempts, deps.outbox, observability.metrics)
-    derived_jobs = DerivedJobs(deps.ids, queue, deps.unit_of_work, audit)
+    chosen_templates = ChosenTemplates(deps.templates, deps.clock)
+    derived_jobs = DerivedJobs(deps.ids, chosen_templates, queue, deps.unit_of_work, audit)
 
     submit = SubmitDocument(
         clock=deps.clock,
@@ -68,6 +69,7 @@ def build_api(deps: Dependencies, options: ApiOptions | None = None) -> Api:
         documents=deps.documents,
         jobs=deps.jobs,
         results=deps.results,
+        templates=chosen_templates,
         queue=queue,
         unit_of_work=deps.unit_of_work,
         audit=audit,

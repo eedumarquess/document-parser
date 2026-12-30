@@ -5,7 +5,14 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field
 
-from ..kernel.records import AuditActor, Metadata, OutboxDispatchKind, OutboxFlowType, TemplateMatchSnapshot
+from ..kernel.records import (
+    AuditActor,
+    Metadata,
+    OutboxDispatchKind,
+    OutboxFlowType,
+    TemplateChoice,
+    TemplateMatchSnapshot,
+)
 from ..kernel.serialization import Record
 
 
@@ -28,6 +35,11 @@ class HealthResponse(Response):
     timestamp: datetime
 
 
+type ChosenTemplate = Annotated[
+    TemplateChoice | None, Field(description="Present only when the submission chose a template.")
+]
+
+
 class JobResponse(Response):
     job_id: str
     document_id: str
@@ -36,6 +48,7 @@ class JobResponse(Response):
     pipeline_version: str
     output_version: str
     reused_result: bool
+    template: ChosenTemplate = None
     created_at: datetime
 
 
@@ -55,8 +68,8 @@ class ResultResponse(ResultBase):
     template_match: Annotated[
         TemplateMatchSnapshot | None,
         Field(
-            description="Present only when the worker ran template classification "
-            "(TEMPLATE_CLASSIFICATION_MODE != disabled)."
+            description="Present when the submission chose a template (SELECTED) or the worker "
+            "classified the text (TEMPLATE_CLASSIFICATION_MODE != disabled)."
         ),
     ] = None
 
@@ -77,6 +90,7 @@ class JobSummary(Response):
     output_version: str
     reused_result: bool
     force_reprocess: bool
+    template: ChosenTemplate = None
     warnings: list[str]
     error_code: str | None = None
     error_message: str | None = None

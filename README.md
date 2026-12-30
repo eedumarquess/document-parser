@@ -73,7 +73,7 @@ flowchart LR
 2. Documento, job, tentativa e mensagem são gravados na mesma transação (*transactional outbox*). Um dispatcher publica a mensagem na fila.
 3. O worker renderiza as páginas, faz o OCR e avalia a qualidade: palavras duvidosas ou tinta sem texto deixam o resultado `PARTIAL`. Os trechos que a pipeline marca como duvidosos vão para o LLM, com e-mails, telefones e CPFs mascarados (veja as limitações acima).
 4. O resultado termina como `COMPLETED` ou `PARTIAL` (com `warnings`). Falhas transitórias são repetidas. As definitivas viram dead letters, que podem ser reprocessadas.
-5. O mesmo documento, com as mesmas versões e modo, reaproveita o resultado anterior. `forceReprocess=true` ignora o reaproveitamento.
+5. O mesmo documento, com as mesmas versões, modo e template escolhido, reaproveita o resultado anterior. `forceReprocess=true` ignora o reaproveitamento.
 
 ### Código
 
@@ -94,7 +94,7 @@ As decisões estão em [docs/adr](docs/adr), e os contextos do domínio em [docs
 
 | Rota | O que faz |
 | --- | --- |
-| `POST /v1/parsing/jobs` | Envia o documento (`multipart/form-data`, campo `file`) |
+| `POST /v1/parsing/jobs` | Envia o documento (`multipart/form-data`: `file` e, se quiser, `templateId`) |
 | `GET /v1/parsing/jobs/{jobId}` | Status do job |
 | `GET /v1/parsing/jobs/{jobId}/result` | Texto consolidado, confiança e avisos |
 | `POST /v1/parsing/jobs/{jobId}/reprocess` | Processa de novo o mesmo documento |
@@ -107,11 +107,13 @@ Headers opcionais: `x-role` (`OWNER`, o padrão, ou `OPERATOR`, que só lê), `x
 
 ### Templates
 
-O worker pode reconhecer o tipo do documento por palavras-âncora e extrair campos e checkboxes. Vem desligado e é controlado por `TEMPLATE_CLASSIFICATION_MODE`:
+Um template diz quais campos separar do texto. Há dois jeitos de usar:
 
-- `disabled` (padrão): não classifica;
-- `optional`: o resultado ganha `templateMatch`;
-- `required`: um documento sem template falha e vai para as dead letters. Depois de cadastrar o template, faça o replay.
+- **Escolher no envio:** mande o `templateId`. O documento é lido com a versão publicada naquele momento, sem LLM. Publicar outra versão provoca uma leitura nova no próximo envio.
+- **Deixar o worker reconhecer** o documento por palavras-âncora. Vem desligado e é controlado por `TEMPLATE_CLASSIFICATION_MODE`:
+  - `disabled` (padrão): não classifica;
+  - `optional`: o resultado ganha `templateMatch`;
+  - `required`: um documento sem template falha e vai para as dead letters. Depois de cadastrar o template, faça o replay.
 
 Detalhes em [docs/ddd/05-template-management.md](docs/ddd/05-template-management.md).
 

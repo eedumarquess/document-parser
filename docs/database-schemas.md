@@ -41,6 +41,7 @@ Indices sugeridos: `documentId` unico, `hash`, `createdAt`.
 | `sourceJobId` | `string` | Nao | Job original quando houve reaproveitamento |
 | `sourceResultId` | `string` | Nao | Resultado original quando houve reaproveitamento |
 | `reprocessOfJobId` | `string` | Nao | Job anterior reprocessado |
+| `template` | `object` | Nao | Template escolhido no envio (ADR 0004): `templateId` e `templateVersion`. Nao muda durante o job |
 | `requestedBy` | `object` | Sim | Identidade resumida do solicitante |
 | `errorCode` | `string` | Nao | Codigo de erro padronizado |
 | `errorMessage` | `string` | Nao | Mensagem funcional ou tecnica |
@@ -98,11 +99,11 @@ Indices sugeridos: `attemptId` unico, `jobId`, `status`, `pipelineVersion`.
 | `totalLatencyMs` | `number` | Sim | Latencia fim a fim |
 | `warnings` | `array<string>` | Nao | Warnings funcionais |
 | `payload` | `string` | Nao | Texto consolidado com marcacoes semanticas |
-| `templateMatch` | `object` | Nao | Snapshot imutavel da classificacao por template (ADR 0001). So existe quando o worker roda com `TEMPLATE_CLASSIFICATION_MODE` diferente de `disabled`. Campos: `status` (`MATCHED`, `UNKNOWN`, `AMBIGUOUS`), `reason?`, `templateId?`, `templateName?`, `templateVersion?`, `score?`, `matchedAnchors?`, `fields[]`, `checkboxes[]`, `missingRequired[]`, `classifiedAt` (ISO). Resultado reaproveitado copia o snapshot do job de origem |
+| `templateMatch` | `object` | Nao | Snapshot imutavel do que o template leu. Existe quando o envio escolheu um template (`SELECTED`, ADR 0004) ou quando o worker classificou o texto, com `TEMPLATE_CLASSIFICATION_MODE` diferente de `disabled` (ADR 0001). Campos: `status` (`SELECTED`, `MATCHED`, `UNKNOWN`, `AMBIGUOUS`), `reason?`, `templateId?`, `templateName?`, `templateVersion?`, `score?`, `matchedAnchors?`, `fields[]`, `checkboxes[]`, `missingRequired[]`, `classifiedAt` (ISO). Resultado reaproveitado copia o snapshot do job de origem |
 | `createdAt` | `date` | Sim | Data de criacao |
 | `updatedAt` | `date` | Sim | Data de atualizacao |
 
-`templateMatch` nao participa da `compatibilityKey`.
+A `compatibilityKey` e `hash + requestedMode + pipelineVersion + outputVersion`, mais `templateId + templateVersion` quando o template foi escolhido no envio. A classificacao do texto nao participa.
 
 Indices sugeridos: `resultId` unico, `jobId`, `documentId`, `status`, `compatibilityKey + createdAt`, `pipelineVersion`, `createdAt`.
 

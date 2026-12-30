@@ -15,7 +15,7 @@ from ..kernel.constants import Role
 from ..kernel.observability import fan_out
 from ..kernel.records import AuditActor, OutboxRecord
 from ..processing.outbox import DispatcherIdentity, OutboxDispatcher
-from ..templates.use_cases import DocumentClassifier
+from ..templates.use_cases import ChosenTemplates, DocumentClassifier
 from .attempt import AttemptExecutor, AttemptStarter, SuccessPersister
 from .context import ContextLoader
 from .extraction.model import LlmExtraction, OcrEngine, PageRenderer
@@ -25,7 +25,7 @@ from .failure_recovery import WORKER_OWNER_SERVICE, FailureRecovery
 from .llm.local import LocalHeuristicLlm
 from .llm.remote import ExecutionLimits, RemoteLlm, provider_from_env
 from .process_job import ProcessJobMessage
-from .template_stage import TemplateClassificationMode, TemplateClassificationStage
+from .template_stage import TemplateClassificationMode, TemplateStage
 
 _WORKER_ACTOR = AuditActor(actor_id=WORKER_OWNER_SERVICE, role=Role.OWNER)
 
@@ -73,8 +73,11 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
     extraction = options.extraction or OcrLlmPipeline(
         options.renderer, options.ocr, options.llm, observability
     )
-    templates = TemplateClassificationStage(
-        DocumentClassifier(deps.templates, deps.clock), options.template_mode, observability.metrics
+    templates = TemplateStage(
+        ChosenTemplates(deps.templates, deps.clock),
+        DocumentClassifier(deps.templates, deps.clock),
+        options.template_mode,
+        observability.metrics,
     )
 
     async def postpone_publication(record: OutboxRecord, message: str) -> None:

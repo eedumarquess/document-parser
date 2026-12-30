@@ -29,6 +29,13 @@ async def _read_submission(
     force_reprocess: Annotated[
         str, Form(alias="forceReprocess", description='"true" ignores compatible results.')
     ] = "false",
+    template_id: Annotated[
+        str | None,
+        Form(
+            alias="templateId",
+            description="Reads the document with the published version of this template.",
+        ),
+    ] = None,
 ) -> Submission:
     if file is None:
         raise ValidationError("file is required")
@@ -40,6 +47,7 @@ async def _read_submission(
         ),
         requested_mode=requested_mode,
         force_reprocess=force_reprocess == "true",
+        template_id=template_id or None,
     )
 
 

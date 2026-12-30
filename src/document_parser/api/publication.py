@@ -16,6 +16,11 @@ from .operations import RequestContext
 ORCHESTRATOR_OWNER_SERVICE = "orchestrator-api"
 
 
+def template_metadata(job: JobRecord) -> Metadata:
+    """What the audit trail shows about the template chosen for the job, if any."""
+    return {} if job.template is None else {"template": job.template.to_document()}
+
+
 @dataclass(frozen=True, slots=True)
 class PublicationQueue:
     ids: IdGenerator

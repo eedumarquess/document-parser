@@ -60,6 +60,7 @@ def test_deduplicated_job_is_born_finished() -> None:
         pipeline_version=DEFAULT_PIPELINE_VERSION,
         output_version=DEFAULT_OUTPUT_VERSION,
         requested_by=OWNER,
+        template=None,
         compatible_result=build_result(
             job_id="job-source", status=JobStatus.PARTIAL, warnings=["ILLEGIBLE_CONTENT"]
         ),
@@ -79,6 +80,7 @@ def test_reprocessing_job_registers_its_origin() -> None:
         original=received_job(),
         queue_name=DEFAULT_PROCESSING_QUEUE_NAME,
         requested_by=OWNER,
+        template=None,
         now=NOW,
     )
     assert job.status == JobStatus.REPROCESSED

@@ -1,9 +1,9 @@
-"""Template administration (writes are OWNER only) and document classification."""
+"""Template administration (writes are OWNER only), classification and reading of documents."""
 
 from ..kernel.audit import IdGenerator
 from ..kernel.constants import Role
-from ..kernel.errors import AuthorizationError, NotFoundError
-from ..kernel.records import AuditActor, TemplateMatchSnapshot
+from ..kernel.errors import AuthorizationError, ConflictError, FatalFailureError, NotFoundError
+from ..kernel.records import AuditActor, TemplateChoice, TemplateMatchSnapshot
 from ..kernel.serialization import iso
 from ..processing.ports import Clock
 from .classifier import Candidate, classify_document_text
@@ -22,6 +22,13 @@ from .template import (
 def ensure_can_manage_templates(actor: AuditActor) -> None:
     if actor.role != Role.OWNER:
         raise AuthorizationError("Only OWNER can manage templates")
+
+
+async def _load_template(templates: TemplateRepository, template_id: str) -> TemplateRecord:
+    template = await templates.find_by_id(template_id)
+    if template is None:
+        raise NotFoundError("Template not found", {"templateId": template_id})
+    return template
 
 
 def ensure_can_read_templates(actor: AuditActor) -> None:
@@ -103,10 +110,7 @@ class TemplateAdministration:
         return await self._templates.list_by_status(status)
 
     async def _load(self, template_id: str) -> TemplateRecord:
-        template = await self._templates.find_by_id(template_id)
-        if template is None:
-            raise NotFoundError("Template not found", {"templateId": template_id})
-        return template
+        return await _load_template(self._templates, template_id)
 
     async def _record(
         self,
@@ -176,4 +180,40 @@ class DocumentClassifier:
             checkboxes=values.checkboxes,
             missing_required=values.missing_required,
             classified_at=classified_at,
+        )
+
+
+class ChosenTemplates:
+    """Templates chosen in the submission: the text is not classified (ADR 0004)."""
+
+    def __init__(self, templates: TemplateRepository, clock: Clock) -> None:
+        self._templates = templates
+        self._clock = clock
+
+    async def choose(self, template_id: str) -> TemplateChoice:
+        """Fixes the version published now. Raises when the template cannot be used."""
+        template = await _load_template(self._templates, template_id)
+        if template.status == "ARCHIVED":
+            raise ConflictError("Template is archived", {"templateId": template_id})
+        if template.published is None:
+            raise ConflictError("Template has no published version", {"templateId": template_id})
+        return TemplateChoice(template_id=template_id, template_version=template.published.version)
+
+    async def read(self, choice: TemplateChoice, text: str) -> TemplateMatchSnapshot:
+        """Uses the chosen version even if it was deprecated or archived after the submission."""
+        template = await self._templates.find_by_id(choice.template_id)
+        versions = [] if template is None else template.versions
+        version = next((item for item in versions if item.version == choice.template_version), None)
+        if template is None or version is None:
+            raise FatalFailureError("Chosen template version no longer exists", choice.to_document())
+        values = extract_template_values(text, version)
+        return TemplateMatchSnapshot(
+            status="SELECTED",
+            template_id=choice.template_id,
+            template_name=template.name,
+            template_version=choice.template_version,
+            fields=values.fields,
+            checkboxes=values.checkboxes,
+            missing_required=values.missing_required,
+            classified_at=iso(self._clock.now()),
         )

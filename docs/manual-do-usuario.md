@@ -74,6 +74,7 @@ Com o segundo jeito, copie o `jobId` da resposta e use:
 ### Opções
 
 - **forceReprocess:** escreva `true` para ler o documento de novo. Sem isso, um arquivo que já foi processado devolve o resultado guardado (`reusedResult: true`).
+- **templateId:** separa os campos com o [template](#separar-os-campos-com-um-template) escolhido. Vazio, o sistema só lê o texto.
 - **requestedMode**, **x-role**, **x-trace-id** e **x-actor-id:** pode deixar como estão.
 
 ### Pelo terminal
@@ -92,7 +93,7 @@ python -m uv run python scripts/smoke.py C:\caminho\arquivo.pdf
 | `status` | `COMPLETED`: nenhum sinal de problema. `PARTIAL`: há texto, mas pode faltar ou estar errado; veja `warnings` |
 | `warnings` | O motivo de um `PARTIAL` |
 | `confidence` | O quanto o OCR confia no que leu, de 0 a 1. Não conta o que ele pulou, e um valor alto não garante que esteja certo |
-| `templateMatch` | Os campos separados, se você ligou os [templates](#separar-os-campos-com-um-template) |
+| `templateMatch` | Os campos separados, se você usou um [template](#separar-os-campos-com-um-template) |
 
 Os avisos que podem aparecer:
 
@@ -128,23 +129,9 @@ As duas pedem um motivo no corpo, como `{"reason": "escaneado de novo"}`, e cria
 
 ## Separar os campos com um template
 
-O template diz como reconhecer um tipo de documento e quais campos procurar. O sistema acha um campo pelo rótulo seguido de dois-pontos, como em `Paciente: Maria`.
+O template diz quais campos procurar em um tipo de documento. O sistema acha um campo pelo rótulo seguido de dois-pontos, como em `Paciente: Maria`.
 
-### 1. Ligar
-
-Os templates vêm desligados. Crie na pasta do projeto um arquivo chamado `.env` com esta linha:
-
-```text
-TEMPLATE_CLASSIFICATION_MODE=optional
-```
-
-Pare com **Ctrl+C** e abra o sistema de novo.
-
-- `optional`: separa os campos quando reconhece o documento.
-- `required`: também faz falhar os documentos que nenhum template reconhece.
-- `disabled`: desliga.
-
-### 2. Cadastrar
+### 1. Cadastrar
 
 Em `POST /v1/templates`, clique em **Try it out**, troque o texto do corpo por este e clique em **Execute**:
 
@@ -168,24 +155,24 @@ Em `POST /v1/templates`, clique em **Try it out**, troque o texto do corpo por e
 }
 ```
 
-- **requiredAnchors:** trechos que precisam aparecer no documento para ele ser reconhecido. Maiúsculas e acentos não fazem diferença.
+- **requiredAnchors:** trechos que identificam o documento, para quando o sistema [reconhece sozinho](#deixar-o-sistema-reconhecer-o-documento). Informe pelo menos um. Maiúsculas e acentos não fazem diferença.
 - **label** e **aliases:** o rótulo como está no papel e outras formas de escrevê-lo.
 - **type:** `TEXT`, `DATE` ou `NUMBER`. As datas saem como `1984-05-12`.
 - **required:** se o campo faltar, o resultado vira `PARTIAL`.
 
 Copie o `templateId` da resposta.
 
-### 3. Publicar
+### 2. Publicar
 
 Em `POST /v1/templates/{templateId}/versions/{version}/publish`, cole o `templateId`, use a versão `1` e clique em **Execute**. Só templates publicados são usados.
 
-### 4. Testar
+### 3. Enviar
 
-Envie o documento de exemplo com **forceReprocess** igual a `true`. Sem isso, você recebe o resultado antigo, de antes do template. A resposta agora traz os campos:
+Envie o documento de exemplo com o `templateId` no campo **templateId**. A resposta traz os campos:
 
 ```json
 "templateMatch": {
-  "status": "MATCHED",
+  "status": "SELECTED",
   "fields": [
     { "key": "paciente", "status": "FOUND", "value": "Maria Oliveira" },
     { "key": "nascimento", "status": "FOUND", "value": "1984-05-12" },
@@ -198,7 +185,8 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 
 | `status` do template | O que quer dizer |
 | --- | --- |
-| `MATCHED` | Reconheceu o documento |
+| `SELECTED` | Usou o template que você escolheu no envio |
+| `MATCHED` | Reconheceu o documento sozinho |
 | `UNKNOWN` | Nenhum template serviu |
 | `AMBIGUOUS` | Dois templates serviram igualmente. Deixe as âncoras mais específicas |
 
@@ -211,8 +199,24 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 
 ### Mudar ou aposentar um template
 
-- **Mudar:** envie o novo conteúdo de `draft` em `PUT /v1/templates/{templateId}/draft` e publique a versão seguinte (`2`, `3`...). A anterior deixa de ser usada.
-- **Aposentar:** use `POST /v1/templates/{templateId}/archive`.
+- **Mudar:** envie o novo conteúdo de `draft` em `PUT /v1/templates/{templateId}/draft` e publique a versão seguinte (`2`, `3`...). A anterior deixa de ser usada. Envie o documento de novo, com o mesmo **templateId**, para ler com a versão nova.
+- **Aposentar:** use `POST /v1/templates/{templateId}/archive`. Ele não pode mais ser escolhido, nem para repetir documentos antigos.
+
+### Deixar o sistema reconhecer o documento
+
+O sistema também pode escolher o template sozinho, pelos trechos de **requiredAnchors**. Isso vem desligado. Para ligar, crie na pasta do projeto um arquivo chamado `.env` com esta linha:
+
+```text
+TEMPLATE_CLASSIFICATION_MODE=optional
+```
+
+Pare com **Ctrl+C** e abra o sistema de novo.
+
+- `optional`: separa os campos quando reconhece o documento.
+- `required`: também faz falhar os documentos que nenhum template reconhece.
+- `disabled`: desliga.
+
+Um arquivo já lido precisa ser enviado com **forceReprocess** igual a `true`. Quando você preenche o **templateId**, vale a sua escolha.
 
 Para experimentar sem enviar documento, cole um texto em `POST /v1/templates/classify`.
 
@@ -241,6 +245,9 @@ wsl docker compose down -v
 | `Document exceeds 10 page limit` | Divida o PDF em partes de até 10 páginas |
 | `Native PDF/OCR command failed` ao enviar | O PDF está corrompido ou protegido por senha. Abra-o e salve uma cópia sem senha |
 | `Processing did not finish before the dev convenience timeout` | O documento passou de 15 segundos, mas continua sendo processado. Copie o `jobId` da resposta e use `GET /v1/parsing/jobs/{jobId}/result` |
-| `templateMatch` não aparece | Confira o `.env`, abra o sistema de novo e envie com `forceReprocess` igual a `true` |
+| `Template not found` ao enviar | O **templateId** está errado. Veja os cadastrados em `GET /v1/templates` |
+| `Template has no published version` | Falta [publicar](#2-publicar) o template |
+| `Template is archived` | O template foi aposentado. Envie com outro, ou sem **templateId** |
+| `templateMatch` não aparece | Preencha o **templateId** no envio |
 
 Para integrar com outros programas ou mudar o código, veja o [README](../README.md).

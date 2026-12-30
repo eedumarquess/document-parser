@@ -12,7 +12,7 @@ from ...kernel.observability import Observability, elapsed_ms
 from ...kernel.records import ProcessingOutcome
 from ..context import ProcessingContext
 from .artifacts import ocr_artifact, render_artifact
-from .fallback import FallbackResult, resolve_fallbacks
+from .fallback import FallbackResult, resolve_fallbacks, without_fallback
 from .heuristics import assess_quality, decide_outcome_status, detect_findings
 from .model import LlmExtraction, OcrEngine, PageExtraction, PageRenderer
 from .pages import PDF_MIME_TYPE
@@ -36,8 +36,11 @@ class OcrLlmPipeline:
 
         async with self._stage(context, "page_extraction"):
             pages = await self._extract_pages(context, original)
-        async with self._stage(context, "fallback_resolution"):
-            fallback = await resolve_fallbacks(context.job.job_id, pages, self.llm)
+        if context.job.template is None:
+            async with self._stage(context, "fallback_resolution"):
+                fallback = await resolve_fallbacks(context.job.job_id, pages, self.llm)
+        else:  # the chosen template says how to read (ADR 0004)
+            fallback = without_fallback(pages)
         async with self._stage(context, "outcome_assembly"):
             return self._assemble(context, pages, fallback)
 
