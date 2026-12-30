@@ -7,8 +7,10 @@ from typing import Any, Literal, cast, get_args
 
 from pydantic import Field
 
+from ..kernel.constants import MAX_PAGES
 from ..kernel.errors import ConflictError, ValidationError
 from ..kernel.serialization import Record, without_none
+from .engines import EngineCall, InkParams
 
 type TemplateStatus = Literal["ACTIVE", "ARCHIVED"]
 type TemplateVersionStatus = Literal["DRAFT", "PUBLISHED", "DEPRECATED"]
@@ -20,6 +22,9 @@ TEMPLATE_FIELD_TYPES: tuple[str, ...] = get_args(TemplateFieldType.__value__)
 _MAX_NAME_LENGTH = 120
 _MAX_TEXT_LENGTH = 500
 _MAX_ITEMS = 100
+_MIN_OPTIONS = 2  # the ink of an option only means something compared with the others
+_MIN_BOX_SIDE = 0.004  # a few pixels: anything smaller is a typing mistake
+_INK_THRESHOLD_RANGE = (0.01, 0.5)
 _KEY_PATTERN = "^[a-z][a-z0-9_]{0,63}$"
 
 
@@ -32,10 +37,11 @@ class MatchingRules(Record):
     """Minimum score (0..1) for the template to be eligible."""
 
 
-class CheckboxDefinition(Record):
+class FieldDefinition(Record):
     key: str
     label: str
     aliases: list[str] = Field(default_factory=list)
+    type: TemplateFieldType
     required: bool
 
     @property
@@ -43,14 +49,37 @@ class CheckboxDefinition(Record):
         return [self.label, *self.aliases]
 
 
-class FieldDefinition(CheckboxDefinition):
-    type: TemplateFieldType
+class Position(Record):
+    page: int
+    box: tuple[float, float, float, float]
+    """Left, top, right and bottom, as a fraction of the page."""
+
+
+class OptionDefinition(Record):
+    value: str
+    position: Position
+
+
+class QuestionDefinition(Record):
+    """Answered by marking options. The answer belongs to the question, not to each square."""
+
+    key: str
+    label: str
+    required: bool
+    multiple: bool = False
+    """Accepts more than one option."""
+    read: list[EngineCall] = Field(default_factory=lambda: [EngineCall()])
+    options: list[OptionDefinition]
 
 
 class TemplateDefinition(Record):
     matching_rules: MatchingRules
     fields: list[FieldDefinition]
-    checkboxes: list[CheckboxDefinition]
+    questions: list[QuestionDefinition] = Field(default_factory=list)
+
+    @property
+    def has_points(self) -> bool:
+        return bool(self.fields or self.questions)
 
 
 class TemplateVersion(TemplateDefinition):
@@ -118,28 +147,30 @@ def parse_template_definition(raw: object) -> TemplateDefinition:
         raise ValidationError("Template version definition is required")
     source = _mapping(raw)
     raw_fields = source.get("fields") or []
-    raw_checkboxes = source.get("checkboxes") or []
+    raw_questions = source.get("questions") or []
+    if source.get("checkboxes"):
+        raise ValidationError("checkboxes were replaced by questions", {"field": "checkboxes"})
     matching_rules = _parse_matching_rules(_mapping(source.get("matchingRules")))
     if (
         not isinstance(raw_fields, list)
-        or not isinstance(raw_checkboxes, list)
-        or len(raw_fields) + len(raw_checkboxes) > _MAX_ITEMS
+        or not isinstance(raw_questions, list)
+        or len(raw_fields) + len(raw_questions) > _MAX_ITEMS
     ):
-        raise ValidationError(f"fields and checkboxes must be lists with at most {_MAX_ITEMS} items in total")
+        raise ValidationError(f"fields and questions must be lists with at most {_MAX_ITEMS} items in total")
 
     used_keys: set[str] = set()
     fields = [
         FieldDefinition(
             type=_parse_field_type(item, f"fields[{index}].type"),
+            aliases=_text_list(_mapping(item).get("aliases", []), f"fields[{index}].aliases"),
             **_parse_item(item, f"fields[{index}]", used_keys),
         )
         for index, item in enumerate(raw_fields)
     ]
-    checkboxes = [
-        CheckboxDefinition(**_parse_item(item, f"checkboxes[{index}]", used_keys))
-        for index, item in enumerate(raw_checkboxes)
+    questions = [
+        _parse_question(item, f"questions[{index}]", used_keys) for index, item in enumerate(raw_questions)
     ]
-    return TemplateDefinition(matching_rules=matching_rules, fields=fields, checkboxes=checkboxes)
+    return TemplateDefinition(matching_rules=matching_rules, fields=fields, questions=questions)
 
 
 def _parse_matching_rules(raw: Mapping[str, Any]) -> MatchingRules:
@@ -175,9 +206,107 @@ def _parse_item(raw: object, path: str, used_keys: set[str]) -> dict[str, Any]:
     return {
         "key": key,
         "label": _require_text(item.get("label"), f"{path}.label"),
-        "aliases": _text_list(item.get("aliases", []), f"{path}.aliases"),
         "required": item.get("required") is True,
     }
+
+
+def _parse_question(raw: object, path: str, used_keys: set[str]) -> QuestionDefinition:
+    item = _mapping(raw)
+    identity = _parse_item(item, path, used_keys)
+    try:
+        return QuestionDefinition(
+            **identity,
+            multiple=_parse_flag(item.get("multiple", False), f"{path}.multiple"),
+            read=_parse_question_engines(item.get("read"), f"{path}.read"),
+            options=_parse_options(item.get("options"), f"{path}.options"),
+        )
+    except ValidationError as error:
+        # A form has dozens of questions: the key is easier to find than the index.
+        key = identity["key"]
+        raise ValidationError(f"Question '{key}': {error}", {**(error.metadata or {}), "key": key}) from error
+
+
+def _parse_flag(raw: object, path: str) -> bool:
+    if not isinstance(raw, bool):
+        raise ValidationError(f"{path} must be true or false", {"field": path})
+    return raw
+
+
+def _parse_question_engines(raw: object, path: str) -> list[EngineCall]:
+    if raw is None:
+        return [EngineCall()]
+    if not isinstance(raw, list) or len(raw) != 1:
+        raise ValidationError(f"{path} must be a list with one engine", {"field": path})
+    call = _mapping(raw[0])
+    if call.get("engine") != "ink":
+        raise ValidationError(f"{path}[0].engine must be ink", {"field": f"{path}[0].engine"})
+    return [EngineCall(params=_parse_ink_params(call.get("params"), f"{path}[0].params"))]
+
+
+def _parse_ink_params(raw: object, path: str) -> InkParams:
+    if raw is None:
+        return InkParams()
+    if not isinstance(raw, Mapping):
+        raise ValidationError(f"{path} must be an object", {"field": path})
+    if unknown := [name for name in raw if name != "threshold"]:
+        raise ValidationError(
+            f"{path}.{unknown[0]} is not a parameter of ink", {"field": f"{path}.{unknown[0]}"}
+        )
+    if "threshold" not in raw:
+        return InkParams()
+    threshold = raw["threshold"]
+    lowest, highest = _INK_THRESHOLD_RANGE
+    if not _is_number(threshold) or not lowest <= threshold <= highest:
+        raise ValidationError(
+            f"{path}.threshold must be a number between {lowest} and {highest}",
+            {"field": f"{path}.threshold"},
+        )
+    return InkParams(threshold=threshold)
+
+
+def _parse_options(raw: object, path: str) -> list[OptionDefinition]:
+    if not isinstance(raw, list) or not _MIN_OPTIONS <= len(raw) <= _MAX_ITEMS:
+        raise ValidationError(
+            f"{path} must be a list with {_MIN_OPTIONS} to {_MAX_ITEMS} options", {"field": path}
+        )
+    options = [
+        OptionDefinition(
+            value=_require_text(_mapping(item).get("value"), f"{path}[{index}].value"),
+            position=_parse_position(_mapping(item).get("position"), f"{path}[{index}].position"),
+        )
+        for index, item in enumerate(raw)
+    ]
+    values = [option.value for option in options]
+    for index, value in enumerate(values):
+        if value in values[:index]:
+            raise ValidationError(f"Duplicate option '{value}'", {"field": f"{path}[{index}].value"})
+    return options
+
+
+def _parse_position(raw: object, path: str) -> Position:
+    position = _mapping(raw)
+    page = position.get("page")
+    if isinstance(page, bool) or not isinstance(page, int) or not 1 <= page <= MAX_PAGES:
+        raise ValidationError(f"{path}.page must be between 1 and {MAX_PAGES}", {"field": f"{path}.page"})
+    box = position.get("box")
+    if not isinstance(box, list) or len(box) != 4 or not all(_is_number(side) for side in box):
+        raise ValidationError(
+            f"{path}.box must have four numbers: left, top, right and bottom", {"field": f"{path}.box"}
+        )
+    left, top, right, bottom = box
+    if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+        raise ValidationError(
+            f"{path}.box must be a fraction of the page, from 0 to 1, with left before right "
+            "and top before bottom",
+            {"field": f"{path}.box"},
+        )
+    if min(right - left, bottom - top) < _MIN_BOX_SIDE:
+        raise ValidationError(f"{path}.box is too small to be read", {"field": f"{path}.box"})
+    return Position(page=page, box=(left, top, right, bottom))
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _assert_active(template: TemplateRecord) -> None:
@@ -213,7 +342,7 @@ def save_draft_version(template: TemplateRecord, raw_definition: object, now: da
     content = {
         "matching_rules": definition.matching_rules,
         "fields": definition.fields,
-        "checkboxes": definition.checkboxes,
+        "questions": definition.questions,
     }
     draft = template.draft
     if draft is None:
@@ -250,9 +379,9 @@ def publish_template_version(template: TemplateRecord, version_number: int, now:
         raise ValidationError(
             "A published version needs at least one required anchor", {"version": version_number}
         )
-    if not target.fields and not target.checkboxes:
+    if not target.has_points:
         raise ValidationError(
-            "A published version needs at least one field or checkbox", {"version": version_number}
+            "A published version needs at least one field or question", {"version": version_number}
         )
 
     def advance(version: TemplateVersion) -> TemplateVersion:

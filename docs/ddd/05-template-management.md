@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Cadastrar e versionar modelos de documento (templates). Com eles, o worker extrai campos e checkboxes conhecidos do texto consolidado de cada job. O template é escolhido no envio ([ADR 0004](../adr/0004-template-dirige-a-leitura.md)) ou, sem escolha, descoberto pela classificação do texto.
+Cadastrar e versionar modelos de documento (templates). Com eles, o worker lê os pontos de interesse do documento: campos e perguntas. O template é escolhido no envio ([ADR 0004](../adr/0004-template-dirige-a-leitura.md)) ou, sem escolha, descoberto pela classificação do texto.
 
 O contexto foi ativado pelo [ADR 0001](../adr/0001-ativar-template-management.md). Antes disso, este documento só registrava que o contexto não existia no MVP.
 
@@ -10,11 +10,12 @@ O contexto foi ativado pelo [ADR 0001](../adr/0001-ativar-template-management.md
 
 | Parte | Local | Papel |
 | --- | --- | --- |
-| Domínio | `templates/template.py`, `classifier.py`, `field_extractor.py`, `text_folding.py` | `TemplateRecord`/`TemplateVersion`, ciclo de vida, validação, classificador e extrator de campos (funções puras) |
+| Domínio | `templates/template.py`, `engines.py`, `points.py`, `classifier.py`, `field_extractor.py`, `text_folding.py` | `TemplateRecord`/`TemplateVersion`, ciclo de vida, validação, motores e parâmetros aceitos, resposta e placar dos pontos, classificador e extrator de campos (funções puras) |
 | Aplicação | `templates/use_cases.py`, `ports.py` | `TemplateAdministration` (criar, salvar rascunho, publicar, arquivar, consultar), `ChosenTemplates` (template escolhido no envio) e `DocumentClassifier` |
 | Persistência | `templates/repositories.py` | `InMemoryTemplateRepository` e `MongoTemplateRepository` (coleção `templates`) |
 | Administração | `api/http/templates_api.py`, `api/template_administration.py` | Rotas HTTP `/v1/templates` e auditoria da API |
-| Leitura | `worker/template_stage.py` (`TemplateStage`) | Roda depois da extração e anexa `templateMatch` ao `ProcessingOutcome`: lê com o template escolhido ou, sem escolha, aplica o modo configurado |
+| Leitura | `worker/reading` (`TemplateReading`, `InkEngine`) | Com template escolhido: lê os pontos nas páginas e decide o status |
+| Classificação | `worker/template_stage.py` (`TemplateClassificationStage`) | Sem escolha: roda depois da extração e anexa `templateMatch`, conforme o modo configurado |
 | Snapshot | `TemplateMatchSnapshot` | Contrato do resultado, compartilhado entre API e worker |
 
 Os caminhos são relativos a `src/document_parser/`. A API e o worker não reimplementam regra de template.
@@ -22,11 +23,13 @@ Os caminhos são relativos a `src/document_parser/`. A API e o worker não reimp
 ## Linguagem
 
 - **Template**: modelo de documento com nome único (a comparação ignora caixa e acento). O status é `ACTIVE` ou `ARCHIVED`. Um template arquivado não participa da classificação nem pode ser escolhido no envio.
-- **Versão**: definição numerada com `matchingRules`, `fields` e `checkboxes`. O status é `DRAFT`, `PUBLISHED` ou `DEPRECATED`. Pode existir no máximo um rascunho e uma versão publicada por template. Publicar um rascunho deprecia a versão publicada anterior. Versões publicadas são imutáveis.
+- **Versão**: definição numerada com `matchingRules`, `fields` e `questions`. O status é `DRAFT`, `PUBLISHED` ou `DEPRECATED`. Pode existir no máximo um rascunho e uma versão publicada por template. Publicar um rascunho deprecia a versão publicada anterior. Versões publicadas são imutáveis.
 - **Âncora**: trecho de texto procurado no payload como palavra inteira, sem diferenciar caixa, acento ou espaços repetidos. As `requiredAnchors` precisam aparecer todas. As `optionalAnchors` formam o score (encontradas ÷ total), que precisa atingir o `minScore`.
 - **Classificação**: o resultado é `MATCHED` (um vencedor), `UNKNOWN` (`NO_PUBLISHED_TEMPLATES` ou `NO_TEMPLATE_MATCHED`) ou `AMBIGUOUS` (`TIED_TEMPLATES`, quando há empate no melhor score).
 - **Campo**: valor lido no formato `Rótulo: valor` (o rótulo aceita aliases), dos tipos `TEXT`, `DATE` (normalizada para ISO) e `NUMBER` (formato pt-BR). O status é `FOUND`, `MISSING`, `ILLEGIBLE` (`[ilegivel]`) ou `INVALID`. `[manuscrito]` marca `handwritten`.
-- **Checkbox**: rótulo seguido de `[marcado]`, `[desmarcado]` ou `[ilegivel]`, que vira o status `CHECKED`, `UNCHECKED`, `ILLEGIBLE` ou `MISSING`.
+- **Pergunta**: respondida marcando uma ou mais opções (`multiple`). Cada opção tem um `value` e uma posição: `page` e `box` (esquerda, topo, direita e base, em fração da página).
+- **Motor**: recebe as imagens de um ponto e os parâmetros, e devolve valor, confiança e avisos. Qualquer aviso deixa o ponto em dúvida. Hoje só o `ink` é escolhido pelo template.
+- **Ponto**: a leitura de um campo ou pergunta. O status é `CERTAIN`, `DOUBTFUL` ou `UNREAD`, com `reason` nos dois últimos. `blank` é uma leitura certa.
 - **templateMatch**: snapshot imutável do que o template leu, gravado no `ProcessingResult`. O status é `SELECTED` quando o template foi escolhido no envio.
 
 ## Fluxos
@@ -49,13 +52,13 @@ Os erros seguem o envelope padrão: `VALIDATION_ERROR` 400, `AUTHORIZATION_ERROR
 
 1. `POST /v1/parsing/jobs` recebe `templateId`. `ChosenTemplates.choose` devolve a versão publicada, ou recusa: `404` se o template não existe, `409` se está arquivado ou sem versão publicada.
 2. Template e versão ficam em `ProcessingJob.template` e não mudam durante o job, nem nas novas tentativas.
-3. O worker não chama o fallback LLM nem classifica. `ChosenTemplates.read` extrai os campos com a versão do job, mesmo que ela tenha sido substituída ou arquivada depois do envio.
+3. O worker não chama o fallback LLM nem classifica. `TemplateReading` lê os pontos com a versão do job, mesmo que ela tenha sido substituída ou arquivada depois do envio. O status vem só dos pontos: todos certos é `COMPLETED`, algo lido é `PARTIAL` e nada lido é `FAILED`, sem nova tentativa.
 4. Reprocessamento e replay escolhem de novo o mesmo template, na versão publicada no momento.
 
 ### Classificação no worker, sem escolha no envio
 
 1. A pipeline genérica produz o `ProcessingOutcome` (OCR, heurísticas, fallback LLM e consolidação).
-2. `TemplateStage` lê `TEMPLATE_CLASSIFICATION_MODE`:
+2. `TemplateClassificationStage` lê `TEMPLATE_CLASSIFICATION_MODE`:
    - `disabled` (padrão): não faz nada, e o resultado sai idêntico ao do MVP;
    - `optional`: classifica e anexa `templateMatch`, inclusive quando o status é `UNKNOWN` ou `AMBIGUOUS`;
    - `required`: com `UNKNOWN` ou `AMBIGUOUS`, lança `FatalFailureError` (metadados `templateStatus` e `templateReason`). O job vai para `FAILED` e o evento para a DLQ. Depois de cadastrar ou publicar o template, o replay da DLQ reprocessa o documento.
@@ -71,6 +74,7 @@ No modo `real`, o worker lê a coleção `templates` com `MongoTemplateRepositor
 - Um resultado reaproveitado (deduplicado) copia o `templateMatch` do job de origem, ou seja, a classificação da época. Para reclassificar com o catálogo atual, use `forceReprocess`. Com template escolhido isso não é preciso: a versão nova já muda a chave.
 - O snapshot guarda `templateId` e `templateVersion`. Publicar uma versão nova não altera resultados antigos.
 - Só `ProcessingJob` carrega o template escolhido. `Document`, `JobAttempt` e a mensagem de fila não carregam `templateId`. A classificação é uma propriedade do resultado.
+- A classificação só lê campos por rótulo. Perguntas precisam da imagem e só são respondidas com o template escolhido no envio.
 - `criticalFieldFindings` e `checkboxFindings` continuam sendo heurísticas internas da pipeline e não substituem as definições de template.
 
 ## Persistência
@@ -81,4 +85,4 @@ Coleção `templates` com as versões embutidas, gravada com concorrência otimi
 
 - Serviço administrativo separado: a ligação fica na API até haver motivo para extrair (ver ADR).
 - Matching por layout/imagem ou por LLM: só âncoras de texto.
-- Templates por página ou por região, tabelas e campos repetidos.
+- Tabelas e campos repetidos.

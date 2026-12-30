@@ -19,13 +19,16 @@ from ..templates.use_cases import ChosenTemplates, DocumentClassifier
 from .attempt import AttemptExecutor, AttemptStarter, SuccessPersister
 from .context import ContextLoader
 from .extraction.model import LlmExtraction, OcrEngine, PageRenderer
+from .extraction.page_reader import PageReader
 from .extraction.pages import DocumentOcrEngine, DocumentPageRenderer
 from .extraction.pipeline import ExtractionPipeline, OcrLlmPipeline
 from .failure_recovery import WORKER_OWNER_SERVICE, FailureRecovery
 from .llm.local import LocalHeuristicLlm
 from .llm.remote import ExecutionLimits, RemoteLlm, provider_from_env
 from .process_job import ProcessJobMessage
-from .template_stage import TemplateClassificationMode, TemplateStage
+from .reading.ink import InkEngine
+from .reading.template_reading import TemplateReading
+from .template_stage import TemplateClassificationMode, TemplateClassificationStage
 
 _WORKER_ACTOR = AuditActor(actor_id=WORKER_OWNER_SERVICE, role=Role.OWNER)
 
@@ -37,7 +40,7 @@ class WorkerOptions:
     llm: LlmExtraction = field(default_factory=LocalHeuristicLlm)
     template_mode: TemplateClassificationMode = "disabled"
     extraction: ExtractionPipeline | None = None
-    """Replaces renderer, ocr and llm altogether."""
+    """Replaces the reading of jobs without a chosen template."""
 
 
 class QueueListener(Protocol):
@@ -70,14 +73,13 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
     options = options or WorkerOptions()
     observability = fan_out(deps.service_name, deps.observability, deps.telemetry)
     audit = AuditRecorder(deps.audit, deps.ids, default_actor=_WORKER_ACTOR)
-    extraction = options.extraction or OcrLlmPipeline(
-        options.renderer, options.ocr, options.llm, observability
+    pages = PageReader(options.renderer, options.ocr, observability)
+    extraction = options.extraction or OcrLlmPipeline(pages, options.llm, observability)
+    classification = TemplateClassificationStage(
+        DocumentClassifier(deps.templates, deps.clock), options.template_mode, observability.metrics
     )
-    templates = TemplateStage(
-        ChosenTemplates(deps.templates, deps.clock),
-        DocumentClassifier(deps.templates, deps.clock),
-        options.template_mode,
-        observability.metrics,
+    template_reading = TemplateReading(
+        pages, ChosenTemplates(deps.templates, deps.clock), {"ink": InkEngine()}, observability
     )
 
     async def postpone_publication(record: OutboxRecord, message: str) -> None:
@@ -100,7 +102,12 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
             observability=observability,
             loader=ContextLoader(jobs=deps.jobs, documents=deps.documents, attempts=deps.attempts),
             starter=AttemptStarter(jobs=deps.jobs, attempts=deps.attempts, unit_of_work=deps.unit_of_work),
-            executor=AttemptExecutor(storage=deps.storage, extraction=extraction, templates=templates),
+            executor=AttemptExecutor(
+                storage=deps.storage,
+                extraction=extraction,
+                classification=classification,
+                template_reading=template_reading,
+            ),
             persister=SuccessPersister(
                 ids=deps.ids,
                 jobs=deps.jobs,

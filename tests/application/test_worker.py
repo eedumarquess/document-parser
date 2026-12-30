@@ -37,7 +37,6 @@ FICHA = {
         {"key": "patient_name", "label": "Paciente", "type": "TEXT", "required": True},
         {"key": "birth_date", "label": "Nascimento", "type": "DATE", "required": True},
     ],
-    "checkboxes": [],
 }
 
 
@@ -127,7 +126,7 @@ async def test_clean_document_completes_without_fallback() -> None:
     assert (result.status, result.engine_used, result.payload) == ("COMPLETED", "OCR", "conteudo extraido")
     assert (result.confidence, result.warnings, result.total_latency_ms) == (0.96, [], 360)
     assert (result.model_version, result.template_match) == (None, None)
-    assert result.compatibility_key == "sha256:hash:STANDARD:dev-sha:1.0.0"
+    assert result.compatibility_key == "sha256:hash:STANDARD:dev-sha:2.0.0"
     assert (await scenario.job()).status == JobStatus.COMPLETED
     assert (await scenario.attempt()).status == AttemptStatus.COMPLETED
 
@@ -444,6 +443,7 @@ class TestTemplateClassification:
         match = result.template_match
         assert match is not None
         assert (match.status, match.template_id) == ("MATCHED", "template-ficha")
+        assert match.fields is not None
         assert match.fields[0].value == "Ana Souza"
         assert match.missing_required == ["birth_date"]
         assert "worker.template_classification.completed" in scenario.metric_names

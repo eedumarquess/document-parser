@@ -99,13 +99,15 @@ Indices sugeridos: `attemptId` unico, `jobId`, `status`, `pipelineVersion`.
 | `totalLatencyMs` | `number` | Sim | Latencia fim a fim |
 | `warnings` | `array<string>` | Nao | Warnings funcionais |
 | `payload` | `string` | Nao | Texto consolidado com marcacoes semanticas |
-| `templateMatch` | `object` | Nao | Snapshot imutavel do que o template leu. Existe quando o envio escolheu um template (`SELECTED`, ADR 0004) ou quando o worker classificou o texto, com `TEMPLATE_CLASSIFICATION_MODE` diferente de `disabled` (ADR 0001). Campos: `status` (`SELECTED`, `MATCHED`, `UNKNOWN`, `AMBIGUOUS`), `reason?`, `templateId?`, `templateName?`, `templateVersion?`, `score?`, `matchedAnchors?`, `fields[]`, `checkboxes[]`, `missingRequired[]`, `classifiedAt` (ISO). Resultado reaproveitado copia o snapshot do job de origem |
+| `templateMatch` | `object` | Nao | Snapshot imutavel do que o template leu. Existe quando o envio escolheu um template (`SELECTED`, ADR 0004) ou quando o worker classificou o texto, com `TEMPLATE_CLASSIFICATION_MODE` diferente de `disabled` (ADR 0001). Campos: `status` (`SELECTED`, `MATCHED`, `UNKNOWN`, `AMBIGUOUS`), `reason?`, `templateId?`, `templateName?`, `templateVersion?`, `score?`, `matchedAnchors?`, `fields[]` (na classificacao), `points[]` e `summary` (com template escolhido), `missingRequired[]`, `classifiedAt` (ISO). Resultado reaproveitado copia o snapshot do job de origem |
 | `createdAt` | `date` | Sim | Data de criacao |
 | `updatedAt` | `date` | Sim | Data de atualizacao |
 
 A `compatibilityKey` e `hash + requestedMode + pipelineVersion + outputVersion`, mais `templateId + templateVersion` quando o template foi escolhido no envio. A classificacao do texto nao participa.
 
 Indices sugeridos: `resultId` unico, `jobId`, `documentId`, `status`, `compatibilityKey + createdAt`, `pipelineVersion`, `createdAt`.
+
+Cada item de `templateMatch.points[]` tem `key`, `label`, `kind` (`FIELD`, `QUESTION`), `required`, `status` (`CERTAIN`, `DOUBTFUL`, `UNREAD`), `blank`, `value?`, `rawValue?`, `candidates?`, `confidence?`, `engine?`, `warnings[]` e `reason?`. `summary` tem `total`, `certain`, `doubtful` e `unread`.
 
 ## `page_artifacts`
 
@@ -227,7 +229,7 @@ Colecao do contexto `Template Management` (ADR 0001), mantida por `document_pars
 | `description` | `string` | Nao | Descricao livre |
 | `documentType` | `string` | Nao | Tipo de documento informado pelo cadastro |
 | `status` | `string` | Sim | `ACTIVE` ou `ARCHIVED` |
-| `versions` | `array<object>` | Sim | Versoes embutidas: `version`, `status` (`DRAFT`, `PUBLISHED`, `DEPRECATED`), `matchingRules` (`requiredAnchors`, `optionalAnchors`, `minScore`), `fields[]` (`key`, `label`, `aliases?`, `type` `TEXT`/`DATE`/`NUMBER`, `required`), `checkboxes[]` (`key`, `label`, `aliases?`, `required`), `createdAt`, `updatedAt`, `publishedAt?`, `deprecatedAt?` |
+| `versions` | `array<object>` | Sim | Versoes embutidas: `version`, `status` (`DRAFT`, `PUBLISHED`, `DEPRECATED`), `matchingRules` (`requiredAnchors`, `optionalAnchors`, `minScore`), `fields[]` (`key`, `label`, `aliases?`, `type` `TEXT`/`DATE`/`NUMBER`, `required`), `questions[]` (`key`, `label`, `required`, `multiple`, `read[]` com `engine` e `params`, `options[]` com `value` e `position` em fracao da pagina), `createdAt`, `updatedAt`, `publishedAt?`, `deprecatedAt?` |
 | `revision` | `number` | Sim | Revisao para concorrencia otimista (update filtra pela revisao anterior) |
 | `createdAt` | `date` | Sim | Data de criacao |
 | `updatedAt` | `date` | Sim | Data de atualizacao |

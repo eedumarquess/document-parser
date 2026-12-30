@@ -1,6 +1,6 @@
 # Document Parser
 
-Parser documental assíncrono para fichas clínicas: recebe um PDF ou uma imagem, faz OCR, devolve o texto consolidado e, com templates, extrai os campos.
+Parser documental assíncrono para fichas clínicas: recebe um PDF ou uma imagem, faz OCR, devolve o texto consolidado e, com templates, os campos e as respostas de marcar.
 
 Feito em Python 3.12 com FastAPI, RabbitMQ, MongoDB, MinIO, Poppler e Tesseract.
 
@@ -81,10 +81,10 @@ flowchart LR
 src/document_parser/
   kernel/          erros, auditoria, observabilidade, redação e retenção
   processing/      job, tentativa, resultado, retry, chave de compatibilidade e portas
-  templates/       templates versionados, classificação e extração de campos
+  templates/       templates versionados, classificação, campos, perguntas e placar
   infrastructure/  MongoDB, RabbitMQ, MinIO, Poppler, Tesseract, imagens e versões em memória
   api/             casos de uso da API; as rotas ficam em api/http
-  worker/          consumo da fila, extração (extraction/) e provedores de LLM (llm/)
+  worker/          consumo da fila, extração (extraction/), leitura com template (reading/) e LLM (llm/)
 tests/             domain, application, contracts e e2e
 ```
 
@@ -109,7 +109,7 @@ Headers opcionais: `x-role` (`OWNER`, o padrão, ou `OPERATOR`, que só lê), `x
 
 Um template diz quais campos separar do texto. Há dois jeitos de usar:
 
-- **Escolher no envio:** mande o `templateId`. O documento é lido com a versão publicada naquele momento, sem LLM. Publicar outra versão provoca uma leitura nova no próximo envio.
+- **Escolher no envio:** mande o `templateId`. O documento é lido com a versão publicada naquele momento, sem LLM. Além dos campos por rótulo, responde perguntas de marcar pela posição de cada opção, e diz o que saiu em dúvida. Publicar outra versão provoca uma leitura nova no próximo envio.
 - **Deixar o worker reconhecer** o documento por palavras-âncora. Vem desligado e é controlado por `TEMPLATE_CLASSIFICATION_MODE`:
   - `disabled` (padrão): não classifica;
   - `optional`: o resultado ganha `templateMatch`;

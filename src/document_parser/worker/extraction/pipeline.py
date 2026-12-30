@@ -1,22 +1,19 @@
-"""The pipeline itself: pages, then fallbacks, then the outcome. Each stage has a span and a metric."""
+"""Reading without a chosen template: pages, then fallbacks, then the outcome."""
 
-import time
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Protocol
 
 from ...kernel.constants import DEFAULT_NORMALIZATION_VERSION, DEFAULT_PROMPT_VERSION
 from ...kernel.errors import FatalFailureError, TransientFailureError
-from ...kernel.observability import Observability, elapsed_ms
+from ...kernel.observability import Observability
 from ...kernel.records import ProcessingOutcome
 from ..context import ProcessingContext
-from .artifacts import ocr_artifact, render_artifact
-from .fallback import FallbackResult, resolve_fallbacks, without_fallback
-from .heuristics import assess_quality, decide_outcome_status, detect_findings
-from .model import LlmExtraction, OcrEngine, PageExtraction, PageRenderer
+from .fallback import FallbackResult, resolve_fallbacks
+from .heuristics import assess_quality, decide_outcome_status
+from .model import LlmExtraction, PageExtraction
+from .page_reader import PageReader, estimated_latency_ms, observed_stage, page_artifacts
 from .pages import PDF_MIME_TYPE
-from .text import consolidate, has_usable_text, normalize_ocr_text
+from .text import consolidate, has_usable_text
 
 
 class ExtractionPipeline(Protocol):
@@ -25,8 +22,7 @@ class ExtractionPipeline(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class OcrLlmPipeline:
-    renderer: PageRenderer
-    ocr: OcrEngine
+    pages: PageReader
     llm: LlmExtraction
     observability: Observability
 
@@ -34,24 +30,11 @@ class OcrLlmPipeline:
         if context.document.mime_type != PDF_MIME_TYPE:
             _raise_simulated_failures(original)
 
-        async with self._stage(context, "page_extraction"):
-            pages = await self._extract_pages(context, original)
-        if context.job.template is None:
-            async with self._stage(context, "fallback_resolution"):
-                fallback = await resolve_fallbacks(context.job.job_id, pages, self.llm)
-        else:  # the chosen template says how to read (ADR 0004)
-            fallback = without_fallback(pages)
-        async with self._stage(context, "outcome_assembly"):
+        pages = await self.pages.read(context, original)
+        async with observed_stage(self.observability, context, "fallback_resolution"):
+            fallback = await resolve_fallbacks(context.job.job_id, pages, self.llm)
+        async with observed_stage(self.observability, context, "outcome_assembly"):
             return self._assemble(context, pages, fallback)
-
-    async def _extract_pages(self, context: ProcessingContext, original: bytes) -> list[PageExtraction]:
-        document = context.document
-        pages: list[PageExtraction] = []
-        for page in await self.renderer.render(document.mime_type, original, document.page_count):
-            ocr = await self.ocr.extract(page)
-            text = normalize_ocr_text(ocr.text)
-            pages.append(PageExtraction(page, ocr, text, detect_findings(page.page_number, text)))
-        return pages
 
     def _assemble(
         self, context: ProcessingContext, pages: list[PageExtraction], fallback: FallbackResult
@@ -64,12 +47,7 @@ class OcrLlmPipeline:
             )
 
         confidence, warnings = assess_quality(pages, fallback.targets, payload)
-        job_id = context.job.job_id
-        artifacts = [
-            *(render_artifact(job_id, page) for page in pages),
-            *(ocr_artifact(job_id, page) for page in pages),
-            *fallback.artifacts,
-        ]
+        artifacts = [*page_artifacts(context.job.job_id, pages), *fallback.artifacts]
         used_llm = bool(fallback.targets)
         return ProcessingOutcome(
             status=decide_outcome_status(payload, warnings),
@@ -83,24 +61,8 @@ class OcrLlmPipeline:
             prompt_version=DEFAULT_PROMPT_VERSION if used_llm else None,
             model_version=self.llm.model_version if used_llm else None,
             normalization_version=DEFAULT_NORMALIZATION_VERSION,
-            # Estimate, not a measurement: the real durations are in the metrics.
-            total_latency_ms=len(pages) * 320 + len(fallback.targets) * 880 + len(artifacts) * 20,
+            total_latency_ms=estimated_latency_ms(len(pages), len(fallback.targets), len(artifacts)),
         )
-
-    @asynccontextmanager
-    async def _stage(self, context: ProcessingContext, operation: str) -> AsyncIterator[None]:
-        started = time.monotonic()
-        tags = context.tags(operation)
-        async with self.observability.tracing.span(context.trace_id, f"worker.{operation}", {**tags}):
-            try:
-                yield
-            finally:
-                await self.observability.metrics.record_histogram(
-                    f"worker.{operation}.duration_ms",
-                    elapsed_ms(started),
-                    trace_id=context.trace_id,
-                    tags=tags,
-                )
 
 
 def _raise_simulated_failures(original: bytes) -> None:

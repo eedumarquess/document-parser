@@ -11,14 +11,13 @@ from document_parser.kernel.errors import (
 )
 from document_parser.templates.ports import TemplateAuditEvent
 from document_parser.templates.repositories import InMemoryTemplateRepository
-from document_parser.templates.use_cases import DocumentClassifier, TemplateAdministration
+from document_parser.templates.use_cases import ChosenTemplates, DocumentClassifier, TemplateAdministration
 
-from ..support import NOW, OPERATOR, OWNER, FixedClock, IncrementalIds
+from ..support import NOW, OPERATOR, OWNER, FixedClock, IncrementalIds, published_template
 
 DRAFT: dict[str, Any] = {
     "matchingRules": {"requiredAnchors": ["ficha clinica"], "optionalAnchors": ["paciente"], "minScore": 0},
     "fields": [{"key": "patient_name", "label": "Paciente", "type": "TEXT", "required": True}],
-    "checkboxes": [{"key": "fever", "label": "febre", "required": False}],
 }
 
 
@@ -105,7 +104,7 @@ async def test_lists_by_status(context: Context) -> None:
 
 async def test_classification_uses_only_published_versions(context: Context) -> None:
     admin, classify = context.admin, context.classifier.classify
-    text = "FICHA CLINICA\nPaciente: Ana\nfebre: [marcado]"
+    text = "FICHA CLINICA\nPaciente: Ana"
 
     template_id = (await admin.create(OWNER, "t", name="Ficha", draft=DRAFT)).template_id
     unknown = await classify(text)
@@ -118,8 +117,19 @@ async def test_classification_uses_only_published_versions(context: Context) -> 
     matched = await classify(text)
     assert (matched.status, matched.template_id, matched.template_version) == ("MATCHED", template_id, 1)
     assert (matched.template_name, matched.score, matched.missing_required) == ("Ficha", 1, [])
+    assert matched.fields is not None
     assert matched.fields[0].value == "Ana"
-    assert matched.checkboxes[0].status == "CHECKED"
 
     await admin.archive(OWNER, "t", template_id=template_id)
     assert (await classify(text)).reason == "NO_PUBLISHED_TEMPLATES"
+
+
+async def test_template_that_only_had_checkboxes_cannot_be_chosen() -> None:
+    """Checkboxes were removed: a version stored with nothing else has no points."""
+    template = published_template("Ficha", DRAFT)
+    document = template.to_document()
+    document["versions"][0].update(fields=[], checkboxes=[{"key": "fever", "label": "febre"}])
+    templates = InMemoryTemplateRepository()
+    await templates.insert(type(template).model_validate(document))
+    with pytest.raises(ConflictError, match="nothing to read"):
+        await ChosenTemplates(templates, FixedClock()).choose(template.template_id)

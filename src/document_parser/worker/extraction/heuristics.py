@@ -150,7 +150,7 @@ def assess_quality(
             target.warning == ExtractionWarning.LLM_FALLBACK_UNAVAILABLE for target in relevant
         ),
         ExtractionWarning.PARTIAL_TARGET_RECOVERY: 0 < len(unresolved) < len(relevant),
-        ExtractionWarning.OCR_LOW_CONFIDENCE: any(_has_doubtful_words(page) for page in pages),
+        ExtractionWarning.OCR_LOW_CONFIDENCE: any(has_doubtful_words(page) for page in pages),
         ExtractionWarning.OCR_UNREAD_CONTENT: any(page.ocr.unread_lines > 0 for page in pages),
     }
     warnings: list[str] = [warning.value for warning, applies in conditions.items() if applies]
@@ -167,7 +167,7 @@ def assess_quality(
     return max(0.1, round(confidence, 2)), warnings
 
 
-def _has_doubtful_words(page: PageExtraction) -> bool:
+def has_doubtful_words(page: PageExtraction) -> bool:
     words = page.ocr.word_confidences
     if not words:
         return False

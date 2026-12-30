@@ -20,9 +20,9 @@ class FallbackResult:
     artifacts: list[ArtifactReference]
 
 
-def without_fallback(pages: Sequence[PageExtraction]) -> FallbackResult:
+def text_without_fallback(page: PageExtraction) -> str:
     """What the OCR could not read stays as [ilegivel]."""
-    return FallbackResult([_page_text(page, []) for page in pages], [], [])
+    return _page_text(page, [])
 
 
 def unavailable_response(target_id: str) -> LlmResponse:

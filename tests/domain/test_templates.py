@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from document_parser.kernel.errors import ConflictError, ValidationError
-from document_parser.kernel.records import TemplateCheckboxValue, TemplateFieldValue
+from document_parser.kernel.records import TemplateFieldValue
 from document_parser.templates.classifier import Candidate, classify_document_text
 from document_parser.templates.field_extractor import ExtractedValues, extract_template_values
 from document_parser.templates.template import (
@@ -21,6 +21,18 @@ from document_parser.templates.text_folding import fold_for_matching
 T0, T1, T2 = (datetime(2026, 12, 17, hour, tzinfo=UTC) for hour in (10, 11, 12))
 
 
+def question(**changes: Any) -> dict[str, Any]:
+    options = [
+        {"value": value, "position": {"page": 1, "box": [left, 0.1, left + 0.05, 0.12]}}
+        for value, left in (("Sim", 0.1), ("Não", 0.3))
+    ]
+    return {"key": "smokes", "label": "Fuma?", "options": options} | changes
+
+
+def option(value: str = "Sim", page: object = 1, box: object = None) -> dict[str, Any]:
+    return {"value": value, "position": {"page": page, "box": box or [0.1, 0.1, 0.2, 0.2]}}
+
+
 def definition(**changes: Any) -> dict[str, Any]:
     return {
         "matchingRules": {
@@ -29,7 +41,7 @@ def definition(**changes: Any) -> dict[str, Any]:
             "minScore": 0.5,
         },
         "fields": [{"key": "patient_name", "label": "Paciente", "type": "TEXT", "required": True}],
-        "checkboxes": [{"key": "fever", "label": "febre", "required": False}],
+        "questions": [question()],
     } | changes
 
 
@@ -57,18 +69,18 @@ class TestTemplate:
 
     def test_second_draft_replaces_the_first(self) -> None:
         before = with_draft()
-        template = save_draft_version(before, definition(checkboxes=[]), T2)
+        template = save_draft_version(before, definition(questions=[]), T2)
         [version] = template.versions
-        assert (version.version, version.status, version.checkboxes) == (1, "DRAFT", [])
+        assert (version.version, version.status, version.questions) == (1, "DRAFT", [])
         assert (version.created_at, version.updated_at) == (T1, T2)
-        assert len(before.versions[0].checkboxes) == 1
+        assert len(before.versions[0].questions) == 1
 
     def test_publishing_deprecates_the_previous_version(self) -> None:
         template = publish_template_version(with_draft(), 1, T1)
         assert template.published is not None
         assert template.published.published_at == T1
 
-        template = save_draft_version(template, definition(checkboxes=[]), T1)
+        template = save_draft_version(template, definition(questions=[]), T1)
         assert [(v.version, v.status) for v in template.versions] == [(1, "PUBLISHED"), (2, "DRAFT")]
         template = publish_template_version(template, 2, T2)
         assert [(v.version, v.status) for v in template.versions] == [(1, "DEPRECATED"), (2, "PUBLISHED")]
@@ -87,8 +99,8 @@ class TestTemplate:
         rules = {"requiredAnchors": [], "optionalAnchors": ["x"], "minScore": 0}
         with pytest.raises(ValidationError, match="required anchor"):
             publish_template_version(with_draft(matchingRules=rules), 1, T2)
-        with pytest.raises(ValidationError, match="field or checkbox"):
-            publish_template_version(with_draft(fields=[], checkboxes=[]), 1, T2)
+        with pytest.raises(ValidationError, match="field or question"):
+            publish_template_version(with_draft(fields=[], questions=[]), 1, T2)
 
     def test_archived_template_accepts_no_draft_and_has_no_published_version(self) -> None:
         archived = archive_template(publish_template_version(with_draft(), 1, T1), T2)
@@ -104,16 +116,17 @@ class TestTemplate:
         (
             {
                 "fields": [{"key": "a", "label": "A", "type": "TEXT"}],
-                "checkboxes": [{"key": "a", "label": "B"}],
+                "questions": [question(key="a")],
             },
-            "checkboxes[0].key",
+            "questions[0].key",
         ),
         ({"fields": [{"key": "Patient Name", "label": "A", "type": "TEXT"}]}, "fields[0].key"),
         ({"fields": [{"key": "a\n", "label": "A", "type": "TEXT"}]}, "fields[0].key"),
         ({"fields": [{"key": "a", "label": " ", "type": "TEXT"}]}, "fields[0].label"),
         ({"fields": [{"key": "a", "label": "A", "type": "BOOLEAN"}]}, "fields[0].type"),
         ({"fields": ["a"]}, "fields[0].type"),
-        ({"checkboxes": [None]}, "checkboxes[0].key"),
+        ({"questions": [None]}, "questions[0].key"),
+        ({"checkboxes": [{"key": "a", "label": "A"}]}, "checkboxes"),
         ({"matchingRules": {"minScore": 1.5}}, "matchingRules.minScore"),
         ({"matchingRules": {"minScore": True}}, "matchingRules.minScore"),
         ({"matchingRules": {"requiredAnchors": [" "]}}, "matchingRules.requiredAnchors[0]"),
@@ -129,9 +142,47 @@ def test_invalid_definitions_name_the_field(changes: dict[str, Any], field: str)
 def test_definition_limits() -> None:
     with pytest.raises(ValidationError, match="definition is required"):
         parse_template_definition(None)
-    checkboxes = [{"key": f"c{index}", "label": "x"} for index in range(101)]
+    questions = [question(key=f"q{index}") for index in range(101)]
     with pytest.raises(ValidationError, match="at most 100 items in total"):
-        parse_template_definition(definition(checkboxes=checkboxes))
+        parse_template_definition(definition(questions=questions))
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"multiple": "sim"}, "multiple"),
+        ({"options": [option()]}, "options"),
+        ({"options": [option(), option()]}, "options[1].value"),
+        ({"options": [option(), option(" ")]}, "options[1].value"),
+        ({"options": [option(page=0), option("b")]}, "options[0].position.page"),
+        ({"options": [option(page=11), option("b")]}, "options[0].position.page"),
+        ({"options": [option(), {"value": "b"}]}, "options[1].position.page"),
+        ({"options": [option(box=[0.1, 0.1, 0.2]), option("b")]}, "options[0].position.box"),
+        ({"options": [option(box=[0.1, 0.1, 0.2, "1"]), option("b")]}, "options[0].position.box"),
+        ({"options": [option(box=[0.2, 0.1, 0.1, 0.2]), option("b")]}, "options[0].position.box"),
+        ({"options": [option(box=[100, 100, 200, 200]), option("b")]}, "options[0].position.box"),
+        ({"options": [option(box=[0, 0, float("nan"), 1]), option("b")]}, "options[0].position.box"),
+        ({"options": [option(box=[0.1, 0.1, 0.101, 0.2]), option("b")]}, "options[0].position.box"),
+        ({"read": []}, "read"),
+        ({"read": [{"engine": "magic"}]}, "read[0].engine"),
+        ({"read": [{"engine": "ink", "params": {"limite": 1}}]}, "read[0].params.limite"),
+        ({"read": [{"engine": "ink", "params": {"threshold": 6}}]}, "read[0].params.threshold"),
+        ({"read": [{"engine": "ink", "params": {"threshold": None}}]}, "read[0].params.threshold"),
+    ],
+)
+def test_invalid_questions_name_the_question_and_the_field(changes: dict[str, Any], field: str) -> None:
+    with pytest.raises(ValidationError, match="Question 'smokes'") as error:
+        parse_template_definition(definition(questions=[question(**changes)]))
+    assert error.value.metadata == {"field": f"questions[0].{field}", "key": "smokes"}
+
+
+def test_question_defaults() -> None:
+    [parsed] = parse_template_definition(definition()).questions
+    assert (parsed.required, parsed.multiple) == (False, False)
+    assert [call.to_document() for call in parsed.read] == [{"engine": "ink", "params": {"threshold": 0.06}}]
+    custom = question(read=[{"engine": "ink", "params": {"threshold": 0.1}}])
+    [parsed] = parse_template_definition(definition(questions=[custom])).questions
+    assert parsed.read[0].params.threshold == 0.1
 
 
 def candidate(
@@ -205,11 +256,6 @@ class TestFieldExtractor:
                 {"key": "doctor", "label": "Médico", "type": "TEXT"},
                 {"key": "notes", "label": "Observações", "type": "TEXT"},
             ],
-            "checkboxes": [
-                {"key": "fever", "label": "Febre", "required": True},
-                {"key": "cough", "label": "Tosse"},
-                {"key": "allergy", "label": "Alergia"},
-            ],
         }
     )
     TEXT = "\n".join(
@@ -219,7 +265,6 @@ class TestFieldExtractor:
             "PESO: 72,5 kg?",
             "medico: [manuscrito] Dra. Ana",
             "Observações: [ilegivel]",
-            "febre: [marcado] tosse: [desmarcado]",
         ]
     )
 
@@ -228,9 +273,6 @@ class TestFieldExtractor:
 
     def field(self, key: str, text: str = TEXT) -> TemplateFieldValue:
         return next(item for item in self.extract(text).fields if item.key == key)
-
-    def checkbox(self, key: str, text: str = TEXT) -> TemplateCheckboxValue:
-        return next(item for item in self.extract(text).checkboxes if item.key == key)
 
     def test_text_keeps_accents_and_stops_at_the_next_label(self) -> None:
         field = self.field("patient_name")
@@ -271,19 +313,12 @@ class TestFieldExtractor:
         notes = self.field("notes")
         assert (notes.status, notes.value) == ("ILLEGIBLE", None)
 
-    def test_checkboxes(self) -> None:
-        assert [self.checkbox(key).status for key in ("fever", "cough", "allergy")] == [
-            "CHECKED",
-            "UNCHECKED",
-            "MISSING",
-        ]
-
     def test_lists_required_items_that_could_not_be_read(self) -> None:
-        result = self.extract("Paciente: Maria\nData de nascimento: 31/02/2000\nfebre: [ilegivel]")
-        assert result.missing_required == ["birth_date", "fever"]
+        result = self.extract("Paciente: Maria\nData de nascimento: 31/02/2000")
+        assert result.missing_required == ["birth_date"]
         nothing = self.extract("texto sem rotulos")
         assert {field.status for field in nothing.fields} == {"MISSING"}
-        assert nothing.missing_required == ["patient_name", "birth_date", "fever"]
+        assert nothing.missing_required == ["patient_name", "birth_date"]
 
     def test_label_inside_another_word_does_not_count(self) -> None:
         assert self.field("weight", "Superpeso: 10").status == "MISSING"

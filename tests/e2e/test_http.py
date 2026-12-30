@@ -1,190 +1,33 @@
 """HTTP contract, with the API and the worker connected by the in-memory queue."""
 
-import asyncio
-from collections.abc import AsyncIterator, Callable
-from contextlib import AsyncExitStack
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 
-from document_parser.api.bootstrap import Api, ApiOptions, build_api
-from document_parser.api.http.app import create_app
 from document_parser.api.submit_and_wait import WaitSettings
-from document_parser.infrastructure.dependencies import Dependencies
 from document_parser.infrastructure.memory_adapters import InMemoryJobPublisher
-from document_parser.kernel.constants import ArtifactType, JobStatus
-from document_parser.kernel.errors import TransientFailureError
 from document_parser.kernel.observability import InMemoryLogging
-from document_parser.kernel.records import ArtifactReference, ProcessingOutcome, TemplateMatchSnapshot
+from document_parser.kernel.records import TemplateMatchSnapshot
 from document_parser.processing.models import DeadLetterRecord
-from document_parser.processing.outbox import DispatcherSettings
-from document_parser.worker.bootstrap import Worker, WorkerOptions, build_worker
-from document_parser.worker.context import ProcessingContext
-from document_parser.worker.extraction.model import LlmRequest, LlmResponse, RenderedPage
-from document_parser.worker.extraction.pages import split_text_pages
+from document_parser.worker.bootstrap import WorkerOptions
 
 from ..support import (
     NOW,
-    FixedClock,
-    IncrementalIds,
     RecordingPublisher,
-    build_outcome,
     build_result,
-    count_fake_pages,
-    in_memory_observability,
-    pdf_bytes,
     queued_job,
+)
+from .server import (
+    DRAFT,
+    JOB_FIELDS,
+    OPERATOR,
+    Server,
+    StartServer,
+    pdf_upload,
 )
 
 PDF_FIXTURE = Path(__file__).parents[1] / "fixtures" / "clinical-one-page.pdf"
-JOB_FIELDS = {
-    "createdAt",
-    "documentId",
-    "jobId",
-    "outputVersion",
-    "pipelineVersion",
-    "requestedMode",
-    "reusedResult",
-    "status",
-}
-OPERATOR = {"x-role": "OPERATOR"}
-
-
-class EchoExtraction:
-    """The payload is the uploaded content; [[ILLEGIBLE]] makes it partial."""
-
-    async def extract(self, context: ProcessingContext, original: bytes) -> ProcessingOutcome:
-        partial = b"[[ILLEGIBLE]]" in original
-        secrets = {
-            ArtifactType.OCR_JSON: {"rawText": "cpf 123.456.789-00 email paciente@example.com"},
-            ArtifactType.LLM_PROMPT: {"promptText": "cpf 123.456.789-00 bearer sk_live_secret_token_12345"},
-            ArtifactType.LLM_RESPONSE: {"responseText": "email paciente@example.com"},
-        }
-        return build_outcome(
-            status=JobStatus.PARTIAL if partial else JobStatus.COMPLETED,
-            warnings=["ILLEGIBLE_CONTENT"] if partial else [],
-            payload="[ilegivel]" if partial else original.decode(),
-            artifacts=[
-                ArtifactReference(
-                    artifact_id=f"{artifact_type}-{context.job.job_id}",
-                    artifact_type=artifact_type,
-                    storage_bucket="artifacts",
-                    storage_object_key=f"{context.job.job_id}/{artifact_type}.json",
-                    mime_type="application/json",
-                    page_number=1,
-                    metadata=metadata,
-                )
-                for artifact_type, metadata in secrets.items()
-            ],
-        )
-
-
-class FailsOnce(EchoExtraction):
-    """The first attempt fails in a way that schedules a retry."""
-
-    def __init__(self) -> None:
-        self.failed = False
-
-    async def extract(self, context: ProcessingContext, original: bytes) -> ProcessingOutcome:
-        if not self.failed:
-            self.failed = True
-            raise TransientFailureError("busy")
-        return await super().extract(context, original)
-
-
-class TextRenderer:
-    """Lets the real pipeline read the text of the fake PDFs, without Poppler."""
-
-    async def render(self, mime_type: str, original: bytes, page_count: int) -> list[RenderedPage]:
-        return split_text_pages(original, page_count)
-
-
-class RecordingLlm:
-    model_version = "recording"
-
-    def __init__(self) -> None:
-        self.requests: list[LlmRequest] = []
-
-    async def extract_targets(self, requests: list[LlmRequest]) -> list[LlmResponse]:
-        self.requests += requests
-        return [LlmResponse(request.target_id, "lido", "lido") for request in requests]
-
-
-@dataclass
-class Server:
-    deps: Dependencies
-    http: httpx.AsyncClient
-    worker: Worker
-    clock: FixedClock
-
-    async def submit(self, text: str = "conteudo", **headers: str) -> httpx.Response:
-        return await self.http.post("/v1/parsing/jobs", files=pdf_upload(text), headers=headers)
-
-    async def submit_with(self, template_id: str, text: str) -> httpx.Response:
-        return await self.http.post(
-            "/v1/parsing/jobs", files=pdf_upload(text), data={"templateId": template_id}
-        )
-
-    async def result(self, job_id: str) -> dict[str, Any]:
-        body: dict[str, Any] = (await self.http.get(f"/v1/parsing/jobs/{job_id}/result")).json()
-        return body
-
-    async def wait_for(self, job_id: str, status: str) -> None:
-        async with asyncio.timeout(5):
-            path = f"/v1/parsing/jobs/{job_id}"
-            while (await self.http.get(path)).json()["status"] != status:  # noqa: ASYNC110
-                await asyncio.sleep(0.005)
-
-    async def completed_job(self, text: str = "conteudo", **headers: str) -> dict[str, Any]:
-        job: dict[str, Any] = (await self.submit(text, **headers)).json()
-        await self.wait_for(job["jobId"], "COMPLETED")
-        return job
-
-
-def pdf_upload(text: str) -> dict[str, tuple[str, bytes, str]]:
-    return {"file": ("sample.pdf", pdf_bytes(body=text), "application/pdf")}
-
-
-type StartServer = Callable[..., Any]
-
-
-@pytest.fixture
-async def start() -> AsyncIterator[StartServer]:
-    async with AsyncExitStack() as stack:
-
-        async def start_server(
-            *, publisher: Any = None, worker: WorkerOptions | None = None, **options: Any
-        ) -> Server:
-            queue = InMemoryJobPublisher()
-            clock = FixedClock()
-            deps = Dependencies(
-                clock=clock,
-                ids=IncrementalIds(),
-                publisher=publisher or queue,
-                observability=in_memory_observability(),
-                dispatcher=DispatcherSettings(poll_interval_ms=5),
-            )
-            worker_options = worker or WorkerOptions(extraction=EchoExtraction())
-            built_worker = build_worker(deps, worker_options)
-            queue.subscribe(built_worker.process_job.execute)
-            api: Api = build_api(deps, ApiOptions(**({"count_pdf_pages": count_fake_pages} | options)))
-            await api.start()
-            stack.push_async_callback(api.stop)
-            http = await stack.enter_async_context(
-                httpx.AsyncClient(transport=httpx.ASGITransport(create_app(api)), base_url="http://api")
-            )
-            return Server(deps, http, built_worker, clock)
-
-        yield start_server
-
-
-@pytest.fixture
-async def server(start: StartServer) -> Server:
-    result: Server = await start()
-    return result
 
 
 async def test_health(server: Server) -> None:
@@ -223,7 +66,7 @@ async def test_openapi_documents_every_public_route(server: Server) -> None:
     }
     draft_body = document["paths"]["/v1/templates/{templateId}/draft"]["put"]["requestBody"]
     draft_schema = draft_body["content"]["application/json"]["schema"]
-    assert set(draft_schema["properties"]) == {"matchingRules", "fields", "checkboxes"}
+    assert set(draft_schema["properties"]) == {"matchingRules", "fields", "questions"}
     responses = document["paths"]["/v1/parsing/jobs"]["post"]["responses"]
     assert set(responses) == {"201", "202", "4XX"}
     assert (await server.http.get("/docs")).status_code == 200
@@ -254,7 +97,7 @@ class TestJobs:
             "status": "COMPLETED",
             "requestedMode": "STANDARD",
             "pipelineVersion": "dev-sha",
-            "outputVersion": "1.0.0",
+            "outputVersion": "2.0.0",
             "confidence": 0.95,
             "warnings": [],
         }
@@ -483,16 +326,6 @@ class TestOperations:
         assert (await server.http.get("/ops/jobs/job-404")).status_code == 404
 
 
-DRAFT: dict[str, Any] = {
-    "matchingRules": {"requiredAnchors": ["ficha clinica"], "optionalAnchors": ["paciente"], "minScore": 0},
-    "fields": [
-        {"key": "patient_name", "label": "Paciente", "type": "TEXT", "required": True},
-        {"key": "birth_date", "label": "Nascimento", "type": "DATE", "required": False},
-    ],
-    "checkboxes": [{"key": "fever", "label": "Febre", "required": False}],
-}
-
-
 class TestTemplates:
     @staticmethod
     async def publish(server: Server) -> str:
@@ -532,12 +365,11 @@ class TestTemplates:
         assert unknown.json()["reason"] == "NO_PUBLISHED_TEMPLATES"
 
         template_id = await self.publish(server)
-        text = "FICHA CLÍNICA\nPaciente: Ana Souza\nNascimento: 04/01/2000\nFebre: [marcado]"
+        text = "FICHA CLÍNICA\nPaciente: Ana Souza\nNascimento: 04/01/2000"
         response = await server.http.post("/v1/templates/classify", json={"text": text}, headers=OPERATOR)
         body = response.json()
         assert (response.status_code, body["status"], body["templateId"]) == (200, "MATCHED", template_id)
         assert [field["value"] for field in body["fields"]] == ["Ana Souza", "2000-01-04"]
-        assert [checkbox["status"] for checkbox in body["checkboxes"]] == ["CHECKED"]
         assert await server.deps.jobs.list_all() == []
 
     @pytest.mark.parametrize(
@@ -571,7 +403,6 @@ class TestTemplates:
             status="MATCHED",
             template_id="template-1",
             fields=[],
-            checkboxes=[],
             missing_required=[],
             classified_at="2026-03-25T12:00:00.000Z",
         )
@@ -583,208 +414,6 @@ class TestTemplates:
         with_match = (await server.http.get("/v1/parsing/jobs/job-with/result")).json()
         assert with_match["templateMatch"] == match.to_document()
         assert "templateMatch" not in (await server.http.get("/v1/parsing/jobs/job-without/result")).json()
-
-
-class TestChosenTemplate:
-    """The text never has the anchors of the template, so only the choice explains the fields."""
-
-    TEXT = "Paciente: Ana Souza\nResponsavel: Bia Lima"
-
-    @staticmethod
-    async def publish(server: Server, label: str = "Paciente") -> str:
-        """The label tells the versions apart: each one reads a different person."""
-        draft = {**DRAFT, "checkboxes": [], "fields": [{**DRAFT["fields"][0], "label": label}]}
-        created = await server.http.post("/v1/templates", json={"name": "Ficha clinica", "draft": draft})
-        template_id: str = created.json()["templateId"]
-        await server.http.post(f"/v1/templates/{template_id}/versions/1/publish")
-        return template_id
-
-    @staticmethod
-    async def publish_version_2(server: Server, template_id: str) -> None:
-        path = f"/v1/templates/{template_id}"
-        fields = [{**DRAFT["fields"][0], "label": "Responsavel"}]
-        await server.http.put(f"{path}/draft", json={**DRAFT, "checkboxes": [], "fields": fields})
-        published = await server.http.post(f"{path}/versions/2/publish")
-        assert published.status_code == 200
-
-    @staticmethod
-    async def value_read(server: Server, job_id: str) -> tuple[int, str]:
-        match = (await server.result(job_id))["templateMatch"]
-        return match["templateVersion"], match["fields"][0]["value"]
-
-    async def test_job_and_result_show_the_template_that_read_the_fields(self, start: StartServer) -> None:
-        # In required mode, classifying this text would fail the job.
-        options = WorkerOptions(extraction=EchoExtraction(), template_mode="required")
-        server: Server = await start(worker=options)
-        template_id = await self.publish(server)
-        response = await server.submit_with(template_id, self.TEXT)
-        job = response.json()
-        assert response.status_code == 202
-        assert job["template"] == {"templateId": template_id, "templateVersion": 1}
-
-        await server.wait_for(job["jobId"], "COMPLETED")
-        status = (await server.http.get(f"/v1/parsing/jobs/{job['jobId']}")).json()
-        assert status["template"] == job["template"]
-        match = (await server.result(job["jobId"]))["templateMatch"]
-        assert match.pop("fields")[0]["value"] == "Ana Souza"
-        assert match == {
-            "status": "SELECTED",
-            "templateId": template_id,
-            "templateName": "Ficha clinica",
-            "templateVersion": 1,
-            "checkboxes": [],
-            "missingRequired": [],
-            "classifiedAt": "2026-03-25T12:00:00.000Z",
-        }
-
-    async def test_missing_required_field_makes_the_result_partial(self, server: Server) -> None:
-        template_id = await self.publish(server)
-        job = (await server.submit_with(template_id, "outro documento")).json()
-        await server.wait_for(job["jobId"], "PARTIAL")
-        result = await server.result(job["jobId"])
-        assert result["warnings"] == ["TEMPLATE_REQUIRED_FIELD_MISSING"]
-        assert result["templateMatch"]["missingRequired"] == ["patient_name"]
-
-    async def test_unusable_templates_are_rejected_before_anything_is_stored(self, server: Server) -> None:
-        archived = await self.publish(server)
-        await server.http.post(f"/v1/templates/{archived}/archive")
-        created = await server.http.post("/v1/templates", json={"name": "Rascunho", "draft": DRAFT})
-        unpublished = created.json()["templateId"]
-
-        for template_id, status, code, message in (
-            ("template-404", 404, "NOT_FOUND", "Template not found"),
-            (archived, 409, "CONFLICT", "Template is archived"),
-            (unpublished, 409, "CONFLICT", "Template has no published version"),
-        ):
-            response = await server.submit_with(template_id, self.TEXT)
-            assert response.status_code == status
-            assert response.json() == {
-                "errorCode": code,
-                "message": message,
-                "metadata": {"templateId": template_id},
-            }
-        assert await server.deps.jobs.list_all() == []
-        events = {event.event_type for event in await server.deps.audit.list_all()}
-        assert "DOCUMENT_STORED" not in events
-
-    async def test_llm_fallback_runs_only_without_a_template(self, start: StartServer) -> None:
-        llm = RecordingLlm()
-        server: Server = await start(worker=WorkerOptions(renderer=TextRenderer(), llm=llm))
-        template_id = await self.publish(server)
-        text = f"{self.TEXT}\n[[HANDWRITING:observacao]]"
-
-        chosen = (await server.submit_with(template_id, text)).json()
-        await server.wait_for(chosen["jobId"], "PARTIAL")
-        result = await server.result(chosen["jobId"])
-        assert llm.requests == []
-        assert result["payload"].endswith("[manuscrito] [ilegivel]")
-        assert await self.value_read(server, chosen["jobId"]) == (1, "Ana Souza")
-
-        await server.completed_job(text)
-        assert [request.target_type for request in llm.requests] == ["HANDWRITING"]
-
-    async def test_result_is_reused_only_for_the_same_template_version(self, server: Server) -> None:
-        template_id = await self.publish(server)
-        first = (await server.submit_with(template_id, self.TEXT)).json()
-        await server.wait_for(first["jobId"], "COMPLETED")
-
-        again = await server.submit_with(template_id, self.TEXT)
-        assert (again.status_code, again.json()["reusedResult"]) == (201, True)
-        assert again.json()["template"] == first["template"]
-        assert await self.value_read(server, again.json()["jobId"]) == (1, "Ana Souza")
-
-        await self.publish_version_2(server, template_id)
-        newer = await server.submit_with(template_id, self.TEXT)
-        assert (newer.status_code, newer.json()["template"]["templateVersion"]) == (202, 2)
-        await server.wait_for(newer.json()["jobId"], "COMPLETED")
-        assert await self.value_read(server, newer.json()["jobId"]) == (2, "Bia Lima")
-
-    async def test_submission_without_a_template_stays_as_it_was(self, server: Server) -> None:
-        template_id = await self.publish(server)
-        chosen = (await server.submit_with(template_id, self.TEXT)).json()
-        await server.wait_for(chosen["jobId"], "COMPLETED")
-
-        # An empty form field is the same as no choice.
-        plain = await server.submit_with("", self.TEXT)
-        assert plain.status_code == 202
-        assert set(plain.json()) == JOB_FIELDS
-        await server.wait_for(plain.json()["jobId"], "COMPLETED")
-        assert "templateMatch" not in await server.result(plain.json()["jobId"])
-        stored = await server.deps.results.find_by_job_id(plain.json()["jobId"])
-        document = await server.deps.documents.find_by_id(plain.json()["documentId"])
-        assert stored is not None
-        assert document is not None
-        assert stored.compatibility_key == f"{document.hash}:STANDARD:dev-sha:1.0.0"
-
-    async def test_automatic_retry_keeps_the_version_of_the_submission(self, start: StartServer) -> None:
-        server: Server = await start(worker=WorkerOptions(extraction=FailsOnce()))
-        template_id = await self.publish(server)
-        job = (await server.submit_with(template_id, self.TEXT)).json()
-        async with asyncio.timeout(5):
-            while len(await server.deps.attempts.list_by_job_id(job["jobId"])) < 2:  # noqa: ASYNC110
-                await asyncio.sleep(0.005)
-
-        await self.publish_version_2(server, template_id)
-        server.clock.advance(minutes=1)
-        await server.worker.dispatcher.dispatch_available()
-        await server.wait_for(job["jobId"], "COMPLETED")
-        assert await self.value_read(server, job["jobId"]) == (1, "Ana Souza")
-
-    @pytest.mark.parametrize("flow", ["reprocess", "replay"])
-    async def test_reprocess_and_replay_use_the_version_published_now(
-        self, server: Server, flow: str
-    ) -> None:
-        template_id = await self.publish(server)
-        original = (await server.submit_with(template_id, self.TEXT)).json()
-        await server.wait_for(original["jobId"], "COMPLETED")
-        await server.deps.dead_letters.save(
-            DeadLetterRecord(
-                dlq_event_id="dlq-1",
-                job_id=original["jobId"],
-                attempt_id="attempt-1",
-                trace_id="trace-dlq",
-                queue_name="document-processing.requested",
-                reason_code="DLQ_ERROR",
-                reason_message="retries exhausted",
-                retry_count=3,
-                payload_snapshot={},
-                first_seen_at=NOW,
-                last_seen_at=NOW,
-                retention_until=NOW,
-            )
-        )
-        path = {
-            "reprocess": f"/v1/parsing/jobs/{original['jobId']}/reprocess",
-            "replay": "/v1/parsing/dead-letters/dlq-1/replay",
-        }[flow]
-        await self.publish_version_2(server, template_id)
-
-        response = await server.http.post(path, json={"reason": "template corrigido"})
-        assert response.json()["template"] == {"templateId": template_id, "templateVersion": 2}
-        await server.wait_for(response.json()["jobId"], "COMPLETED")
-        assert await self.value_read(server, response.json()["jobId"]) == (2, "Bia Lima")
-        assert await self.value_read(server, original["jobId"]) == (1, "Ana Souza")
-
-    async def test_reprocess_is_rejected_when_the_template_was_archived(self, server: Server) -> None:
-        template_id = await self.publish(server)
-        job = (await server.submit_with(template_id, self.TEXT)).json()
-        await server.wait_for(job["jobId"], "COMPLETED")
-        await server.http.post(f"/v1/templates/{template_id}/archive")
-        response = await server.http.post(
-            f"/v1/parsing/jobs/{job['jobId']}/reprocess", json={"reason": "de novo"}
-        )
-        assert (response.status_code, response.json()["message"]) == (409, "Template is archived")
-
-    async def test_operations_show_the_template(self, server: Server) -> None:
-        template_id = await self.publish(server)
-        job = (await server.submit_with(template_id, self.TEXT)).json()
-        await server.wait_for(job["jobId"], "COMPLETED")
-        context = (await server.http.get(f"/v1/ops/jobs/{job['jobId']}/context")).json()
-        assert context["summary"]["template"] == job["template"]
-        [accepted] = [event for event in context["auditEvents"] if event["eventType"] == "DOCUMENT_ACCEPTED"]
-        assert accepted["metadata"]["template"] == job["template"]
-        panel = await server.http.get(f"/ops/jobs/{job['jobId']}")
-        assert f"{template_id} v1" in panel.text
 
 
 @pytest.mark.native_pdf

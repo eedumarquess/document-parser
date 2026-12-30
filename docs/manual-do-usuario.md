@@ -90,7 +90,7 @@ python -m uv run python scripts/smoke.py C:\caminho\arquivo.pdf
 | Campo | O que quer dizer |
 | --- | --- |
 | `payload` | O texto do documento. As páginas são separadas por uma linha em branco |
-| `status` | `COMPLETED`: nenhum sinal de problema. `PARTIAL`: há texto, mas pode faltar ou estar errado; veja `warnings` |
+| `status` | Sem template, `COMPLETED`: nenhum sinal de problema. `PARTIAL`: há texto, mas pode faltar ou estar errado; veja `warnings` |
 | `warnings` | O motivo de um `PARTIAL` |
 | `confidence` | O quanto o OCR confia no que leu, de 0 a 1. Não conta o que ele pulou, e um valor alto não garante que esteja certo |
 | `templateMatch` | Os campos separados, se você usou um [template](#separar-os-campos-com-um-template) |
@@ -100,9 +100,10 @@ Os avisos que podem aparecer:
 - **`ILLEGIBLE_CONTENT`**: uma página não tem texto legível. No lugar dela aparece `[ilegivel]`.
 - **`OCR_LOW_CONFIDENCE`**: muitas palavras foram lidas com dúvida. Compare o texto com o original ou envie um arquivo mais nítido.
 - **`OCR_UNREAD_CONTENT`**: há algo escrito ou desenhado que não virou texto. Procure no original o que ficou de fora. Assinaturas, carimbos e logotipos também podem causar este aviso.
+- **`TEMPLATE_REQUIRED_FIELD_MISSING`**: faltou um campo obrigatório do template, ficou em branco ou tem um valor inválido.
+- **`TEMPLATE_MOSTLY_UNREAD`**: menos da metade do que o template pede foi lida. Confira se é o template certo.
 
-Um documento enviado antes destes dois avisos existirem devolve o resultado antigo. Para ler de novo, envie com `forceReprocess=true`.
-- **`TEMPLATE_REQUIRED_FIELD_MISSING`**: faltou um campo obrigatório do template, ou o valor dele é inválido.
+Com um [template](#separar-os-campos-com-um-template) escolhido, o `status` depende só dos pontos dele: `COMPLETED` é tudo certo, e `PARTIAL` é algo em dúvida ou não lido. Os avisos sobre o texto continuam aparecendo, e `confidence` é a parte dos pontos que saiu certa.
 
 Enquanto o documento não termina, o andamento é `PUBLISH_PENDING` ou `QUEUED` (na fila) e depois `PROCESSING` (lendo). Se terminar em `FAILED`, veja a próxima seção.
 
@@ -118,6 +119,7 @@ Abra `http://localhost:3000/ops/jobs/` seguido do `jobId`. Essa página mostra t
 | --- | --- |
 | `No usable payload after OCR and allowed fallbacks` | Nenhuma página tem texto legível. Escaneie de novo, com mais nitidez |
 | `Image is not a valid PNG or JPEG` | O arquivo está corrompido ou é de outro formato, como HEIC, com o nome trocado. Abra-o e salve como PNG ou JPEG |
+| `No point of the template could be read` | Nada do template foi achado no documento. Confira se escolheu o template certo |
 | `Document did not match any published template` | O modo `required` está ligado e nenhum template serviu. Cadastre o template e repita |
 
 Falhas passageiras são repetidas sozinhas, até 3 tentativas. Para repetir você mesmo:
@@ -149,8 +151,7 @@ Em `POST /v1/templates`, clique em **Try it out**, troque o texto do corpo por e
       { "key": "nascimento", "label": "Nascimento", "aliases": ["Data de nascimento"], "type": "DATE", "required": true },
       { "key": "peso", "label": "Peso", "type": "NUMBER", "required": false },
       { "key": "queixa", "label": "Queixa", "type": "TEXT", "required": false }
-    ],
-    "checkboxes": []
+    ]
   }
 }
 ```
@@ -161,6 +162,31 @@ Em `POST /v1/templates`, clique em **Try it out**, troque o texto do corpo por e
 - **required:** se o campo faltar, o resultado vira `PARTIAL`.
 
 Copie o `templateId` da resposta.
+
+#### Perguntas de marcar
+
+Junto de `fields`, o `draft` pode ter `questions`. Cada opção diz onde está o quadrado na página:
+
+```json
+"questions": [
+  {
+    "key": "fuma",
+    "label": "Fuma?",
+    "required": true,
+    "multiple": false,
+    "options": [
+      { "value": "Sim", "position": { "page": 1, "box": [0.10, 0.30, 0.14, 0.32] } },
+      { "value": "Não", "position": { "page": 1, "box": [0.30, 0.30, 0.34, 0.32] } }
+    ]
+  }
+]
+```
+
+- **box:** esquerda, topo, direita e base do quadrado, em fração da página. Em uma página de 1000 pixels de largura, o pixel 100 é `0.10`. Marque o quadrado todo, sem pegar o texto ao lado.
+- **multiple:** `true` se a pessoa pode marcar mais de uma opção.
+- **read:** opcional. `[{ "engine": "ink", "params": { "threshold": 0.06 } }]` muda quanta tinta conta como marca.
+
+A página ainda não é alinhada: um documento escaneado torto ou deslocado pode sair em dúvida ou errado.
 
 ### 2. Publicar
 
@@ -173,10 +199,11 @@ Envie o documento de exemplo com o `templateId` no campo **templateId**. A respo
 ```json
 "templateMatch": {
   "status": "SELECTED",
-  "fields": [
-    { "key": "paciente", "status": "FOUND", "value": "Maria Oliveira" },
-    { "key": "nascimento", "status": "FOUND", "value": "1984-05-12" },
-    { "key": "peso", "status": "FOUND", "value": 68.4 }
+  "summary": { "total": 4, "certain": 4, "doubtful": 0, "unread": 0 },
+  "points": [
+    { "key": "paciente", "status": "CERTAIN", "value": "Maria Oliveira" },
+    { "key": "nascimento", "status": "CERTAIN", "value": "1984-05-12" },
+    { "key": "peso", "status": "CERTAIN", "value": 68.4 }
   ]
 }
 ```
@@ -190,12 +217,22 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 | `UNKNOWN` | Nenhum template serviu |
 | `AMBIGUOUS` | Dois templates serviram igualmente. Deixe as âncoras mais específicas |
 
-| `status` do campo | O que quer dizer |
+| `status` do ponto | O que quer dizer |
 | --- | --- |
-| `FOUND` | Achou o valor |
-| `MISSING` | O rótulo não apareceu ou estava sem valor |
-| `INVALID` | Achou, mas não é uma data ou um número. O texto original fica em `rawValue` |
+| `CERTAIN` | Lido sem dúvida. Com `blank: true`, está em branco no papel |
+| `DOUBTFUL` | Confira no original. O motivo está em `reason` |
+| `UNREAD` | Não foi possível ler |
+
+| `reason` | O que aconteceu |
+| --- | --- |
+| `MULTIPLE_MARKS` | Mais de uma opção marcada em uma pergunta de resposta única. As opções estão em `candidates` |
+| `UNCLEAR_MARK` | Há uma marca fraca ou fora do centro do quadrado |
+| `NO_EMPTY_OPTION` | Todas as opções parecem marcadas, ou a posição está errada |
+| `INVALID_VALUE` | Achou, mas não é uma data ou um número. O texto original fica em `rawValue` |
+| `LOW_CONFIDENCE` | O OCR leu a página com dúvida |
+| `VALUE_NOT_FOUND` | O rótulo não apareceu ou estava sem valor |
 | `ILLEGIBLE` | O valor está ilegível |
+| `PAGE_MISSING` | O documento não tem a página da pergunta |
 
 ### Mudar ou aposentar um template
 
@@ -217,6 +254,8 @@ Pare com **Ctrl+C** e abra o sistema de novo.
 - `disabled`: desliga.
 
 Um arquivo já lido precisa ser enviado com **forceReprocess** igual a `true`. Quando você preenche o **templateId**, vale a sua escolha.
+
+Por esse caminho, o resultado traz os campos em `fields`, com `status` `FOUND`, `MISSING`, `INVALID` ou `ILLEGIBLE`, e as perguntas de marcar não são lidas.
 
 Para experimentar sem enviar documento, cole um texto em `POST /v1/templates/classify`.
 

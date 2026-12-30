@@ -77,7 +77,7 @@ def test_deduplicated_job_is_born_finished() -> None:
 def test_reprocessing_job_registers_its_origin() -> None:
     job = create_reprocessing_job(
         job_id="job-2",
-        original=received_job(),
+        original=received_job().evolve(output_version="1.0.0"),
         queue_name=DEFAULT_PROCESSING_QUEUE_NAME,
         requested_by=OWNER,
         template=None,
@@ -86,6 +86,7 @@ def test_reprocessing_job_registers_its_origin() -> None:
     assert job.status == JobStatus.REPROCESSED
     assert job.force_reprocess
     assert job.reprocess_of_job_id == "job-1"
+    assert job.output_version == DEFAULT_OUTPUT_VERSION
     assert statuses(job) == ["RECEIVED", "REPROCESSED"]
 
 

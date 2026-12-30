@@ -18,6 +18,25 @@ async def to_upright_png(content: bytes) -> bytes:
     return await asyncio.to_thread(_convert, content)
 
 
+def to_gray(image: Image.Image) -> Image.Image:
+    if image.mode.startswith("I"):  # 16-bit: a plain conversion would turn it all white
+        return image.point(lambda value: value * (1 / 256)).convert("L")
+    if image.has_transparency_data:
+        paper = Image.new("RGBA", image.size, "white")
+        return Image.alpha_composite(paper, image.convert("RGBA")).convert("L")
+    return image.convert("L")
+
+
+async def open_gray_page(png: bytes) -> Image.Image:
+    """Decodes a page rendered by this system."""
+
+    def decode() -> Image.Image:
+        with Image.open(io.BytesIO(png)) as page:
+            return to_gray(page)
+
+    return await asyncio.to_thread(decode)
+
+
 def _convert(content: bytes) -> bytes:
     try:
         with Image.open(io.BytesIO(content), formats=_FORMATS) as original:
