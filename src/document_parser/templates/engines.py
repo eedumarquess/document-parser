@@ -12,6 +12,29 @@ class InkParams(Record):
     """An option is marked when it has this much more ink than the emptiest option (share of its area)."""
 
 
+class AnchorDefinition(Record):
+    """Label printed on every copy of the form."""
+
+    text: str
+    page: int
+    at: tuple[float, float]
+    """Center of the text, from the left and from the top, as a fraction of the page."""
+
+
+class AlignParams(Record):
+    min_anchors: int = 5
+    """How many labels have to agree for the page to fit."""
+    anchors: list[AnchorDefinition]
+
+
+class StageCall(Record):
+    """Step of the reading, with its engine. The only one a template can configure today is align."""
+
+    stage: Literal["align"] = "align"
+    engine: Literal["anchor-alignment"] = "anchor-alignment"
+    params: AlignParams
+
+
 class EngineCall(Record):
     """Which engine reads a point of interest, and how."""
 

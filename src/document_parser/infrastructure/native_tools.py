@@ -91,12 +91,21 @@ def _page_number(image: Path) -> int:
 
 
 @dataclass(frozen=True, slots=True)
+class RecognizedWord:
+    text: str
+    confidence: float
+    """From 0 to 1."""
+    box: Box
+    """Left, top, width and height, in pixels."""
+
+
+@dataclass(frozen=True, slots=True)
 class RecognizedText:
     text: str
     confidence_score: float
     """Mean confidence of the words, from 0 to 1."""
     raw_payload: Metadata
-    word_confidences: tuple[float, ...] = ()
+    words: tuple[RecognizedWord, ...] = ()
     unread_lines: int = 0
     """Lines of ink on the page without any word."""
 
@@ -126,9 +135,10 @@ class TesseractOcrTools:
             )
             text = result.with_suffix(".txt").read_text(encoding="utf-8", errors="replace").strip()
             words = _read_words(result.with_suffix(".tsv"))
-            confidences = tuple(confidence for confidence, _ in words)
-            confidence = round(sum(confidences) / len(confidences), 2) if text and confidences else 0.12
-            unread_lines = count_unread_lines(path, [box for _, box in words])
+            confidence = (
+                round(sum(word.confidence for word in words) / len(words), 2) if text and words else 0.12
+            )
+            unread_lines = count_unread_lines(path, [word.box for word in words])
             return RecognizedText(
                 text=text,
                 confidence_score=confidence,
@@ -139,21 +149,22 @@ class TesseractOcrTools:
                     "wordCount": len(words),
                     "unreadLines": unread_lines,
                 },
-                word_confidences=confidences,
+                words=words,
                 unread_lines=unread_lines,
             )
 
         return await _with_temporary_file(image, ".png", recognize)
 
 
-def _read_words(tsv: Path) -> list[tuple[float, Box]]:
-    """Confidence (0 to 1) and box of each word. Blank entries are layout blocks, not words."""
+def _read_words(tsv: Path) -> tuple[RecognizedWord, ...]:
+    """In reading order. Blank entries are layout blocks, not words."""
     with tsv.open(encoding="utf-8", errors="replace", newline="") as source:
-        return [
-            (
-                round(float(row["conf"]) / 100, 2),
-                (int(row["left"]), int(row["top"]), int(row["width"]), int(row["height"])),
+        return tuple(
+            RecognizedWord(
+                text=row["text"].strip(),
+                confidence=round(float(row["conf"]) / 100, 2),
+                box=(int(row["left"]), int(row["top"]), int(row["width"]), int(row["height"])),
             )
             for row in csv.DictReader(source, delimiter="\t", quoting=csv.QUOTE_NONE)
             if row["level"] == "5" and (row["text"] or "").strip()
-        ]
+        )

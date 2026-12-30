@@ -229,7 +229,7 @@ Colecao do contexto `Template Management` (ADR 0001), mantida por `document_pars
 | `description` | `string` | Nao | Descricao livre |
 | `documentType` | `string` | Nao | Tipo de documento informado pelo cadastro |
 | `status` | `string` | Sim | `ACTIVE` ou `ARCHIVED` |
-| `versions` | `array<object>` | Sim | Versoes embutidas: `version`, `status` (`DRAFT`, `PUBLISHED`, `DEPRECATED`), `matchingRules` (`requiredAnchors`, `optionalAnchors`, `minScore`), `fields[]` (`key`, `label`, `aliases?`, `type` `TEXT`/`DATE`/`NUMBER`, `required`), `questions[]` (`key`, `label`, `required`, `multiple`, `read[]` com `engine` e `params`, `options[]` com `value` e `position` em fracao da pagina), `createdAt`, `updatedAt`, `publishedAt?`, `deprecatedAt?` |
+| `versions` | `array<object>` | Sim | Versoes embutidas: `version`, `status` (`DRAFT`, `PUBLISHED`, `DEPRECATED`), `matchingRules` (`requiredAnchors`, `optionalAnchors`, `minScore`), `stages[]` (`stage`, `engine` e `params`, com `minAnchors` e `anchors[]`: `text`, `page` e `at`), `fields[]` (`key`, `label`, `aliases?`, `type` `TEXT`/`DATE`/`NUMBER`, `required`), `questions[]` (`key`, `label`, `required`, `multiple`, `read[]` com `engine` e `params`, `options[]` com `value` e `position` em fracao da pagina), `createdAt`, `updatedAt`, `publishedAt?`, `deprecatedAt?` |
 | `revision` | `number` | Sim | Revisao para concorrencia otimista (update filtra pela revisao anterior) |
 | `createdAt` | `date` | Sim | Data de criacao |
 | `updatedAt` | `date` | Sim | Data de atualizacao |

@@ -14,7 +14,7 @@ O contexto foi ativado pelo [ADR 0001](../adr/0001-ativar-template-management.md
 | Aplicação | `templates/use_cases.py`, `ports.py` | `TemplateAdministration` (criar, salvar rascunho, publicar, arquivar, consultar), `ChosenTemplates` (template escolhido no envio) e `DocumentClassifier` |
 | Persistência | `templates/repositories.py` | `InMemoryTemplateRepository` e `MongoTemplateRepository` (coleção `templates`) |
 | Administração | `api/http/templates_api.py`, `api/template_administration.py` | Rotas HTTP `/v1/templates` e auditoria da API |
-| Leitura | `worker/reading` (`TemplateReading`, `InkEngine`) | Com template escolhido: lê os pontos nas páginas e decide o status |
+| Leitura | `worker/reading` (`TemplateReading`, `alignment`, `InkEngine`) | Com template escolhido: alinha as páginas, lê os pontos e decide o status |
 | Classificação | `worker/template_stage.py` (`TemplateClassificationStage`) | Sem escolha: roda depois da extração e anexa `templateMatch`, conforme o modo configurado |
 | Snapshot | `TemplateMatchSnapshot` | Contrato do resultado, compartilhado entre API e worker |
 
@@ -23,11 +23,12 @@ Os caminhos são relativos a `src/document_parser/`. A API e o worker não reimp
 ## Linguagem
 
 - **Template**: modelo de documento com nome único (a comparação ignora caixa e acento). O status é `ACTIVE` ou `ARCHIVED`. Um template arquivado não participa da classificação nem pode ser escolhido no envio.
-- **Versão**: definição numerada com `matchingRules`, `fields` e `questions`. O status é `DRAFT`, `PUBLISHED` ou `DEPRECATED`. Pode existir no máximo um rascunho e uma versão publicada por template. Publicar um rascunho deprecia a versão publicada anterior. Versões publicadas são imutáveis.
+- **Versão**: definição numerada com `matchingRules`, `stages`, `fields` e `questions`. O status é `DRAFT`, `PUBLISHED` ou `DEPRECATED`. Pode existir no máximo um rascunho e uma versão publicada por template. Publicar um rascunho deprecia a versão publicada anterior. Versões publicadas são imutáveis.
 - **Âncora**: trecho de texto procurado no payload como palavra inteira, sem diferenciar caixa, acento ou espaços repetidos. As `requiredAnchors` precisam aparecer todas. As `optionalAnchors` formam o score (encontradas ÷ total), que precisa atingir o `minScore`.
 - **Classificação**: o resultado é `MATCHED` (um vencedor), `UNKNOWN` (`NO_PUBLISHED_TEMPLATES` ou `NO_TEMPLATE_MATCHED`) ou `AMBIGUOUS` (`TIED_TEMPLATES`, quando há empate no melhor score).
 - **Campo**: valor lido no formato `Rótulo: valor` (o rótulo aceita aliases), dos tipos `TEXT`, `DATE` (normalizada para ISO) e `NUMBER` (formato pt-BR). O status é `FOUND`, `MISSING`, `ILLEGIBLE` (`[ilegivel]`) ou `INVALID`. `[manuscrito]` marca `handwritten`.
 - **Pergunta**: respondida marcando uma ou mais opções (`multiple`). Cada opção tem um `value` e uma posição: `page` e `box` (esquerda, topo, direita e base, em fração da página).
+- **Etapa**: passo da leitura, em `stages`. Hoje só `align`, com o motor `anchor-alignment`: usa rótulos impressos para achar a página na imagem. Página que não encaixa não é lida.
 - **Motor**: recebe as imagens de um ponto e os parâmetros, e devolve valor, confiança e avisos. Qualquer aviso deixa o ponto em dúvida. Hoje só o `ink` é escolhido pelo template.
 - **Ponto**: a leitura de um campo ou pergunta. O status é `CERTAIN`, `DOUBTFUL` ou `UNREAD`, com `reason` nos dois últimos. `blank` é uma leitura certa.
 - **templateMatch**: snapshot imutável do que o template leu, gravado no `ProcessingResult`. O status é `SELECTED` quando o template foi escolhido no envio.
@@ -52,7 +53,7 @@ Os erros seguem o envelope padrão: `VALIDATION_ERROR` 400, `AUTHORIZATION_ERROR
 
 1. `POST /v1/parsing/jobs` recebe `templateId`. `ChosenTemplates.choose` devolve a versão publicada, ou recusa: `404` se o template não existe, `409` se está arquivado ou sem versão publicada.
 2. Template e versão ficam em `ProcessingJob.template` e não mudam durante o job, nem nas novas tentativas.
-3. O worker não chama o fallback LLM nem classifica. `TemplateReading` lê os pontos com a versão do job, mesmo que ela tenha sido substituída ou arquivada depois do envio. O status vem só dos pontos: todos certos é `COMPLETED`, algo lido é `PARTIAL` e nada lido é `FAILED`, sem nova tentativa.
+3. O worker não chama o fallback LLM nem classifica. `TemplateReading` lê os pontos com a versão do job, mesmo que ela tenha sido substituída ou arquivada depois do envio. O status vem só dos pontos: todos certos é `COMPLETED`, algo lido é `PARTIAL` e nada lido é `FAILED`, sem nova tentativa. Também é `FAILED` quando nenhuma página encaixa.
 4. Reprocessamento e replay escolhem de novo o mesmo template, na versão publicada no momento.
 
 ### Classificação no worker, sem escolha no envio

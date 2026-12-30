@@ -1,5 +1,6 @@
 import pytest
 
+from document_parser.infrastructure.native_tools import RecognizedWord
 from document_parser.kernel.constants import FallbackReason
 from document_parser.worker.extraction.heuristics import (
     assess_quality,
@@ -40,7 +41,13 @@ def page(
 ) -> PageExtraction:
     return PageExtraction(
         page=RenderedPage(number, source_text=text if source is None else source),
-        ocr=OcrText(text, confidence, {}, words, unread_lines),
+        ocr=OcrText(
+            text,
+            confidence,
+            {},
+            None if words is None else tuple(RecognizedWord("x", word, (0, 0, 9, 9)) for word in words),
+            unread_lines,
+        ),
         normalized_text=text,
         findings=detect_findings(number, text),
     )

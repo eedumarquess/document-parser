@@ -21,12 +21,14 @@ class PageText:
     confidence: float
     doubtful: bool
     """The OCR was unsure of many words of the page."""
+    fits: bool = True
+    """False when the page did not fit the template: nothing in it is read."""
 
 
 def read_labelled_fields(pages: Sequence[PageText], definition: TemplateDefinition) -> list[PointReading]:
     """Fields in the form "Label: value". The first page that has the label with a value wins."""
     found: dict[str, tuple[TemplateFieldValue, PageText]] = {}
-    for page in pages:
+    for page in sorted(pages, key=lambda page: not page.fits):  # a page that fits goes first
         for value in extract_template_values(page.text, definition).fields:
             if value.status != "MISSING":
                 found.setdefault(value.key, (value, page))
@@ -47,6 +49,16 @@ def read_labelled_fields(pages: Sequence[PageText], definition: TemplateDefiniti
 
 
 def _field_point(field: TemplateFieldValue, page: PageText) -> PointReading:
+    if not page.fits:
+        return PointReading(
+            key=field.key,
+            label=field.label,
+            kind="FIELD",
+            required=field.required,
+            status="UNREAD",
+            warnings=[],
+            reason=PointReason.PAGE_NOT_ALIGNED,
+        )
     reason = None
     if field.status == "ILLEGIBLE":
         reason = PointReason.ILLEGIBLE

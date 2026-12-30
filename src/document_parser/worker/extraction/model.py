@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from ...infrastructure.native_tools import RecognizedWord
 from ...kernel.constants import ExtractionWarning, FallbackReason
 from ...kernel.records import Metadata
 from ...kernel.serialization import Record
@@ -27,7 +28,7 @@ class OcrText:
     text: str
     confidence: float
     raw_payload: Metadata
-    word_confidences: tuple[float, ...] | None = None
+    words: tuple[RecognizedWord, ...] | None = None
     """None for text sources, where nothing is measured."""
     unread_lines: int = 0
 
