@@ -85,6 +85,7 @@ src/document_parser/
   infrastructure/  MongoDB, RabbitMQ, MinIO, Poppler, Tesseract, imagens e versões em memória
   api/             casos de uso da API; as rotas ficam em api/http
   worker/          consumo da fila, extração (extraction/), leitura com template (reading/) e LLM (llm/)
+  drawing/         comando que desenha os pontos de um template sobre a página
 tests/             domain, application, contracts e e2e
 ```
 
@@ -146,6 +147,16 @@ Os testes com serviços e binários reais são opcionais:
 docker compose up -d --wait mongodb rabbitmq minio
 RUN_REAL_INFRA_TESTS=true RUN_NATIVE_PDF_TESTS=true uv run pytest
 ```
+
+### Conferir as posições de um template
+
+Desenha cada ponto sobre as páginas de um documento, sem subir API, fila ou banco:
+
+```bash
+uv run python -m document_parser.drawing template.json documento pasta-de-saida
+```
+
+O uso com Docker está no [manual](docs/manual-do-usuario.md#conferir-as-posições). As imagens mostram o documento: salve fora do repositório, que é público.
 
 ## Histórico
 

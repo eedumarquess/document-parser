@@ -219,6 +219,34 @@ Cadastre bem mais que o mínimo, porque em papel ruim o OCR acha só uma parte: 
 
 A página que não encaixa não é lida, nem os campos dela, e as outras seguem. Uma foto precisa mostrar só a folha: com a mesa em volta, ela não encaixa.
 
+#### Conferir as posições
+
+Antes de publicar, veja se cada ponto está no lugar. O template não precisa estar cadastrado, e o sistema não precisa estar aberto.
+
+1. Crie uma pasta fora do projeto, como `C:\conferir`, com um documento (PDF, PNG ou JPEG) e o `template.json`, com o mesmo texto que você usa para cadastrar.
+2. Na pasta do projeto, rode o comando do seu caso:
+
+   ```powershell
+   # Docker dentro do WSL
+   wsl docker compose run --build --rm --no-deps -v /mnt/c/conferir:/conferir worker document_parser.drawing /conferir/template.json /conferir/ficha.pdf /conferir/saida
+
+   # Docker Desktop
+   docker compose run --build --rm --no-deps -v C:\conferir:/conferir worker document_parser.drawing /conferir/template.json /conferir/ficha.pdf /conferir/saida
+   ```
+
+3. Abra as imagens em `C:\conferir\saida`. Há uma por página. Cada pergunta tem uma cor e a sua `key`, e cada opção tem o contorno da posição e o `value`, sem acentos. Se o contorno não estiver em cima do quadrado, corrija o `box`.
+
+Se você alinha a página, os contornos já aparecem no lugar corrigido. O comando também avisa:
+
+| Aviso | O que fazer |
+| --- | --- |
+| `não encaixou no template` | Os rótulos não foram achados, e o sistema não leria a página. Os contornos ficam sem alinhar. Cadastre mais rótulos ou use uma imagem melhor |
+| `está na página 3, mas o documento só vai até a 2` | Corrija o `page` ou use o documento completo |
+| `ficou fora da imagem` | A folha foi cortada no scanner |
+| `sem posição no template, é lido pelo rótulo` | Nada a corrigir: os campos de `fields` não têm posição |
+
+As imagens mostram o documento inteiro: cuidado ao compartilhar.
+
 ### 2. Publicar
 
 Em `POST /v1/templates/{templateId}/versions/{version}/publish`, cole o `templateId`, use a versão `1` e clique em **Execute**. Só templates publicados são usados.
