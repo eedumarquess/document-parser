@@ -10,7 +10,12 @@ import httpx
 import pytest
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from document_parser.infrastructure.native_tools import CommandOutput, PopplerPdfTools, TesseractOcrTools
+from document_parser.infrastructure.native_tools import (
+    CommandOutput,
+    PopplerPdfTools,
+    RecognizedWord,
+    TesseractOcrTools,
+)
 from document_parser.kernel.errors import FatalFailureError
 from document_parser.worker.bootstrap import template_mode_from_env, worker_from_env
 from document_parser.worker.extraction.fallback import resolve_fallbacks
@@ -63,7 +68,11 @@ async def test_pdf_pages_are_rendered_and_read_by_the_native_tools() -> None:
     page = RenderedPage(1, image=encoded(Image.new("L", (40, 40), 255), "PNG"))
     ocr = await DocumentOcrEngine(TesseractOcrTools(tools)).extract(page)
     assert (ocr.text, ocr.confidence) == ("texto lido", 0.68)
-    assert (ocr.word_confidences, ocr.unread_lines) == ((0.96, 0.4), 0)
+    assert ocr.words == (
+        RecognizedWord("texto", 0.96, (1, 1, 4, 4)),
+        RecognizedWord("lido", 0.4, (6, 1, 3, 4)),
+    )
+    assert ocr.unread_lines == 0
     assert ocr.raw_payload == {
         "provider": "tesseract",
         "language": "por",

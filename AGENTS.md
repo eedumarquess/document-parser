@@ -35,6 +35,7 @@ Modo padrao local: `memory`.
 - Template e versao entram na chave de compatibilidade so quando escolhidos no envio (`templateId`, ADR 0004). A classificacao do texto (ADR 0001) nunca entra.
 - O template escolhido fica fixo no job (`JobRecord.template`): o retry le com a versao do envio; reprocessamento e replay usam a publicada no momento. Com ele, a leitura e a de `worker/reading` (`TemplateReading`): a classificacao e o fallback de LLM nao rodam, e so os pontos decidem o status.
 - Uma duvida nunca sai como certa: qualquer aviso de motor deixa o ponto `DOUBTFUL`, com `reason`. Pergunta sem marca so e "em branco" quando o miolo de todas as opcoes esta limpo.
+- Com a etapa `align`, pagina que nao encaixa nao e lida (`PAGE_NOT_ALIGNED`), nem os campos por rotulo. Os limites de `worker/reading/alignment.py` foram medidos nas fichas: nao afrouxe sem medir o erro nas posicoes lidas.
 - Motores implementam `ReadingEngine` (`worker/reading/engine.py`). Nomes e parametros aceitos ficam em `templates/engines.py` e sao validados ao salvar o template.
 - Regra de template fica em `templates`; API e worker so ligam (`/v1/templates` e `templateId` na API, `TemplateReading` e `TemplateClassificationStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
 - `ProcessingResult` persistido e terminal so para `COMPLETED` ou `PARTIAL`.

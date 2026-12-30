@@ -14,6 +14,11 @@ def fold_for_matching(text: str) -> str:
     return re.sub(r"\s+", " ", _fold(text)).strip()
 
 
+def only_letters(text: str) -> str:
+    """Letters and numbers, without case, accents or the punctuation that the OCR often misses."""
+    return re.sub(r"[\W_]", "", _fold(text))
+
+
 @dataclass(frozen=True, slots=True)
 class FoldedText:
     original: str

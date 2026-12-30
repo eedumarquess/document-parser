@@ -110,7 +110,7 @@ Headers opcionais: `x-role` (`OWNER`, o padrão, ou `OPERATOR`, que só lê), `x
 
 Um template diz quais campos separar do texto. Há dois jeitos de usar:
 
-- **Escolher no envio:** mande o `templateId`. O documento é lido com a versão publicada naquele momento, sem LLM. Além dos campos por rótulo, responde perguntas de marcar pela posição de cada opção, e diz o que saiu em dúvida. Publicar outra versão provoca uma leitura nova no próximo envio.
+- **Escolher no envio:** mande o `templateId`. O documento é lido com a versão publicada naquele momento, sem LLM. Além dos campos por rótulo, responde perguntas de marcar pela posição de cada opção, corrige folhas tortas ou deslocadas pelos rótulos impressos, e diz o que saiu em dúvida. Publicar outra versão provoca uma leitura nova no próximo envio.
 - **Deixar o worker reconhecer** o documento por palavras-âncora. Vem desligado e é controlado por `TEMPLATE_CLASSIFICATION_MODE`:
   - `disabled` (padrão): não classifica;
   - `optional`: o resultado ganha `templateMatch`;

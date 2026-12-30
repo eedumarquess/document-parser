@@ -12,7 +12,7 @@ from document_parser.measurement.__main__ import main
 from document_parser.worker.bootstrap import WorkerOptions
 from document_parser.worker.extraction.model import OcrText, RenderedPage
 
-from .test_questions import FixedOcr, draw_page, png, question
+from .form import FixedOcr, draw_page, png, question
 
 TEXT = "Paciente: Ana Souza\nNascimento: 03/04/2002\nPeso: 62,5"
 FIELDS = [

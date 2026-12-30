@@ -15,16 +15,39 @@ O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de con
 
 - A leitura e a do worker: os dois a montam com `build_template_reading`.
 - Um documento que o sistema terminaria em `FAILED` conta como nao lido. Um que a API recusaria, ou que nem abriu, fica fora dos numeros, e o comando termina com codigo `1`.
-- Linha de base nas sete fichas ficticias, 16 pontos da primeira pagina de cada, sem alinhamento:
+- Linha de base nas sete fichas ficticias, 16 pontos da primeira pagina de cada, sem a etapa `align`:
 
 | Template | Certos | Em duvida | Nao lidos | Errados sem aviso |
 | --- | --- | --- | --- | --- |
 | So campos por rotulo, como no ADR 0004 | 0 | 0 | 112 | 0 |
 | Com as 6 perguntas por posicao | 14 | 26 | 70 | 2 |
 
-- Os dois errados sao da ficha 05, perguntas obrigatorias lidas como em branco. O sistema so avisou `REQUIRED_BLANK`, sem marcar duvida.
+- Com `align` e 26 rotulos, as mesmas 42 perguntas dao 25 certas, 2 em duvida, 12 nao lidas e 3 erradas sem aviso.
+- Sem `align`, os dois errados sao da ficha 05, perguntas obrigatorias lidas como em branco. O sistema so avisou `REQUIRED_BLANK`, sem marcar duvida.
 - As fichas nao estao no repositorio. Os dois templates estao em `docs/medicao/`.
 - Abrir as paginas com o `pdftoppm` leva mais tempo que o OCR: cerca de 70% do tempo de cada ficha no Windows.
+
+## [2026-12-30] - Pagina alinhada pelos rotulos impressos
+
+### Added
+
+- O template pode ter a etapa `align` em `stages`, com rotulos impressos (`anchors`) e o lugar de cada um. O worker acha esses rotulos no OCR, descobre quanto a folha saiu do lugar, inclinou ou mudou de tamanho, e corrige cada posicao antes de ler.
+- Motivos novos de ponto nao lido: `PAGE_NOT_ALIGNED`, quando a pagina nao encaixa, e `OUTSIDE_PAGE`, quando parte de uma opcao ficou fora da imagem.
+- Etapa, motor, parametro ou rotulo invalidos sao recusados ao salvar. Pagina com perguntas e menos rotulos que o minimo tambem.
+
+### Changed
+
+- Com `align`, nada e lido de uma pagina que nao encaixa, nem os campos por rotulo. As outras paginas seguem. Se nenhuma encaixar, o job termina em `FAILED`, sem nova tentativa.
+- Template sem `stages` continua lido como antes.
+
+### Technical Notes
+
+- O encaixe aceita so deslocamento, inclinacao (ate 10 graus) e tamanho. Um ajuste que tambem deforma a folha passou por certo com erro de ate 67 pixels quando havia poucos rotulos.
+- Encaixar nao basta: o erro esperado em cada opcao precisa ser pequeno, e nenhuma opcao pode ficar longe da area dos rotulos achados. Sem isso, uma ficha com rotulos so no topo era lida 10 pixels fora do lugar.
+- O minimo padrao e 5 rotulos, e o menor aceito e 4.
+- Medido a 150 dpi em 42 perguntas da primeira pagina das sete fichas ficticias, com 26 rotulos e o Tesseract do Windows: de 14 certas, 26 em duvida e 2 erradas sem alinhar para 24 certas, 3 em duvida, 3 erradas e 12 nao lidas. As 3 erradas sao da ficha em que os quadrados foram circulados por fora (issue #16). As 12 nao lidas sao de duas fichas em que o OCR achou poucos rotulos (issue #14).
+- A quantidade de rotulos pesa nas fichas ruins. Com o OCR do Docker e rotulos sorteados, as tres fichas medianas encaixaram em 20% a 60% das vezes com 20 rotulos, e em 97% ou mais com 60. O limite e de 100 por pagina.
+- A imagem precisa ter a mesma proporcao da pagina usada para medir. Foto com a mesa em volta nao encaixa.
 
 ## [2026-12-30] - Perguntas lidas pela tinta
 

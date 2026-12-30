@@ -97,6 +97,8 @@ class PointReason(StrEnum):
     VALUE_NOT_FOUND = "VALUE_NOT_FOUND"
     ILLEGIBLE = "ILLEGIBLE"
     PAGE_MISSING = "PAGE_MISSING"
+    PAGE_NOT_ALIGNED = "PAGE_NOT_ALIGNED"
+    OUTSIDE_PAGE = "OUTSIDE_PAGE"
 
 
 class FallbackReason(StrEnum):

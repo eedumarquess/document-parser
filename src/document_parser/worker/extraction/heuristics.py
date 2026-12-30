@@ -161,17 +161,17 @@ def assess_quality(
     confidence -= len(warnings) * 0.05
     if any(target.is_critical for target in unresolved):
         confidence -= 0.08
-    measured = [page.ocr.confidence for page in pages if page.ocr.word_confidences is not None]
+    measured = [page.ocr.confidence for page in pages if page.ocr.words is not None]
     if measured:
         confidence = min(confidence, sum(measured) / len(measured))
     return max(0.1, round(confidence, 2)), warnings
 
 
 def has_doubtful_words(page: PageExtraction) -> bool:
-    words = page.ocr.word_confidences
+    words = page.ocr.words
     if not words:
         return False
-    return sum(word < _LOW_WORD_CONFIDENCE for word in words) / len(words) > _MAX_LOW_WORD_SHARE
+    return sum(word.confidence < _LOW_WORD_CONFIDENCE for word in words) / len(words) > _MAX_LOW_WORD_SHARE
 
 
 def _relevant_targets(targets: Sequence[FallbackTarget]) -> list[FallbackTarget]:
