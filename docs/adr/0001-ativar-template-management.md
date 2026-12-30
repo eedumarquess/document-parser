@@ -1,6 +1,6 @@
 # ADR 0001: Ativar o contexto Template Management
 
-- Status: aceito (aprovado pelo Eduardo em 2026-12-18)
+- Status: aceito (aprovado pelo Eduardo em 2026-12-18). O [ADR 0004](0004-template-dirige-a-leitura.md) muda os itens 5 e 7
 - Data: 2026-12-17
 
 ## Contexto

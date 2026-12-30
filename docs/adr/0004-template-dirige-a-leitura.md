@@ -1,0 +1,38 @@
+# ADR 0004: O template dirige a leitura
+
+- Status: decidido com o Eduardo em 2026-12-30, ainda não implementado
+- Muda o [ADR 0001](0001-ativar-template-management.md) nos itens 5 (checkboxes por rótulo) e 7 (chave de compatibilidade)
+
+No ADR 0001, o template só separava valores de um texto já lido, e por isso ficava fora da chave de compatibilidade. Isso não funciona em formulários: nas fichas de teste, nenhum campo foi achado. O template passa a mandar na leitura: define as etapas e a ordem delas, os pontos de interesse e os motores de cada um. Os termos estão no [glossário](../../GLOSSARY.md).
+
+## Decisões
+
+1. **O template é escolhido no envio.** Sem escolha, a leitura é a de hoje. Em três das sete fichas, o texto lido não bastava para descobrir o template.
+2. **Template e versão entram na chave de compatibilidade**, só quando escolhidos no envio. Sem isso, corrigir um template devolveria o resultado antigo.
+3. **A nova tentativa automática mantém a versão do envio. O reprocessamento usa a publicada no momento.**
+4. **A ordem das etapas vem do template.** Cada etapa declara do que precisa, e uma ordem impossível é recusada ao salvar.
+5. **O motor é escolhido por ponto de interesse, com motores reserva**, acionados só em caso de dúvida.
+6. **Leitura de modelo de visão é sempre dúvida.** Um modelo pode inventar um valor convincente. A consequência é que ficha com letra de mão termina em `PARTIAL`.
+7. **Página que não encaixa no template não é lida.** É melhor devolver "não lido" que um valor do lugar errado.
+8. **`checkboxes` sai do template e dá lugar a perguntas.** Eles só funcionavam com marcadores de teste no texto.
+
+## O que foi medido
+
+Protótipo de 2026-12-29, na primeira página de sete fichas fictícias com gabarito. As fichas são geradas por computador: letra de gente e foto de verdade não foram medidas.
+
+| O que foi lido | Template atual | Por posição, com motor por ponto |
+| --- | --- | --- |
+| Perguntas, pela tinta em cada opção | 0 de 42 | 40 de 42 |
+| Campos impressos, 2 fichas boas | 0 de 12 | 7 a 9 de 12 |
+| Campos impressos, 5 fichas com ruído | 0 de 30 | 0 de 30 |
+| Campos à mão | 0 de 28 | 0 de 28 |
+
+- Tratar como dúvida a pergunta com mais de uma opção marcada, ou nenhuma, deu 29 certas, 13 em dúvida e nenhuma errada sem aviso. O limite de tinta foi escolhido nas mesmas fichas.
+- Alinhar a página pelos rótulos impressos levou as perguntas de 38 para 40. Em três fichas, porém, o OCR achou no máximo quatro rótulos.
+- Limpar o ruído antes do OCR ajudou em três fichas e piorou outras duas. Nenhum modelo de visão foi testado ainda.
+
+## Alternativas descartadas
+
+- **Ordem fixa das etapas, no código:** mais simples, mas o projeto foi pensado para trocar etapas por documento.
+- **Descobrir o template antes de ler:** falha justamente nos documentos ruins.
+- **Uma versão nova do template para um formulário redesenhado:** publicar aposenta a versão anterior, e os formulários antigos deixariam de ser lidos. Layout novo é template novo.

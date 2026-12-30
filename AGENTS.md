@@ -73,3 +73,13 @@ Testes opcionais:
 - Atualize `docs/changelog.md` quando houver mudanca relevante de comportamento, arquitetura ou operacao.
 - Prefira testes focados na camada alterada antes da suite completa.
 - Nao assuma worktree limpo; confira `git status --short --branch` antes de editar.
+
+## Agent skills
+
+### Issue tracker
+
+Issues e specs ficam nas issues do GitHub deste repositorio, pela CLI `gh`. Ver `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: um `GLOSSARY.md` + `docs/adr/` na raiz. Ver `docs/agents/domain.md`.

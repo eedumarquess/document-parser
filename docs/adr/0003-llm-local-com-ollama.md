@@ -1,6 +1,6 @@
 # ADR 0003: LLM local com Ollama
 
-- Status: em andamento. Só a etapa 1 do [plano](../plano-ollama.md) foi feita.
+- Status: em andamento. Só a etapa 1 foi feita; o modelo local entra como motor, conforme o [ADR 0004](0004-template-dirige-a-leitura.md).
 - Data: 2026-12-29
 
 ## Etapa 1: confiança verdadeira
@@ -19,7 +19,7 @@ saía como `COMPLETED`.
    confiança alta.
 4. **Só Pillow.** A detecção agrupa manchas com tamanho de letra que estão lado a lado. Não foi
    preciso NumPy nem OpenCV.
-5. **Os avisos deixam o resultado `PARTIAL` e não acionam o LLM.** Isso é da etapa 3.
+5. **Os avisos deixam o resultado `PARTIAL` e não acionam o LLM.** Isso depende do motor de visão.
 
 ### O que foi medido
 
