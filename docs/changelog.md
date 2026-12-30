@@ -4,6 +4,18 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2026-12-29] - Confianca real do OCR
+
+### Changed
+
+- A confianca de `PDF` e imagem passa a ser a media das palavras do Tesseract, no lugar do valor fixo.
+- Dois avisos novos deixam o resultado `PARTIAL`: `OCR_LOW_CONFIDENCE` (muitas palavras duvidosas) e `OCR_UNREAD_CONTENT` (tinta na pagina onde o OCR nao achou texto). Documentos que antes saiam `COMPLETED` podem sair `PARTIAL`. Criterios e limites: [ADR 0003](adr/0003-llm-local-com-ollama.md).
+
+### Technical Notes
+
+- O Tesseract agora grava texto e TSV em arquivos, numa unica execucao.
+- A chave de compatibilidade nao mudou. Um documento processado antes desta versao devolve o resultado antigo ate ele expirar; use `forceReprocess=true`.
+
 ## [2026-12-25] - OCR de imagens
 
 ### Fixed

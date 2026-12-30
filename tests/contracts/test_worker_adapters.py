@@ -3,17 +3,18 @@
 import asyncio
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import httpx
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from document_parser.infrastructure.native_tools import CommandOutput, PopplerPdfTools, TesseractOcrTools
 from document_parser.kernel.errors import FatalFailureError
 from document_parser.worker.bootstrap import template_mode_from_env, worker_from_env
 from document_parser.worker.extraction.fallback import resolve_fallbacks
+from document_parser.worker.extraction.heuristics import assess_quality
 from document_parser.worker.extraction.model import (
     LlmRequest,
     LlmResponse,
@@ -44,7 +45,12 @@ class FakeTools:
             for number in (10, 2):
                 Path(f"{args[-1]}-{number}.png").write_bytes(f"page {number}".encode())
             return CommandOutput("", "")
-        return CommandOutput(" texto lido \n", "aviso")
+        result = Path(args[1])
+        result.with_suffix(".txt").write_text(" texto lido \n\f", encoding="utf-8")
+        rows = ["level\tleft\ttop\twidth\theight\tconf\ttext", "4\t0\t0\t9\t9\t-1\t", "5\t0\t0\t9\t9\t95\t "]
+        rows += ["5\t1\t1\t4\t4\t96.4\ttexto", "5\t6\t1\t3\t4\t40\tlido"]
+        result.with_suffix(".tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+        return CommandOutput("", "aviso")
 
 
 async def test_pdf_pages_are_rendered_and_read_by_the_native_tools() -> None:
@@ -54,9 +60,17 @@ async def test_pdf_pages_are_rendered_and_read_by_the_native_tools() -> None:
         (1, b"page 2", ""),
         (2, b"page 10", ""),
     ]
-    ocr = await DocumentOcrEngine(TesseractOcrTools(tools)).extract(pages[0])
-    assert (ocr.text, ocr.confidence) == ("texto lido", 0.9)
-    assert ocr.raw_payload == {"provider": "tesseract", "language": "por", "stderr": "aviso"}
+    page = RenderedPage(1, image=encoded(Image.new("L", (40, 40), 255), "PNG"))
+    ocr = await DocumentOcrEngine(TesseractOcrTools(tools)).extract(page)
+    assert (ocr.text, ocr.confidence) == ("texto lido", 0.68)
+    assert (ocr.word_confidences, ocr.unread_lines) == ((0.96, 0.4), 0)
+    assert ocr.raw_payload == {
+        "provider": "tesseract",
+        "language": "por",
+        "stderr": "aviso",
+        "wordCount": 2,
+        "unreadLines": 0,
+    }
 
 
 def encoded(image: Image.Image, image_format: str, *, orientation: int | None = None) -> bytes:
@@ -358,7 +372,8 @@ async def test_native_tools_read_a_real_pdf() -> None:
     assert await PopplerPdfTools().count_pages(content) == 1
     [rendered] = await DocumentPageRenderer().render("application/pdf", content, 1)
     ocr = await DocumentOcrEngine().extract(rendered)
-    assert ocr.confidence == 0.9
+    assert ocr.confidence > 0.9
+    assert ocr.unread_lines == 0
     assert "FlateDecode" not in ocr.text
 
 
@@ -374,8 +389,52 @@ async def test_native_tools_read_a_real_photo(orientation: int | None) -> None:
         "image/jpeg", encoded(photo, "JPEG", orientation=orientation), 1
     )
     ocr = await DocumentOcrEngine().extract(rendered)
+    assert ocr.unread_lines == 0
     words = set(expected.text.split())
     assert len(words & set(ocr.text.split())) > 0.9 * len(words)
+
+
+def printed_page() -> Image.Image:
+    lines = [
+        "Relatorio de atendimento da clinica",
+        "Paciente Maria Teste da Silva com 42 anos",
+        "Queixa principal de dor de cabeca ha tres dias",
+        "Medicamento em uso Dipirona 500 mg de 8 em 8 horas",
+        "Conduta com repouso e retorno em uma semana",
+        "Sem alergias conhecidas a medicamentos",
+    ]
+    image = Image.new("L", (1240, 1754), 255)
+    draw = ImageDraw.Draw(image)
+    for index, line in enumerate(lines):
+        draw.text((90, 120 + index * 70), line, fill=0, font=ImageFont.load_default(30))
+    return image
+
+
+def faded(image: Image.Image) -> Image.Image:
+    """The last three lines too light for Tesseract, the first three untouched."""
+    result = image.copy()
+    box = (0, 320, 1240, 560)
+    result.paste(image.crop(box).point(lambda value: 195 if value < 160 else value), box[:2])
+    return result
+
+
+@pytest.mark.native_pdf
+@pytest.mark.parametrize(
+    ("damage", "warnings"),
+    [
+        (lambda image: image, []),
+        (lambda image: image.filter(ImageFilter.GaussianBlur(3)), ["OCR_LOW_CONFIDENCE"]),
+        (faded, ["OCR_UNREAD_CONTENT"]),
+    ],
+    ids=["clean", "blurred", "faded"],
+)
+async def test_real_ocr_tells_when_a_page_was_not_fully_read(
+    damage: Callable[[Image.Image], Image.Image], warnings: list[str]
+) -> None:
+    page = RenderedPage(1, image=encoded(damage(printed_page()), "PNG"))
+    ocr = await DocumentOcrEngine().extract(page)
+    extraction = PageExtraction(page, ocr, ocr.text, [])
+    assert assess_quality([extraction], [], ocr.text)[1] == warnings
 
 
 @pytest.mark.native_pdf

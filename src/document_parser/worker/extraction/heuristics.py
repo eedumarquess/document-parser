@@ -9,6 +9,10 @@ from .model import FallbackTarget, Finding, FindingKind, LocatorType, PageExtrac
 from .text import ILLEGIBLE, readable_source_text
 
 _PAGE_CONFIDENCE_THRESHOLD = 0.45
+# A page is doubtful when more than this share of its words is below this confidence.
+# Measured: clean pages and photos stay at 4% or less, blurred or small ones start at 15% (ADR 0003).
+_LOW_WORD_CONFIDENCE = 0.6
+_MAX_LOW_WORD_SHARE = 0.1
 
 _FINDING_PATTERNS: tuple[tuple[FindingKind, str, str], ...] = (
     ("HANDWRITING", "handwriting", r"\[\[HANDWRITING:(?P<text>[^\]]+)\]\]"),
@@ -146,6 +150,8 @@ def assess_quality(
             target.warning == ExtractionWarning.LLM_FALLBACK_UNAVAILABLE for target in relevant
         ),
         ExtractionWarning.PARTIAL_TARGET_RECOVERY: 0 < len(unresolved) < len(relevant),
+        ExtractionWarning.OCR_LOW_CONFIDENCE: any(_has_doubtful_words(page) for page in pages),
+        ExtractionWarning.OCR_UNREAD_CONTENT: any(page.ocr.unread_lines > 0 for page in pages),
     }
     warnings: list[str] = [warning.value for warning, applies in conditions.items() if applies]
 
@@ -155,7 +161,17 @@ def assess_quality(
     confidence -= len(warnings) * 0.05
     if any(target.is_critical for target in unresolved):
         confidence -= 0.08
+    measured = [page.ocr.confidence for page in pages if page.ocr.word_confidences is not None]
+    if measured:
+        confidence = min(confidence, sum(measured) / len(measured))
     return max(0.1, round(confidence, 2)), warnings
+
+
+def _has_doubtful_words(page: PageExtraction) -> bool:
+    words = page.ocr.word_confidences
+    if not words:
+        return False
+    return sum(word < _LOW_WORD_CONFIDENCE for word in words) / len(words) > _MAX_LOW_WORD_SHARE
 
 
 def _relevant_targets(targets: Sequence[FallbackTarget]) -> list[FallbackTarget]:

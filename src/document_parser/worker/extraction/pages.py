@@ -43,7 +43,13 @@ class DocumentOcrEngine:
         if page.image is None:
             return read_marked_text(page.source_text)
         recognized = await self._ocr_tools.recognize(page.image)
-        return OcrText(recognized.text, recognized.confidence_score, recognized.raw_payload)
+        return OcrText(
+            recognized.text,
+            recognized.confidence_score,
+            recognized.raw_payload,
+            recognized.word_confidences,
+            recognized.unread_lines,
+        )
 
 
 def read_marked_text(source_text: str) -> OcrText:
