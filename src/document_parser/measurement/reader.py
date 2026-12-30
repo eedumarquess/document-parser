@@ -4,9 +4,11 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 
+from ..api.submission import ensure_acceptable
 from ..infrastructure.dependencies import Dependencies
+from ..infrastructure.native_tools import PopplerPdfTools
 from ..kernel.constants import DEFAULT_OUTPUT_VERSION, DEFAULT_PIPELINE_VERSION, Role
-from ..kernel.errors import ApplicationError, ValidationError
+from ..kernel.errors import ApplicationError, ValidationError, error_message
 from ..kernel.observability import InMemoryLogging, InMemoryMetrics, InMemoryTracing, Observability
 from ..kernel.records import AuditActor, JobRequestedMessage, PointReading, TemplateChoice
 from ..kernel.serialization import iso, utc_now
@@ -16,6 +18,7 @@ from ..templates.template import TemplateDefinition, create_template, save_draft
 from ..worker.bootstrap import WorkerOptions, build_template_reading
 from ..worker.context import ProcessingContext
 from ..worker.extraction.model import OcrEngine, OcrText, PageRenderer, RenderedPage
+from ..worker.extraction.pages import PDF_MIME_TYPE
 
 _CHOICE = TemplateChoice(template_id="template-measured", template_version=1)
 
@@ -41,7 +44,7 @@ class ReadDocument:
     timing: Timing
     failure: str | None = None
     opened: bool = True
-    """False when no page could be seen, because the file or an external program is broken."""
+    """False when no page could be seen: the file is refused or broken, or an external program failed."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +61,8 @@ class _TimedRenderer:
 
 @dataclass(slots=True)
 class _TimedOcr:
+    """Also counts the pages, to tell a document that was read from one that did not even open."""
+
     ocr: OcrEngine
     timing: Timing
     pages: int = 0
@@ -100,8 +105,10 @@ class DocumentReader:
         )
         started = time.perf_counter()
         try:
+            await _ensure_the_api_would_accept(mime_type, content)
+            started = time.perf_counter()
             outcome = await reading.read(_CHOICE, _context(name, mime_type, content), content)
-        except ApplicationError as error:
+        except Exception as error:  # like the worker: any error fails this document, not the others
             timing.total = _since(started)
             return ReadDocument({}, timing, _describe(error), opened=ocr.pages > 0)
         timing.total = _since(started)
@@ -113,8 +120,15 @@ def _since(started: float) -> float:
     return (time.perf_counter() - started) * 1000
 
 
-def _describe(error: ApplicationError) -> str:
+async def _ensure_the_api_would_accept(mime_type: str, content: bytes) -> None:
+    pages = await PopplerPdfTools().count_pages(content) if mime_type == PDF_MIME_TYPE else 1
+    ensure_acceptable(mime_type=mime_type, file_size_bytes=len(content), page_count=pages)
+
+
+def _describe(error: Exception) -> str:
     """The message and, when an external program failed, what it said."""
+    if not isinstance(error, ApplicationError):
+        return error_message(error, type(error).__name__)
     details = error.metadata or {}
     cause = str(details.get("stderr") or details.get("cause") or "").strip()
     return f"{error.message}: {cause.splitlines()[-1]}" if cause else error.message

@@ -46,15 +46,27 @@ async def measure_folder(
     documents = _find_documents(folder)
     result.problems += [f"{name}: sem gabarito, não foi lido" for name in documents if name not in answer_key]
     result.problems += [
-        f"{name}: está no gabarito, mas não na pasta" for name in answer_key if name not in documents
+        f"{name}: formato não aceito"
+        if (folder / name).exists()
+        else f"{name}: está no gabarito, mas não na pasta"
+        for name in answer_key
+        if name not in documents
     ]
+    # Before reading anything: a mistake in the key stops the command, and reading takes minutes.
+    answers = {
+        name: {
+            point.key: found[0]
+            for point in points
+            if (found := answer_key[name].find(names.get(point.key, point.key)))
+        }
+        for name in documents
+        if name in answer_key
+    }
 
     without_answer = {point.key: 0 for point in points}
-    for name, path in documents.items():
-        if name not in answer_key:
-            continue
+    for name, known in answers.items():
         on_document(name)
-        answers = {point.key: answer_key[name].find(names.get(point.key, point.key)) for point in points}
+        path = documents[name]
         document = await reader.read(name, _MIME_TYPES[path.suffix.lower()], path.read_bytes())
         if document.failure is not None:
             result.problems.append(f"{name}: {document.failure}")
@@ -63,10 +75,10 @@ async def measure_folder(
             continue
         result.timings[name] = document.timing
         for point in points:
-            if not answers[point.key]:
+            if point.key not in known:
                 without_answer[point.key] += 1
                 continue
-            [answer] = answers[point.key]
+            answer = known[point.key]
             result.points.append(compare(name, point, answer, document.points.get(point.key)))
             if mistake := unexpected_answer(point, answer):
                 result.problems.append(f"{name}, {point.key}: {mistake}")
@@ -79,4 +91,8 @@ async def measure_folder(
 
 
 def _find_documents(folder: Path) -> dict[str, Path]:
-    return {path.name: path for path in sorted(folder.iterdir()) if path.suffix.lower() in _MIME_TYPES}
+    return {
+        path.name: path
+        for path in sorted(folder.iterdir())
+        if path.is_file() and path.suffix.lower() in _MIME_TYPES
+    }

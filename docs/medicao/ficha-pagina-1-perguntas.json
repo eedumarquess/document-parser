@@ -1,0 +1,50 @@
+{
+  "name": "Ficha clínica fictícia, página 1",
+  "draft": {
+    "fields": [
+      {"key": "funcionario", "label": "Funcionário (Código / Nome)", "type": "TEXT", "required": true},
+      {"key": "cargo", "label": "Cargo", "type": "TEXT", "required": true},
+      {"key": "sexo", "label": "Sexo", "type": "TEXT", "required": true},
+      {"key": "idade", "label": "Idade", "type": "NUMBER", "required": true},
+      {"key": "nascimento", "label": "Nascimento", "type": "DATE", "required": true},
+      {"key": "admissao", "label": "Admissão", "type": "DATE", "required": true},
+      {"key": "data_ficha", "label": "Data Ficha", "type": "DATE", "required": true},
+      {"key": "medico", "label": "Médico(a)/", "type": "TEXT", "required": true},
+      {"key": "temperatura", "label": "Temperatura", "type": "NUMBER", "required": true},
+      {"key": "peso", "label": "Peso (Kg)", "type": "NUMBER", "required": true}
+    ],
+    "questions": [
+      {"key": "atividade_fisica", "label": "Em seu tempo livre, quanto tempo de atividade física você pratica por semana?", "required": true, "options": [
+        {"value": "Não pratico", "position": {"page": 1, "box": [0.0594, 0.4525, 0.0948, 0.463]}},
+        {"value": "Até 150min", "position": {"page": 1, "box": [0.2793, 0.453, 0.3147, 0.4635]}},
+        {"value": "150min ou mais", "position": {"page": 1, "box": [0.0594, 0.467, 0.0948, 0.4775]}}
+      ]},
+      {"key": "frutas_hortalicas", "label": "Quantas porções de frutas e hortaliças você consome por dia?", "required": true, "options": [
+        {"value": "Não consumo", "position": {"page": 1, "box": [0.5092, 0.454, 0.5446, 0.4645]}},
+        {"value": "1 - 4 porções", "position": {"page": 1, "box": [0.7277, 0.455, 0.7631, 0.4655]}},
+        {"value": "5 ou mais porções", "position": {"page": 1, "box": [0.5092, 0.469, 0.5446, 0.4795]}}
+      ]},
+      {"key": "alcool_5_doses_30_dias", "label": "Nos últimos 30 dias, você consumiu 5 ou mais doses de bebidas alcoólicas em uma única ocasião?", "required": true, "options": [
+        {"value": "Não", "position": {"page": 1, "box": [0.0587, 0.535, 0.0941, 0.5455]}},
+        {"value": "Sim", "position": {"page": 1, "box": [0.2786, 0.536, 0.314, 0.5465]}}
+      ]},
+      {"key": "sono", "label": "Atualmente, como você classificaria o seu sono?", "required": true, "options": [
+        {"value": "Muito bom", "position": {"page": 1, "box": [0.5085, 0.5275, 0.5438, 0.538]}},
+        {"value": "Bom", "position": {"page": 1, "box": [0.727, 0.5285, 0.7624, 0.539]}},
+        {"value": "Regular", "position": {"page": 1, "box": [0.5085, 0.5425, 0.5438, 0.553]}},
+        {"value": "Ruim", "position": {"page": 1, "box": [0.727, 0.5435, 0.7624, 0.554]}},
+        {"value": "Muito ruim", "position": {"page": 1, "box": [0.5085, 0.557, 0.5438, 0.5675]}},
+        {"value": "Não Sabe", "position": {"page": 1, "box": [0.727, 0.558, 0.7624, 0.5685]}}
+      ]},
+      {"key": "checkup_12_meses", "label": "Nos últimos 12 meses, você realizou algum check-up ou exame preventivo?", "required": true, "options": [
+        {"value": "Não", "position": {"page": 1, "box": [0.058, 0.591, 0.0934, 0.6015]}},
+        {"value": "Sim", "position": {"page": 1, "box": [0.2779, 0.592, 0.3133, 0.6025]}}
+      ]},
+      {"key": "fuma", "label": "Atualmente, você fuma (ainda que eventualmente)?", "required": true, "options": [
+        {"value": "Não, nunca fumei", "position": {"page": 1, "box": [0.5078, 0.593, 0.5431, 0.6035]}},
+        {"value": "Não, parei de fumar", "position": {"page": 1, "box": [0.7263, 0.594, 0.7617, 0.6045]}},
+        {"value": "Sim", "position": {"page": 1, "box": [0.5078, 0.6075, 0.5431, 0.618]}}
+      ]}
+    ]
+  }
+}

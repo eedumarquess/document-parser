@@ -293,7 +293,7 @@ O relatório mostra o total e o detalhe por motor, por ponto e por documento:
 | `certos` | O sistema deu como certo, e bate com o gabarito |
 | `em dúvida` | O sistema pediu para conferir |
 | `não lidos` | O sistema não conseguiu ler |
-| `errados sem aviso` | O sistema deu como certo, mas está errado. É o número que precisa ser zero |
+| `errados sem aviso` | O sistema deu como certo, em vez de em dúvida, mas está errado. É o número que precisa ser zero |
 | `tempo/doc` | Tempo médio por documento. O OCR lê a página inteira de uma vez, então os campos não têm tempo próprio |
 
 **No gabarito:**
@@ -303,7 +303,7 @@ O relatório mostra o total e o detalhe por motor, por ponto e por documento:
 - Datas e números podem estar escritos de outro jeito. Textos precisam ser iguais, com acentos e maiúsculas.
 - Se um nome for diferente da chave, crie um `nomes.json` como `{ "paciente": "impresso.nome" }` e acrescente `--nomes /medir/nomes.json` no fim do comando.
 
-O fim do relatório lista o que não deu para comparar, como um documento sem gabarito. O relatório mostra valores lidos dos documentos: cuidado ao compartilhar.
+O fim do relatório lista o que não deu para comparar, como um documento sem gabarito, e respostas do gabarito que não combinam com o template. Confira essas primeiro: um erro no gabarito também aparece como `errados sem aviso`. O relatório mostra valores lidos dos documentos: cuidado ao compartilhar.
 
 ## Seus dados
 

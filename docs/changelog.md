@@ -14,7 +14,7 @@ O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de con
 ### Technical Notes
 
 - A leitura e a do worker: os dois a montam com `build_template_reading`.
-- Um documento que o sistema terminaria em `FAILED` conta como nao lido. Um que nem abriu fica fora dos numeros, e o comando termina com codigo `1`.
+- Um documento que o sistema terminaria em `FAILED` conta como nao lido. Um que a API recusaria, ou que nem abriu, fica fora dos numeros, e o comando termina com codigo `1`.
 - Linha de base nas sete fichas ficticias, 16 pontos da primeira pagina de cada, sem alinhamento:
 
 | Template | Certos | Em duvida | Nao lidos | Errados sem aviso |
@@ -22,7 +22,9 @@ O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de con
 | So campos por rotulo, como no ADR 0004 | 0 | 0 | 112 | 0 |
 | Com as 6 perguntas por posicao | 14 | 26 | 70 | 2 |
 
-- As fichas nao estao no repositorio.
+- Os dois errados sao da ficha 05, perguntas obrigatorias lidas como em branco. O sistema so avisou `REQUIRED_BLANK`, sem marcar duvida.
+- As fichas nao estao no repositorio. Os dois templates estao em `docs/medicao/`.
+- Abrir as paginas com o `pdftoppm` leva mais tempo que o OCR: cerca de 70% do tempo de cada ficha no Windows.
 
 ## [2026-12-30] - Perguntas lidas pela tinta
 

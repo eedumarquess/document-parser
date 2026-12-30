@@ -28,8 +28,9 @@ class ComparedPoint:
     key: str
     engine: str
     outcome: Outcome
-    expected: str
+    answer: str
     read: str
+    warnings: tuple[str, ...] = ()
 
 
 def planned_engine(point: Point) -> str:
@@ -45,8 +46,9 @@ def compare(document: str, point: Point, answer: object, reading: PointReading |
         key=point.key,
         engine=engine or planned_engine(point),
         outcome=_outcome(point, answer, reading),
-        expected=_show(as_texts(answer)),
+        answer=_show(as_texts(answer)),
         read=_show(as_texts(None if reading is None else reading.value)),
+        warnings=() if reading is None else tuple(reading.warnings),
     )
 
 
@@ -61,14 +63,21 @@ def _outcome(point: Point, answer: object, reading: PointReading | None) -> Outc
 
 
 def _comparable(point: Point, value: object) -> object:
-    texts = as_texts(value)
     if isinstance(point, QuestionDefinition):
-        return frozenset(fold_for_matching(text) for text in texts)
-    if isinstance(value, (int, float)) and point.type == "NUMBER":
+        return frozenset(fold_for_matching(text) for text in as_texts(value))
+    parsed = _field_value(point, value)
+    return _one_text(value) if parsed is None else parsed
+
+
+def _field_value(field: FieldDefinition, value: object) -> str | int | float | None:
+    """None when the value is not of the type of the field."""
+    if isinstance(value, (int, float)) and field.type == "NUMBER":
         return value
-    text = unicodedata.normalize("NFC", " ".join(" ".join(texts).split()))
-    parsed = parse_field_value(point.type, text)
-    return text if parsed is None else parsed
+    return parse_field_value(field.type, _one_text(value))
+
+
+def _one_text(value: object) -> str:
+    return unicodedata.normalize("NFC", " ".join(" ".join(as_texts(value)).split()))
 
 
 def unexpected_answer(point: Point, answer: object) -> str | None:
@@ -78,7 +87,7 @@ def unexpected_answer(point: Point, answer: object) -> str | None:
         options = {fold_for_matching(option.value) for option in point.options}
         unknown = [text for text in texts if fold_for_matching(text) not in options]
         return f"{_show(unknown)} não é opção da pergunta no template" if unknown else None
-    if not texts or isinstance(answer, (int, float)) or parse_field_value(point.type, texts[0]) is not None:
+    if not texts or _field_value(point, answer) is not None:
         return None
     return f"{_show(texts)} não é {'uma data' if point.type == 'DATE' else 'um número'}"
 

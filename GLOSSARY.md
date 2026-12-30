@@ -57,8 +57,8 @@ _Avoid_: em branco, faltando
 
 **Gabarito**:
 O que cada documento de teste realmente diz, usado para conferir a leitura.
-_Avoid_: resultado esperado, golden
+_Avoid_: resultado esperado
 
 **Errado sem aviso**:
-Leitura entregue como certa que não bate com o **Gabarito**. É o erro mais grave, porque ninguém é avisado para conferir.
+Leitura entregue como certa que não bate com o **Gabarito**. É o erro mais grave, porque o sistema não a apresenta como **Dúvida**.
 _Avoid_: dúvida, falha

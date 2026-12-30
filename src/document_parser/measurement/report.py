@@ -42,13 +42,15 @@ def render(result: Measurement) -> str:
     wrong = [point for point in result.points if point.outcome is Outcome.WRONG_WITHOUT_WARNING]
     if wrong:
         lines += ["", "Errados sem aviso"]
-        lines += [
-            f"  {point.document}, {point.key}: gabarito {point.expected}, lido {point.read}"
-            for point in wrong
-        ]
+        lines += [f"  {_describe(point)}" for point in wrong]
     if result.problems:
         lines += ["", "Atenção", *(f"  {problem}" for problem in result.problems)]
     return "\n".join(lines)
+
+
+def _describe(point: ComparedPoint) -> str:
+    warnings = f" ({', '.join(point.warnings)})" if point.warnings else ""
+    return f"{point.document}, {point.key}: gabarito {point.answer}, lido {point.read}{warnings}"
 
 
 def _average(result: Measurement, documents: int) -> tuple[dict[str, float], dict[str, float]]:

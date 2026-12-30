@@ -7,8 +7,10 @@ from typing import Any
 
 import pytest
 
+from document_parser.infrastructure.native_tools import PopplerPdfTools
 from document_parser.measurement.__main__ import main
 from document_parser.worker.bootstrap import WorkerOptions
+from document_parser.worker.extraction.model import OcrText, RenderedPage
 
 from .test_questions import FixedOcr, draw_page, png, question
 
@@ -143,11 +145,13 @@ def test_what_cannot_be_compared_is_pointed_out_and_the_rest_goes_on(measure: Me
             "a.png": png(draw_page({"fuma": ["Sim"]})),
             "quebrado.png": b"not an image",
             "sem.png": png(draw_page({})),
+            "foto.tif": b"",
         },
         [
             {"arquivo": "a.png", "fuma": "Talvez"},
             {"arquivo": "quebrado.png", "fuma": "Sim", "sono": "Sim"},
             {"arquivo": "sumiu.pdf", "fuma": "Sim"},
+            {"arquivo": "foto.tif", "fuma": "Sim"},
         ],
         questions=[question("fuma"), question("sono")],
     )
@@ -157,11 +161,71 @@ def test_what_cannot_be_compared_is_pointed_out_and_the_rest_goes_on(measure: Me
     for problem in (
         "sem.png: sem gabarito, não foi lido",
         "sumiu.pdf: está no gabarito, mas não na pasta",
+        "foto.tif: formato não aceito",
         "quebrado.png: Image is not a valid PNG or JPEG",
         "a.png, fuma: Talvez não é opção da pergunta no template",
         "sono: sem gabarito em 1 de 1 documentos",
     ):
         assert problem in report
+
+
+class BreaksOnTheFirst(FixedOcr):
+    """Something no one expected, like a page too big for the memory."""
+
+    async def extract(self, page: RenderedPage) -> OcrText:
+        if self.text:
+            self.text = ""
+            raise MemoryError("page too big")
+        return await super().extract(page)
+
+
+def test_unexpected_error_does_not_lose_the_other_documents(measure: Measure) -> None:
+    page = png(draw_page({"fuma": ["Sim"]}))
+    code, report = measure(
+        {"a.png": page, "b.png": page},
+        [{"arquivo": "a.png", "fuma": "Sim"}, {"arquivo": "b.png", "fuma": "Sim"}],
+        questions=[question("fuma")],
+        ocr=BreaksOnTheFirst(),
+    )
+    assert code == 1
+    assert counts(report, "Por documento") == {"b.png": ["1", "0", "0", "0"]}
+    assert "a.png: page too big" in report
+
+
+def test_document_the_api_would_refuse_is_not_measured(
+    measure: Measure, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def eleven(*_: Any) -> int:
+        return 11
+
+    monkeypatch.setattr(PopplerPdfTools, "count_pages", eleven)
+    code, report = measure(
+        {"a.pdf": b"%PDF"}, [{"arquivo": "a.pdf", "fuma": "Sim"}], questions=[question("fuma")]
+    )
+    assert code == 1
+    assert "a.pdf: Document exceeds 10 page limit" in report
+
+
+def test_wrong_blank_shows_the_warning_it_had(measure: Measure) -> None:
+    _, report = measure(
+        {"a.png": png(draw_page({}))},
+        [{"arquivo": "a.png", "fuma": "Sim"}],
+        questions=[question("fuma", required=True)],
+    )
+    assert "a.png, fuma: gabarito Sim, lido em branco (REQUIRED_BLANK)" in report
+
+
+@pytest.mark.parametrize(
+    ("answer", "problem"), [(2002, "2002 não é uma data"), ("31/02/2002", "não é uma data")]
+)
+def test_answer_that_is_not_of_the_type_of_the_field(measure: Measure, answer: Any, problem: str) -> None:
+    _, report = measure(
+        {"a.png": png(draw_page({}))},
+        [{"arquivo": "a.png", "nascimento": answer}],
+        fields=FIELDS,
+        ocr=FixedOcr(TEXT),
+    )
+    assert problem in report
 
 
 def test_document_the_system_would_fail_counts_as_unread(measure: Measure) -> None:
