@@ -17,6 +17,7 @@ REQUIRED_BLANK = "REQUIRED_BLANK"
 
 @dataclass(frozen=True, slots=True)
 class PageText:
+    number: int
     text: str
     confidence: float
     doubtful: bool
@@ -25,24 +26,32 @@ class PageText:
     """False when the page did not fit the template: nothing in it is read."""
 
 
-def read_labelled_fields(pages: Sequence[PageText], definition: TemplateDefinition) -> list[PointReading]:
-    """Fields in the form "Label: value". The first page that has the label with a value wins."""
+def read_labelled_fields(
+    pages: Sequence[PageText], definition: TemplateDefinition
+) -> list[tuple[PointReading, PageText | None]]:
+    """Fields in the form "Label: value", with the page of each one.
+
+    The first page that has the label with a value wins.
+    """
     found: dict[str, tuple[TemplateFieldValue, PageText]] = {}
     for page in sorted(pages, key=lambda page: not page.fits):  # a page that fits goes first
         for value in extract_template_values(page.text, definition).fields:
             if value.status != "MISSING":
                 found.setdefault(value.key, (value, page))
     return [
-        _field_point(*found[field.key])
+        (_field_point(*found[field.key]), found[field.key][1])
         if field.key in found
-        else PointReading(
-            key=field.key,
-            label=field.label,
-            kind="FIELD",
-            required=field.required,
-            status="UNREAD",
-            warnings=[],
-            reason=PointReason.VALUE_NOT_FOUND,
+        else (
+            PointReading(
+                key=field.key,
+                label=field.label,
+                kind="FIELD",
+                required=field.required,
+                status="UNREAD",
+                warnings=[],
+                reason=PointReason.VALUE_NOT_FOUND,
+            ),
+            None,
         )
         for field in definition.fields
     ]

@@ -1,7 +1,7 @@
 """Puts the worker together: from the environment, or from explicit dependencies in the tests."""
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Protocol, cast
 
@@ -26,6 +26,7 @@ from .failure_recovery import WORKER_OWNER_SERVICE, FailureRecovery
 from .llm.local import LocalHeuristicLlm
 from .llm.remote import ExecutionLimits, RemoteLlm, provider_from_env
 from .process_job import ProcessJobMessage
+from .reading.crops import PointCrops
 from .reading.ink import InkEngine
 from .reading.template_reading import TemplateReading
 from .template_stage import TemplateClassificationMode, TemplateClassificationStage
@@ -76,7 +77,7 @@ def _page_reader(options: WorkerOptions, observability: Observability) -> PageRe
 def build_template_reading(
     deps: Dependencies, options: WorkerOptions, observability: Observability
 ) -> TemplateReading:
-    """Also used by the measurement, which has to read exactly like the worker."""
+    """Also used by the measurement, which has to read exactly like the worker, but keeps no image."""
     return TemplateReading(
         _page_reader(options, observability),
         ChosenTemplates(deps.templates, deps.clock),
@@ -93,6 +94,10 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
     extraction = options.extraction or OcrLlmPipeline(pages, options.llm, observability)
     classification = TemplateClassificationStage(
         DocumentClassifier(deps.templates, deps.clock), options.template_mode, observability.metrics
+    )
+    template_reading = replace(
+        build_template_reading(deps, options, observability),
+        crops=PointCrops(deps.storage, deps.clock, observability),
     )
 
     async def postpone_publication(record: OutboxRecord, message: str) -> None:
@@ -119,7 +124,7 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
                 storage=deps.storage,
                 extraction=extraction,
                 classification=classification,
-                template_reading=build_template_reading(deps, options, observability),
+                template_reading=template_reading,
             ),
             persister=SuccessPersister(
                 ids=deps.ids,

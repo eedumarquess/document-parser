@@ -66,6 +66,7 @@ class ArtifactType(StrEnum):
     MASKED_TEXT = "MASKED_TEXT"
     LLM_PROMPT = "LLM_PROMPT"
     LLM_RESPONSE = "LLM_RESPONSE"
+    POINT_CROP = "POINT_CROP"
 
 
 class OutboxStatus(StrEnum):

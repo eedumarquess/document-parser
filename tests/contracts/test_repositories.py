@@ -88,6 +88,8 @@ async def test_artifacts_by_job(deps: Dependencies) -> None:
     )
     await deps.artifacts.save_many([artifact, artifact])
     await deps.artifacts.save_many([])
+    assert await deps.artifacts.find_by_id("artifact-1") == artifact
+    assert await deps.artifacts.find_by_id("artifact-404") is None
     assert await deps.artifacts.list_by_job_id("job-1") == [artifact]
 
 
@@ -260,3 +262,11 @@ async def test_original_binaries(deps: Dependencies) -> None:
     await deps.storage.delete(reference)
     with pytest.raises(NotFoundError, match="Stored binary not found"):
         await deps.storage.read(reference)
+
+
+async def test_images_of_points(deps: Dependencies) -> None:
+    await deps.storage.store_crop(job_id="job-1", name="fuma", content=b"first attempt")
+    reference = await deps.storage.store_crop(job_id="job-1", name="fuma", content=b"png")
+    other = await deps.storage.store_crop(job_id="job-2", name="fuma", content=b"other")
+    assert await deps.storage.read(reference) == b"png"
+    assert await deps.storage.read(other) == b"other"

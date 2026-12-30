@@ -3,12 +3,13 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, File, Form, UploadFile
+from starlette.responses import Response
 
 from ...kernel.constants import DEFAULT_REQUESTED_MODE, JobStatus
 from ...kernel.errors import ValidationError
 from ...kernel.serialization import Record
 from ..bootstrap import Api
-from ..responses import JobResponse, ResultResponse, SubmitAndWaitResponse
+from ..responses import POINT_CROP_PATH, JobResponse, ResultResponse, SubmitAndWaitResponse
 from ..submission import Submission, UploadedFile
 from ..submit_and_wait import SubmitDocumentAndWait
 from .rendering import JsonResponse
@@ -90,6 +91,19 @@ def jobs_router(api: Api) -> APIRouter:
     )
     async def get_result(jobId: str, context: Context) -> JsonResponse:
         return JsonResponse(await api.get_result.execute(jobId, context))
+
+    @router.get(
+        POINT_CROP_PATH,
+        tags=["Results"],
+        summary="Open the image of a point that has to be checked",
+        description="The link is in `cropUrl`, in the points of the result. The image is kept for 30 days.",
+        response_class=Response,
+        responses={200: {"content": {"image/png": {}}, "description": "PNG with the piece of the page"}},
+    )
+    async def get_point_crop(jobId: str, pointKey: str, context: Context) -> Response:
+        image = await api.get_point_crop.execute(jobId, pointKey, context)
+        # The browser must not keep a copy: it would outlive the retention and skip the audit.
+        return Response(image.content, media_type=image.mime_type, headers={"cache-control": "no-store"})
 
     @router.post(
         "/v1/parsing/jobs/{jobId}/reprocess",

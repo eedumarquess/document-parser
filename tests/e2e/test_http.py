@@ -46,6 +46,7 @@ async def test_openapi_documents_every_public_route(server: Server) -> None:
         "/v1/parsing/jobs",
         "/v1/parsing/jobs/{jobId}",
         "/v1/parsing/jobs/{jobId}/result",
+        "/v1/parsing/jobs/{jobId}/points/{pointKey}/crop",
         "/v1/parsing/jobs/{jobId}/reprocess",
         "/v1/parsing/dead-letters/{dlqEventId}/replay",
         "/v1/ops/jobs/{jobId}/context",

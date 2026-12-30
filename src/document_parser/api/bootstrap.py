@@ -12,6 +12,7 @@ from ..processing.outbox import DispatcherIdentity, OutboxDispatcher
 from ..templates.use_cases import ChosenTemplates, DocumentClassifier, TemplateAdministration
 from .operational_context import GetOperationalContext
 from .operations import OperationRecorder, UnexpectedErrorLog
+from .point_crops import GetPointCrop
 from .publication import ORCHESTRATOR_OWNER_SERVICE, PublicationFailure, PublicationQueue
 from .queries import GetJobStatus, GetProcessingResult
 from .reprocessing import DerivedJobs, ReplayDeadLetter, ReprocessDocument
@@ -35,6 +36,7 @@ class Api:
     submit_and_wait: SubmitDocumentAndWait | None
     get_status: GetJobStatus
     get_result: GetProcessingResult
+    get_point_crop: GetPointCrop
     get_context: GetOperationalContext
     reprocess: ReprocessDocument
     replay: ReplayDeadLetter
@@ -87,6 +89,15 @@ def build_api(deps: Dependencies, options: ApiOptions | None = None) -> Api:
         submit_and_wait=submit_and_wait,
         get_status=get_status,
         get_result=get_result,
+        get_point_crop=GetPointCrop(
+            clock=deps.clock,
+            jobs=deps.jobs,
+            results=deps.results,
+            artifacts=deps.artifacts,
+            storage=deps.storage,
+            audit=audit,
+            operations=operations,
+        ),
         get_context=GetOperationalContext(
             clock=deps.clock,
             jobs=deps.jobs,

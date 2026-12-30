@@ -38,6 +38,7 @@ Modo padrao local: `memory`.
 - Uma duvida nunca sai como certa: qualquer aviso de motor deixa o ponto `DOUBTFUL`, com `reason`. Pergunta sem marca so e "em branco" quando o miolo de todas as opcoes esta limpo.
 - Com a etapa `align`, pagina que nao encaixa nao e lida (`PAGE_NOT_ALIGNED`), nem os campos por rotulo. Os limites de `worker/reading/alignment.py` foram medidos nas fichas: nao afrouxe sem medir o erro nas posicoes lidas.
 - Motores implementam `ReadingEngine` (`worker/reading/engine.py`). Nomes e parametros aceitos ficam em `templates/engines.py` e sao validados ao salvar o template.
+- Imagem de ponto (`POINT_CROP`, `worker/reading/crops.py`) mostra dado de saude e nao pode ser mascarada: so sai pela rota da API, que audita cada abertura. Nunca exponha bucket, chave ou conteudo em erro, log ou contexto operacional. Falha ao guardar nao derruba a leitura.
 - Regra de template fica em `templates`; API e worker so ligam (`/v1/templates` e `templateId` na API, `TemplateReading` e `TemplateClassificationStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
 - `ProcessingResult` persistido e terminal so para `COMPLETED` ou `PARTIAL`.
 - `PDF` nao deve ser tratado como texto UTF-8. A API conta paginas com `pdfinfo`; o worker renderiza com `pdftoppm` e faz OCR com `tesseract`.
