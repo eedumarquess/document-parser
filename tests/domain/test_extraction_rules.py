@@ -30,11 +30,17 @@ MARKED = (
 
 
 def page(
-    text: str, confidence: float = 0.94, *, number: int = 1, source: str | None = None
+    text: str,
+    confidence: float = 0.94,
+    *,
+    number: int = 1,
+    source: str | None = None,
+    words: tuple[float, ...] | None = None,
+    unread_lines: int = 0,
 ) -> PageExtraction:
     return PageExtraction(
         page=RenderedPage(number, source_text=text if source is None else source),
-        ocr=OcrText(text, confidence, {}),
+        ocr=OcrText(text, confidence, {}, words, unread_lines),
         normalized_text=text,
         findings=detect_findings(number, text),
     )
@@ -146,6 +152,25 @@ class TestQuality:
             target("DOCUMENT", page_number=None, resolved_text="ok"),
         ):
             assert assess_quality([], [recovered, inside], "ok") == (0.97, [])
+
+    @pytest.mark.parametrize(
+        ("words", "warnings"),
+        [
+            ((0.95,) * 9 + (0.59,), []),
+            ((0.95,) * 8 + (0.59,) * 2, ["OCR_LOW_CONFIDENCE"]),
+            ((0.6,) * 10, []),
+        ],
+    )
+    def test_too_many_doubtful_words(self, words: tuple[float, ...], warnings: list[str]) -> None:
+        assert assess_quality([page("texto", words=words)], [], "texto")[1] == warnings
+
+    def test_ink_that_was_not_read(self) -> None:
+        pages = [page("texto", words=(0.95,)), page("texto", number=2, words=(0.95,), unread_lines=1)]
+        assert assess_quality(pages, [], "texto")[1] == ["OCR_UNREAD_CONTENT"]
+
+    def test_confidence_is_never_above_what_the_ocr_measured(self) -> None:
+        pages = [page("texto", 0.4, words=(0.4,)), page("texto", 0.6, number=2, words=(0.6,))]
+        assert assess_quality(pages, [], "texto") == (0.5, ["OCR_LOW_CONFIDENCE"])
 
     def test_confidence_has_a_floor(self) -> None:
         pages = [page("", 0.0, number=number) for number in range(1, 11)]

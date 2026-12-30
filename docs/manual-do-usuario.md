@@ -22,7 +22,7 @@ Tudo roda no seu computador. Este manual usa só o navegador e um terminal.
 | --- | --- |
 | PDF com texto impresso, inclusive escaneado | Sim |
 | Foto ou imagem (PNG, JPEG) com texto impresso | Sim, se estiver nítida e em pé. Cada imagem conta como uma página |
-| Letra de mão | Não. O texto pode sair errado, sem aviso |
+| Letra de mão | Não. O resultado costuma sair `PARTIAL`, mas um erro ainda pode passar sem aviso |
 | Quadradinhos marcados à caneta | Não são reconhecidos |
 
 Limites: até 10 páginas e 50 MB por arquivo, em português.
@@ -89,14 +89,18 @@ python -m uv run python scripts/smoke.py C:\caminho\arquivo.pdf
 | Campo | O que quer dizer |
 | --- | --- |
 | `payload` | O texto do documento. As páginas são separadas por uma linha em branco |
-| `status` | `COMPLETED`: leu tudo. `PARTIAL`: há texto, mas falta algo; veja `warnings` |
+| `status` | `COMPLETED`: nenhum sinal de problema. `PARTIAL`: há texto, mas pode faltar ou estar errado; veja `warnings` |
 | `warnings` | O motivo de um `PARTIAL` |
-| `confidence` | Não use para medir a qualidade: fica em 0,95 sempre que todas as páginas têm texto, certo ou errado |
+| `confidence` | O quanto o OCR confia no que leu, de 0 a 1. Não conta o que ele pulou, e um valor alto não garante que esteja certo |
 | `templateMatch` | Os campos separados, se você ligou os [templates](#separar-os-campos-com-um-template) |
 
 Os avisos que podem aparecer:
 
 - **`ILLEGIBLE_CONTENT`**: uma página não tem texto legível. No lugar dela aparece `[ilegivel]`.
+- **`OCR_LOW_CONFIDENCE`**: muitas palavras foram lidas com dúvida. Compare o texto com o original ou envie um arquivo mais nítido.
+- **`OCR_UNREAD_CONTENT`**: há algo escrito ou desenhado que não virou texto. Procure no original o que ficou de fora. Assinaturas, carimbos e logotipos também podem causar este aviso.
+
+Um documento enviado antes destes dois avisos existirem devolve o resultado antigo. Para ler de novo, envie com `forceReprocess=true`.
 - **`TEMPLATE_REQUIRED_FIELD_MISSING`**: faltou um campo obrigatório do template, ou o valor dele é inválido.
 
 Enquanto o documento não termina, o andamento é `PUBLISH_PENDING` ou `QUEUED` (na fila) e depois `PROCESSING` (lendo). Se terminar em `FAILED`, veja a próxima seção.

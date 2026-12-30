@@ -1,6 +1,7 @@
 """Poppler (pdfinfo, pdftoppm) and Tesseract, called as external programs."""
 
 import asyncio
+import csv
 import os
 import re
 import subprocess
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from ..kernel.errors import FatalFailureError
 from ..kernel.records import Metadata
+from .unread_ink import Box, count_unread_lines
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +94,11 @@ def _page_number(image: Path) -> int:
 class RecognizedText:
     text: str
     confidence_score: float
+    """Mean confidence of the words, from 0 to 1."""
     raw_payload: Metadata
+    word_confidences: tuple[float, ...] = ()
+    unread_lines: int = 0
+    """Lines of ink on the page without any word."""
 
 
 class TesseractOcrTools:
@@ -103,12 +109,51 @@ class TesseractOcrTools:
 
     async def recognize(self, image: bytes) -> RecognizedText:
         def recognize(path: Path) -> RecognizedText:
-            output = self._run(self._binary, [str(path), "stdout", "-l", self._language])
-            text = output.stdout.strip()
+            result = path.with_name("output")
+            output = self._run(
+                self._binary,
+                [
+                    str(path),
+                    str(result),
+                    "-l",
+                    self._language,
+                    # One run writes the text and, per word, its confidence and position.
+                    "-c",
+                    "tessedit_create_txt=1",
+                    "-c",
+                    "tessedit_create_tsv=1",
+                ],
+            )
+            text = result.with_suffix(".txt").read_text(encoding="utf-8", errors="replace").strip()
+            words = _read_words(result.with_suffix(".tsv"))
+            confidences = tuple(confidence for confidence, _ in words)
+            confidence = round(sum(confidences) / len(confidences), 2) if text and confidences else 0.12
+            unread_lines = count_unread_lines(path, [box for _, box in words])
             return RecognizedText(
                 text=text,
-                confidence_score=0.9 if text else 0.12,
-                raw_payload={"provider": "tesseract", "language": self._language, "stderr": output.stderr},
+                confidence_score=confidence,
+                raw_payload={
+                    "provider": "tesseract",
+                    "language": self._language,
+                    "stderr": output.stderr,
+                    "wordCount": len(words),
+                    "unreadLines": unread_lines,
+                },
+                word_confidences=confidences,
+                unread_lines=unread_lines,
             )
 
         return await _with_temporary_file(image, ".png", recognize)
+
+
+def _read_words(tsv: Path) -> list[tuple[float, Box]]:
+    """Confidence (0 to 1) and box of each word. Blank entries are layout blocks, not words."""
+    with tsv.open(encoding="utf-8", errors="replace", newline="") as source:
+        return [
+            (
+                round(float(row["conf"]) / 100, 2),
+                (int(row["left"]), int(row["top"]), int(row["width"]), int(row["height"])),
+            )
+            for row in csv.DictReader(source, delimiter="\t", quoting=csv.QUOTE_NONE)
+            if row["level"] == "5" and (row["text"] or "").strip()
+        ]

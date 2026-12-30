@@ -71,7 +71,7 @@ flowchart LR
 
 1. A API valida tipo, tamanho (50 MB) e número de páginas (10), calcula o hash e guarda o original.
 2. Documento, job, tentativa e mensagem são gravados na mesma transação (*transactional outbox*). Um dispatcher publica a mensagem na fila.
-3. O worker renderiza as páginas, faz o OCR e avalia a qualidade. Os trechos que a pipeline marca como duvidosos vão para o LLM, com e-mails, telefones e CPFs mascarados (veja as limitações acima).
+3. O worker renderiza as páginas, faz o OCR e avalia a qualidade: palavras duvidosas ou tinta sem texto deixam o resultado `PARTIAL`. Os trechos que a pipeline marca como duvidosos vão para o LLM, com e-mails, telefones e CPFs mascarados (veja as limitações acima).
 4. O resultado termina como `COMPLETED` ou `PARTIAL` (com `warnings`). Falhas transitórias são repetidas. As definitivas viram dead letters, que podem ser reprocessadas.
 5. O mesmo documento, com as mesmas versões e modo, reaproveita o resultado anterior. `forceReprocess=true` ignora o reaproveitamento.
 

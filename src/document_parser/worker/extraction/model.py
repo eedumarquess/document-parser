@@ -27,6 +27,9 @@ class OcrText:
     text: str
     confidence: float
     raw_payload: Metadata
+    word_confidences: tuple[float, ...] | None = None
+    """None for text sources, where nothing is measured."""
+    unread_lines: int = 0
 
 
 @dataclass(frozen=True, slots=True)

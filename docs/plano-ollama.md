@@ -1,6 +1,6 @@
 # Plano: LLM local com Ollama
 
-- Status: proposta, aguardando aprovação do Eduardo
+- Status: etapa 1 feita em 2026-12-29 ([ADR 0003](adr/0003-llm-local-com-ollama.md)); etapas 2 a 4 aguardando aprovação do Eduardo
 - Data: 2026-12-25
 
 ## Objetivo
