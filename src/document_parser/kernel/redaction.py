@@ -21,7 +21,7 @@ _OPERATIONAL_KEYS = (
     "reusedResult retrySourceAttemptId reasonCode errorCode hash warnings missingResources contextIssue "
     "mismatches rule expected actual publishAttempts availableAt leaseOwner leaseExpiresAt publishedAt "
     "createdAt updatedAt retentionUntil acceptedAt queuedAt startedAt finishedAt "
-    "template templateId templateVersion"
+    "template templateId templateVersion pointKey"
 )
 _FREE_TEXT_KEYS = (
     "reason errorMessage lastError message description details note notes comment comments input output "

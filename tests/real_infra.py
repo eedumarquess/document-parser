@@ -20,6 +20,15 @@ def mongo_client() -> AsyncMongoClient[dict[str, Any]]:
     return AsyncMongoClient(os.environ["MONGODB_URI"])
 
 
+def minio_client() -> Minio:
+    return Minio(
+        endpoint=f"{os.environ['MINIO_ENDPOINT']}:{os.environ['MINIO_PORT']}",
+        access_key=os.environ["MINIO_ACCESS_KEY"],
+        secret_key=os.environ["MINIO_SECRET_KEY"],
+        secure=False,
+    )
+
+
 async def take_message(name: str, timeout_seconds: float = 10) -> bytes:
     """Waits for one message, removing it from the queue."""
     async with (
@@ -45,16 +54,13 @@ async def remove_real_data() -> None:
         retries = [retry_queue_name(main, attempt) for attempt in range(1, MAX_RETRY_ATTEMPTS + 1)]
         for name in (main, dead_letter_queue_name(main), *retries):
             await channel.queue_delete(name)
-    await asyncio.to_thread(_remove_bucket, os.environ["MINIO_BUCKET_ORIGINALS"])
+    originals = os.environ["MINIO_BUCKET_ORIGINALS"]
+    for bucket in (originals, f"{originals}-crops"):
+        await asyncio.to_thread(_remove_bucket, bucket)
 
 
 def _remove_bucket(bucket: str) -> None:
-    client = Minio(
-        endpoint=f"{os.environ['MINIO_ENDPOINT']}:{os.environ['MINIO_PORT']}",
-        access_key=os.environ["MINIO_ACCESS_KEY"],
-        secret_key=os.environ["MINIO_SECRET_KEY"],
-        secure=False,
-    )
+    client = minio_client()
     if client.bucket_exists(bucket_name=bucket):
         for item in client.list_objects(bucket_name=bucket, recursive=True):
             client.remove_object(bucket_name=bucket, object_name=item.object_name or "")

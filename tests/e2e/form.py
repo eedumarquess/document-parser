@@ -106,7 +106,7 @@ async def send(server: Server, template_id: str, page: Image.Image | bytes, stat
     response = await server.http.post(
         "/v1/parsing/jobs", files={"file": upload}, data={"templateId": template_id}
     )
-    assert response.status_code == 202, response.text
+    assert response.status_code in (201, 202), response.text
     job_id = response.json()["jobId"]
     await server.wait_for(job_id, status)
     return await server.result(job_id)

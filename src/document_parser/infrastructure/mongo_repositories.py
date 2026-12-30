@@ -182,6 +182,10 @@ class MongoArtifactRepository:
             session=self._collection.session,
         )
 
+    async def find_by_id(self, artifact_id: str) -> ArtifactRecord | None:
+        stored = await self._collection.find_one({"artifactId": artifact_id})
+        return None if stored is None else ArtifactRecord.model_validate(stored)
+
     async def list_by_job_id(self, job_id: str) -> list[ArtifactRecord]:
         stored = await self._collection.find({"jobId": job_id}, [("pageNumber", 1), ("createdAt", 1)])
         return [ArtifactRecord.model_validate(item) for item in stored]

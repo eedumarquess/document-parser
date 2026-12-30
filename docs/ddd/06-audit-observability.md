@@ -98,6 +98,7 @@ Eventos gravados:
 - `PROCESSING_JOB_QUEUEING_FAILED`
 - `JOB_STATUS_QUERIED`
 - `RESULT_QUERIED`
+- `POINT_CROP_VIEWED`
 - `JOB_REPROCESSING_REQUESTED`
 - `DEAD_LETTER_REPLAY_REQUESTED`
 - `DEAD_LETTER_REPLAY_COMPLETED`
@@ -120,6 +121,7 @@ Eventos gravados:
 - Quando ha reaproveitamento por compatibilidade, o sistema gera `COMPATIBLE_RESULT_REUSED`.
 - Consulta de status gera `JOB_STATUS_QUERIED`.
 - Consulta de resultado final gera `RESULT_QUERIED`.
+- Abertura da imagem de um ponto gera `POINT_CROP_VIEWED`, com quem abriu e o `pointKey`. Sem o registro, a imagem nao e entregue.
 - Consulta do contexto operacional gera `JOB_OPERATIONAL_CONTEXT_QUERIED`.
 - Reprocessamento manual gera `JOB_REPROCESSING_REQUESTED`.
 - Conclusao bem-sucedida do worker gera `PROCESSING_COMPLETED`.
@@ -288,7 +290,7 @@ O `kernel/retention.py` implementa hoje:
 - `180 dias` para `dead_letter_events`
 - `90 dias` para `processing_results`
 - `90 dias` para `page_artifacts` do tipo `OCR_JSON`
-- `30 dias` para os demais `page_artifacts`
+- `30 dias` para os demais `page_artifacts`, inclusive as imagens de pontos, que tambem somem do storage
 - `30 dias` para `telemetry_events`
 
 Os adapters Mongo criam indices TTL para as colecoes com `retentionUntil`.

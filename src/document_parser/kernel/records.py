@@ -110,6 +110,8 @@ class PointReading(Record):
     engine: str | None = None
     warnings: list[str]
     reason: PointReason | None = None
+    crop_artifact_id: str | None = None
+    """Image to check a point that is not certain. The API turns it into a link."""
 
 
 class PointSummary(Record):

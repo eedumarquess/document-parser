@@ -107,7 +107,7 @@ A `compatibilityKey` e `hash + requestedMode + pipelineVersion + outputVersion`,
 
 Indices sugeridos: `resultId` unico, `jobId`, `documentId`, `status`, `compatibilityKey + createdAt`, `pipelineVersion`, `createdAt`.
 
-Cada item de `templateMatch.points[]` tem `key`, `label`, `kind` (`FIELD`, `QUESTION`), `required`, `status` (`CERTAIN`, `DOUBTFUL`, `UNREAD`), `blank`, `value?`, `rawValue?`, `candidates?`, `confidence?`, `engine?`, `warnings[]` e `reason?`. `summary` tem `total`, `certain`, `doubtful` e `unread`.
+Cada item de `templateMatch.points[]` tem `key`, `label`, `kind` (`FIELD`, `QUESTION`), `required`, `status` (`CERTAIN`, `DOUBTFUL`, `UNREAD`), `blank`, `value?`, `rawValue?`, `candidates?`, `confidence?`, `engine?`, `warnings[]`, `reason?` e `cropArtifactId?` (a imagem do ponto em `page_artifacts`; a API devolve `cropUrl` no lugar). `summary` tem `total`, `certain`, `doubtful` e `unread`.
 
 ## `page_artifacts`
 
@@ -118,7 +118,7 @@ Cada item de `templateMatch.points[]` tem `key`, `label`, `kind` (`FIELD`, `QUES
 | `documentId` | `string` | Sim | Documento relacionado |
 | `jobId` | `string` | Sim | Job relacionado |
 | `pageNumber` | `number` | Nao | Pagina de origem |
-| `artifactType` | `string` | Sim | Ex.: `RENDERED_IMAGE`, `OCR_JSON`, `MASKED_TEXT` |
+| `artifactType` | `string` | Sim | Ex.: `RENDERED_IMAGE`, `OCR_JSON`, `MASKED_TEXT`, `POINT_CROP` |
 | `storageBucket` | `string` | Sim | Bucket do artefato |
 | `storageObjectKey` | `string` | Sim | Chave do objeto no storage |
 | `storageVersionId` | `string` | Nao | Versao do objeto |
@@ -129,6 +129,8 @@ Cada item de `templateMatch.points[]` tem `key`, `label`, `kind` (`FIELD`, `QUES
 | `createdAt` | `date` | Sim | Data de criacao |
 
 Indices sugeridos: `artifactId` unico, `documentId`, `jobId + createdAt`, `pageNumber`, `artifactType`, TTL em `retentionUntil`.
+
+`POINT_CROP` e a imagem de um ponto em duvida ou nao lido. O arquivo fica no bucket `<MINIO_BUCKET_ORIGINALS>-crops`, que apaga cada objeto depois de 30 dias, o mesmo prazo do registro.
 
 ## `audit_events`
 
