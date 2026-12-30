@@ -20,7 +20,8 @@ _OPERATIONAL_KEYS = (
     "attemptNumber confidence latencyMs totalLatencyMs fileSizeBytes pageCount mimeType forceReprocess "
     "reusedResult retrySourceAttemptId reasonCode errorCode hash warnings missingResources contextIssue "
     "mismatches rule expected actual publishAttempts availableAt leaseOwner leaseExpiresAt publishedAt "
-    "createdAt updatedAt retentionUntil acceptedAt queuedAt startedAt finishedAt"
+    "createdAt updatedAt retentionUntil acceptedAt queuedAt startedAt finishedAt "
+    "template templateId templateVersion"
 )
 _FREE_TEXT_KEYS = (
     "reason errorMessage lastError message description details note notes comment comments input output "

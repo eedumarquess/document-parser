@@ -5,7 +5,7 @@ from datetime import datetime
 
 from ..kernel.constants import DEFAULT_PRIORITY, AttemptStatus, ErrorCode, JobStatus
 from ..kernel.errors import ValidationError
-from ..kernel.records import AuditActor, Metadata, ProcessingOutcome
+from ..kernel.records import AuditActor, Metadata, ProcessingOutcome, TemplateChoice
 from ..kernel.serialization import iso
 from .models import AttemptRecord, DeadLetterRecord, IngestionTransition, JobRecord, ResultRecord
 
@@ -47,6 +47,7 @@ def create_submission_job(
     output_version: str,
     requested_by: AuditActor,
     force_reprocess: bool,
+    template: TemplateChoice | None,
     now: datetime,
 ) -> JobRecord:
     return JobRecord(
@@ -60,6 +61,7 @@ def create_submission_job(
         reused_result=False,
         pipeline_version=pipeline_version,
         output_version=output_version,
+        template=template,
         accepted_at=now,
         requested_by=requested_by,
         warnings=[],
@@ -70,7 +72,13 @@ def create_submission_job(
 
 
 def create_reprocessing_job(
-    *, job_id: str, original: JobRecord, queue_name: str, requested_by: AuditActor, now: datetime
+    *,
+    job_id: str,
+    original: JobRecord,
+    queue_name: str,
+    requested_by: AuditActor,
+    template: TemplateChoice | None,
+    now: datetime,
 ) -> JobRecord:
     """New job for a document that was already submitted (reprocess or dead letter replay)."""
     received = create_submission_job(
@@ -82,6 +90,7 @@ def create_reprocessing_job(
         output_version=original.output_version,
         requested_by=requested_by,
         force_reprocess=True,
+        template=template,
         now=now,
     )
     return received.evolve(
@@ -149,6 +158,7 @@ def create_deduplicated_job(
     pipeline_version: str,
     output_version: str,
     requested_by: AuditActor,
+    template: TemplateChoice | None,
     compatible_result: ResultRecord,
     now: datetime,
 ) -> JobRecord:
@@ -162,6 +172,7 @@ def create_deduplicated_job(
         output_version=output_version,
         requested_by=requested_by,
         force_reprocess=False,
+        template=template,
         now=now,
     )
     stored = mark_job_stored(mark_job_validated(received, now), now)

@@ -142,6 +142,7 @@ def received_job(
         output_version=DEFAULT_OUTPUT_VERSION,
         requested_by=OWNER,
         force_reprocess=force_reprocess,
+        template=None,
         now=NOW,
     )
 

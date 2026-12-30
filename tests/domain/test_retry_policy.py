@@ -1,3 +1,5 @@
+from functools import partial
+
 import pytest
 
 from document_parser.kernel.constants import ErrorCode
@@ -7,6 +9,7 @@ from document_parser.kernel.errors import (
     TimeoutFailureError,
     TransientFailureError,
 )
+from document_parser.kernel.records import TemplateChoice
 from document_parser.processing.compatibility_key import build_compatibility_key
 from document_parser.processing.retry_policy import (
     MoveToDeadLetter,
@@ -44,7 +47,13 @@ def test_fatal_or_exhausted_failures_go_to_the_dead_letter_queue() -> None:
 
 
 def test_compatibility_key_format() -> None:
-    key = build_compatibility_key(
-        hash="sha256:abc", requested_mode="STANDARD", pipeline_version="git-sha", output_version="1.0.0"
+    build_key = partial(
+        build_compatibility_key,
+        hash="sha256:abc",
+        requested_mode="STANDARD",
+        pipeline_version="git-sha",
+        output_version="1.0.0",
     )
-    assert key == "sha256:abc:STANDARD:git-sha:1.0.0"
+    assert build_key(template=None) == "sha256:abc:STANDARD:git-sha:1.0.0"
+    choice = TemplateChoice(template_id="template-1", template_version=2)
+    assert build_key(template=choice) == "sha256:abc:STANDARD:git-sha:1.0.0:template-1:2"

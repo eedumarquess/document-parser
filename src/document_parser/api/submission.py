@@ -14,6 +14,7 @@ from ..kernel.constants import (
     MAX_PAGES,
 )
 from ..kernel.errors import ValidationError
+from ..kernel.records import TemplateChoice
 from ..kernel.retention import original_retention_until, result_retention_until
 from ..processing.compatibility_key import build_compatibility_key
 from ..processing.lifecycle import (
@@ -33,9 +34,10 @@ from ..processing.ports import (
     ResultRepository,
     UnitOfWork,
 )
+from ..templates.use_cases import ChosenTemplates
 from .authorization import ensure_can_submit
 from .operations import Operation, OperationRecorder, RequestContext
-from .publication import PublicationQueue
+from .publication import PublicationQueue, template_metadata
 from .responses import JobResponse
 
 _PDF = "application/pdf"
@@ -63,6 +65,7 @@ class Submission:
     file: UploadedFile
     requested_mode: str
     force_reprocess: bool
+    template_id: str | None = None
 
 
 def ensure_acceptable(*, mime_type: str, file_size_bytes: int, page_count: int) -> None:
@@ -83,6 +86,7 @@ class SubmitDocument:
     documents: DocumentRepository
     jobs: JobRepository
     results: ResultRepository
+    templates: ChosenTemplates
     queue: PublicationQueue
     unit_of_work: UnitOfWork
     audit: AuditRecorder
@@ -98,6 +102,8 @@ class SubmitDocument:
             file = submission.file
             if not file.content:
                 raise ValidationError("Uploaded file cannot be empty")
+            template_id = submission.template_id
+            template = None if template_id is None else await self.templates.choose(template_id)
             page_count = max(1, await self.count_pdf_pages(file.content)) if file.mime_type == _PDF else 1
             ensure_acceptable(
                 mime_type=file.mime_type, file_size_bytes=len(file.content), page_count=page_count
@@ -106,14 +112,14 @@ class SubmitDocument:
             now = self.clock.now()
             document_hash = f"sha256:{hashlib.sha256(file.content).hexdigest()}"
             existing = await self.documents.find_by_hash(document_hash)
-            compatible = await self._find_compatible_result(submission, document_hash)
+            compatible = await self._find_compatible_result(submission, document_hash, template)
             if compatible is not None:
                 document_id = compatible.document_id if existing is None else existing.document_id
-                return await self._reuse(compatible, document_id, context, now)
-            return await self._accept(submission, existing, document_hash, page_count, context, now)
+                return await self._reuse(compatible, document_id, template, context, now)
+            return await self._accept(submission, template, existing, document_hash, page_count, context, now)
 
     async def _find_compatible_result(
-        self, submission: Submission, document_hash: str
+        self, submission: Submission, document_hash: str, template: TemplateChoice | None
     ) -> ResultRecord | None:
         if submission.force_reprocess:
             return None
@@ -123,11 +129,17 @@ class SubmitDocument:
                 requested_mode=submission.requested_mode,
                 pipeline_version=DEFAULT_PIPELINE_VERSION,
                 output_version=DEFAULT_OUTPUT_VERSION,
+                template=template,
             )
         )
 
     async def _reuse(
-        self, compatible: ResultRecord, document_id: str, context: RequestContext, now: datetime
+        self,
+        compatible: ResultRecord,
+        document_id: str,
+        template: TemplateChoice | None,
+        context: RequestContext,
+        now: datetime,
     ) -> JobResponse:
         """The new job is born finished, with its own copy of the result."""
         job = create_deduplicated_job(
@@ -138,6 +150,7 @@ class SubmitDocument:
             pipeline_version=compatible.pipeline_version,
             output_version=compatible.output_version,
             requested_by=context.actor,
+            template=template,
             compatible_result=compatible,
             now=now,
         )
@@ -166,6 +179,7 @@ class SubmitDocument:
                     "jobId": job.job_id,
                     "sourceJobId": job.source_job_id,
                     "sourceResultId": compatible.result_id,
+                    **template_metadata(job),
                 },
                 created_at=now,
             )
@@ -185,6 +199,7 @@ class SubmitDocument:
     async def _accept(
         self,
         submission: Submission,
+        template: TemplateChoice | None,
         existing: DocumentRecord | None,
         document_hash: str,
         page_count: int,
@@ -192,7 +207,7 @@ class SubmitDocument:
         now: datetime,
     ) -> JobResponse:
         document = existing or await self._store(submission.file, document_hash, page_count, now)
-        job = self._new_job(submission, document.document_id, context, now)
+        job = self._new_job(submission, template, document.document_id, context, now)
         attempt = create_pending_attempt(
             attempt_id=self.ids.next("attempt"),
             job_id=job.job_id,
@@ -234,6 +249,7 @@ class SubmitDocument:
                     "jobId": job.job_id,
                     "requestedMode": submission.requested_mode,
                     "forceReprocess": submission.force_reprocess,
+                    **template_metadata(job),
                 },
                 created_at=now,
             )
@@ -281,7 +297,12 @@ class SubmitDocument:
         )
 
     def _new_job(
-        self, submission: Submission, document_id: str, context: RequestContext, now: datetime
+        self,
+        submission: Submission,
+        template: TemplateChoice | None,
+        document_id: str,
+        context: RequestContext,
+        now: datetime,
     ) -> JobRecord:
         received = create_submission_job(
             job_id=self.ids.next("job"),
@@ -292,6 +313,7 @@ class SubmitDocument:
             output_version=DEFAULT_OUTPUT_VERSION,
             requested_by=context.actor,
             force_reprocess=submission.force_reprocess,
+            template=template,
             now=now,
         )
         return mark_job_publish_pending(mark_job_stored(mark_job_validated(received, now), now), now)

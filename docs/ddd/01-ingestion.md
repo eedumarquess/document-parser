@@ -11,7 +11,7 @@ Receber o documento, validar as restricoes de entrada, identificar o binario can
 - Limites: `50 MB` e `10 paginas`
 - O sistema nasce `single-tenant`
 - Documentos com o mesmo `hash` reaproveitam o mesmo `Document`
-- A chave oficial de compatibilidade e `hash + requestedMode + pipelineVersion + outputVersion`
+- A chave oficial de compatibilidade e `hash + requestedMode + pipelineVersion + outputVersion`, mais template e versao quando escolhidos no envio (ADR 0004)
 - Quando existir resultado compativel e `forceReprocess=false`, um novo `ProcessingJob` deve ser criado com `reusedResult=true`
 - `orchestrator-api` e worker compartilham o mesmo banco no MVP
 

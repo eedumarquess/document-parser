@@ -98,13 +98,21 @@ class TemplateCheckboxValue(Record):
     status: Literal["CHECKED", "UNCHECKED", "ILLEGIBLE", "MISSING"]
 
 
-class TemplateMatchSnapshot(Record):
-    """Immutable snapshot of a template classification, stored with the processing result.
+class TemplateChoice(Record):
+    """Template chosen in the submission, with the version published at that moment (ADR 0004)."""
 
-    Produced by the template context; the other contexts only carry it.
+    template_id: str
+    template_version: int
+
+
+class TemplateMatchSnapshot(Record):
+    """Immutable snapshot of what a template read, stored with the processing result.
+
+    SELECTED: the template was chosen in the submission. The other statuses come from the
+    classification of the text. Produced by the template context; the others only carry it.
     """
 
-    status: Literal["MATCHED", "UNKNOWN", "AMBIGUOUS"]
+    status: Literal["SELECTED", "MATCHED", "UNKNOWN", "AMBIGUOUS"]
     reason: Literal["NO_PUBLISHED_TEMPLATES", "NO_TEMPLATE_MATCHED", "TIED_TEMPLATES"] | None = None
     template_id: str | None = None
     template_name: str | None = None

@@ -31,7 +31,9 @@ Modo padrao local: `memory`.
 - O fluxo assincrono usa `queue_publication_outbox`. Na API, jobs aceitos passam por `PUBLISH_PENDING` antes de `QUEUED`; nao publique direto do caso de uso.
 - `x-role` aceita apenas `OWNER` e `OPERATOR`. Header ausente assume `OWNER`. Qualquer outro valor deve retornar `400 VALIDATION_ERROR`.
 - A chave de compatibilidade define o reaproveitamento. Nao duplique essa regra fora de `processing/compatibility_key.py`.
-- Template nunca entra na chave de compatibilidade. Regra de template fica em `templates`; API e worker so ligam (`/v1/templates` na API, `TemplateClassificationStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
+- Template e versao entram na chave de compatibilidade so quando escolhidos no envio (`templateId`, ADR 0004). A classificacao do texto (ADR 0001) nunca entra.
+- O template escolhido fica fixo no job (`JobRecord.template`): o retry le com a versao do envio; reprocessamento e replay usam a publicada no momento. Com ele, a classificacao e o fallback de LLM nao rodam.
+- Regra de template fica em `templates`; API e worker so ligam (`/v1/templates` e `templateId` na API, `TemplateStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
 - `ProcessingResult` persistido e terminal so para `COMPLETED` ou `PARTIAL`.
 - `PDF` nao deve ser tratado como texto UTF-8. A API conta paginas com `pdfinfo`; o worker renderiza com `pdftoppm` e faz OCR com `tesseract`.
 - Nao reintroduza regex em buffer cru para contar paginas nem fallback textual em bytes de `PDF`.

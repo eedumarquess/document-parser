@@ -4,6 +4,28 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2026-12-30] - Template escolhido no envio
+
+### Added
+
+- O envio aceita `templateId` (opcional). O job guarda o template e a versao publicada naquele momento, e o worker separa os campos com eles, sem classificar o texto nem chamar o LLM. Decisoes: [ADR 0004](adr/0004-template-dirige-a-leitura.md).
+- Job e contexto operacional mostram `template` (`templateId` e `templateVersion`). O resultado traz `templateMatch` com o status novo `SELECTED`, sem `score` nem `matchedAnchors`.
+- Template inexistente responde `404`; arquivado ou sem versao publicada, `409`. Nada e gravado.
+
+### Changed
+
+- Template e versao entram na chave de compatibilidade quando escolhidos no envio: publicar uma versao nova provoca outra leitura, sem `forceReprocess`. Sem `templateId`, a chave e a leitura nao mudaram.
+- O retry usa a versao do envio. Reprocessamento e replay usam a publicada no momento, e respondem `409` se o template foi arquivado.
+
+### Fixed
+
+- `templateId` aparecia como `[REDACTED]` nos metadados da auditoria.
+
+### Technical Notes
+
+- Atualize API e worker juntos: um worker antigo ignora o template do job.
+- `TemplateClassificationStage` virou `TemplateStage`.
+
 ## [2026-12-29] - Confianca real do OCR
 
 ### Changed
