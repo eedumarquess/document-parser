@@ -1,0 +1,122 @@
+// Everything the API says in codes or in English, as sentences that tell what to check.
+
+export const JOB_STATUS = {
+  PUBLISH_PENDING: "Na fila",
+  QUEUED: "Na fila",
+  PROCESSING: "Lendo",
+  COMPLETED: "Concluído",
+  PARTIAL: "Concluído, com partes a conferir",
+  FAILED: "Falhou",
+};
+
+export const POINT_STATUS = { CERTAIN: "Certo", DOUBTFUL: "Dúvida", UNREAD: "Não lido" };
+
+/** Fields of a template the system recognized by itself. */
+export const FIELD_STATUS = {
+  FOUND: "Encontrado",
+  MISSING: "Não encontrado",
+  ILLEGIBLE: "Ilegível",
+  INVALID: "Valor inválido",
+};
+
+export const REASONS = {
+  MULTIPLE_MARKS: "Há mais de uma opção marcada, e esta pergunta aceita só uma. Veja na imagem qual delas vale.",
+  UNCLEAR_MARK:
+    "A marca está fraca, encosta no quadrado vizinho ou mudou com a limpeza da imagem. Veja na imagem qual opção foi marcada.",
+  NO_EMPTY_OPTION:
+    "Todas as opções parecem marcadas: a imagem pode estar escura, ou a posição no template pode estar errada. Veja na imagem o que foi marcado.",
+  INVALID_VALUE: "O texto encontrado não é uma data ou um número válido. Confira no papel o que está escrito.",
+  LOW_CONFIDENCE: "A leitura ficou incerta. Compare o valor com o papel, letra por letra.",
+  VALUE_NOT_FOUND: "O rótulo não apareceu no texto, ou estava sem valor. Procure este campo no documento original.",
+  ILLEGIBLE: "Há algo escrito aqui, mas não foi possível ler. Confira no papel o que diz.",
+  PAGE_MISSING: "O documento não tem a página deste ponto. Confira se o arquivo está completo.",
+  PAGE_NOT_ALIGNED:
+    "A página não encaixou no template, e por isso não foi lida. Confira se o template é o certo ou envie uma imagem melhor.",
+  OUTSIDE_PAGE: "Parte deste ponto ficou fora da imagem. Confira se a folha foi cortada no scanner.",
+};
+
+export const WARNINGS = {
+  ILLEGIBLE_CONTENT: "Há um trecho sem texto legível, marcado como [ilegivel]. Veja no original o que está escrito ali.",
+  HANDWRITING_LOW_CONFIDENCE: "Há letra de mão lida com pouca certeza. Compare esses trechos com o original.",
+  AMBIGUOUS_CHECKBOX: "Não ficou claro se um quadrado está marcado. Confira as marcas no original.",
+  LLM_FALLBACK_UNAVAILABLE:
+    "A segunda leitura dos trechos difíceis não estava disponível. Compare o texto com o original.",
+  PARTIAL_TARGET_RECOVERY: "Só uma parte dos trechos difíceis foi recuperada. Compare o texto com o original.",
+  TEMPLATE_REQUIRED_FIELD_MISSING: "Há ponto obrigatório sem resposta. Confira se está vazio no papel ou se não foi lido.",
+  TEMPLATE_MOSTLY_UNREAD: "Menos da metade do que o template pede foi lida. Confira se o template é o certo.",
+  OCR_LOW_CONFIDENCE: "Muitas palavras foram lidas com dúvida. Compare o texto com o original ou envie um arquivo mais nítido.",
+  OCR_UNREAD_CONTENT:
+    "Há algo escrito ou desenhado que não virou texto. Procure no original o que ficou de fora; pode ser só uma assinatura ou um carimbo.",
+  REQUIRED_BLANK: "Está em branco no papel, mas é obrigatório. Confira se faltou preencher.",
+};
+
+/** Why no template was used, when the system tried to recognize the document by itself. */
+export const MATCH_REASONS = {
+  NO_PUBLISHED_TEMPLATES: "Não há template publicado.",
+  NO_TEMPLATE_MATCHED: "Nenhum template combina com este documento. O texto foi lido, mas sem separar os campos.",
+  TIED_TEMPLATES: "Mais de um template combina com este documento, e o sistema não escolheu. Envie de novo escolhendo o template.",
+};
+
+export const ERRORS = {
+  "Unsupported MIME type": "O arquivo não é PDF, JPEG nem PNG.",
+  "File exceeds 50 MB limit": "O arquivo tem mais de 50 MB. Reduza-o ou divida em partes.",
+  "Document exceeds 10 page limit": "O documento tem mais de 10 páginas. Divida-o em partes de até 10.",
+  "Uploaded file cannot be empty": "O arquivo está vazio.",
+  "file is required": "Escolha um arquivo para enviar.",
+  "Native PDF/OCR command failed":
+    "Não foi possível abrir o PDF: ele pode estar corrompido ou ter senha. Abra-o e salve uma cópia sem senha.",
+  "Only OWNER can submit new documents": "O papel Operador só lê. Para enviar, troque o papel para Dono.",
+  "Template not found": "O template escolhido não existe mais. Recarregue a página e escolha outro.",
+  "Template is archived": "O template escolhido foi arquivado. Recarregue a página e escolha outro.",
+  "Template has no published version": "O template escolhido não tem versão publicada. Recarregue a página e escolha outro.",
+  "Processing job not found": "Não há leitura com este código. Confira se ele foi copiado inteiro.",
+  "Processing result not available yet": "O resultado não está disponível. Ele fica guardado por 90 dias.",
+  "This point has no image to check": "Este ponto não tem imagem. Confira no documento original.",
+  "The image of this point no longer exists: it is kept for 30 days":
+    "A imagem não existe mais: ela fica guardada por 30 dias. Para ter outra, envie o documento com “Ler de novo” marcado.",
+  "The image of this point could not be opened": "Não foi possível abrir a imagem agora. Tente de novo em instantes.",
+};
+
+const ERROR_CODES = {
+  VALIDATION_ERROR: "O sistema não aceitou o pedido.",
+  AUTHORIZATION_ERROR: "O papel escolhido não pode fazer isso.",
+  NOT_FOUND: "O que você procura não existe ou não está mais guardado.",
+  CONFLICT: "A situação mudou desde que a página foi aberta. Recarregue e tente de novo.",
+  TRANSIENT_FAILURE: "Um serviço do sistema está fora do ar no momento. Tente de novo em instantes.",
+  TIMEOUT: "O sistema demorou demais para responder. Tente de novo em instantes.",
+  FATAL_FAILURE: "O sistema teve um erro interno.",
+};
+
+/** The sentence for the person, and the original message when there is no translation for it. */
+export function explainError(error) {
+  if (error.status === 0) {
+    return { text: "O sistema não respondeu. Confira sua conexão e se ele está aberto, e tente de novo." };
+  }
+  if (Object.hasOwn(ERRORS, error.message)) return { text: ERRORS[error.message] };
+  const text = ERROR_CODES[error.code] ?? `O sistema respondeu com um erro (${error.status}).`;
+  return { text, original: error.message || undefined };
+}
+
+/** A code created after this page still shows up, instead of disappearing. */
+export function translate(table, code) {
+  return Object.hasOwn(table, code) ? table[code] : `Aviso do sistema: ${code}`;
+}
+
+export function formatDateTime(iso) {
+  return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
+export function formatPercent(fraction) {
+  return `${Math.round(fraction * 100)}%`;
+}
+
+export function plural(count, one, many) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** Numbers with a decimal comma and dates as dd/mm/aaaa. The rest is shown as it was read. */
+export function formatValue(value) {
+  if (typeof value === "number") return String(value).replace(".", ",");
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return date ? `${date[3]}/${date[2]}/${date[1]}` : value;
+}

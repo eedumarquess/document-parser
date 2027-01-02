@@ -4,6 +4,23 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-02] - Interface web: enviar e conferir
+
+### Added
+
+- Interface web em `/`, servida pela API: envia o documento (com template e "Ler de novo"), acompanha a leitura em um endereco por job (`/#/jobs/{jobId}`) e mostra o resultado. Uso: [manual](manual-do-usuario.md#enviar-um-documento).
+- Com template, o resultado comeca pelo placar, pelas duvidas e pelos nao lidos, com o motivo em portugues e a imagem sob demanda. Valor em duvida aparece como sugestao a conferir, e "Em branco" e "Nao lido" ficam separados.
+- Seletor de papel (`OWNER` ou `OPERATOR`), enviado em `x-role`. Nao e seguranca: qualquer pessoa pode trocar.
+
+### Technical Notes
+
+- HTML, CSS e modulos ES em `api/http/web`, sem Node e sem build. Os arquivos entram no wheel e na imagem Docker junto com o pacote.
+- So `/` e `/static` sao novos. Uma montagem na raiz responderia pelas rotas da API, como o `405` de um metodo errado. O endereco de cada tela fica depois do `#`, sem rota no servidor.
+- A `Content-Security-Policy` so aceita a propria origem. Chamadas usam `cache: no-store`, e nada do que foi lido vai para o armazenamento do navegador. O nome do arquivo so fica na memoria da pagina, porque pode ter o nome do paciente.
+- Cada consulta de status e auditada: o intervalo comeca em 2 s, cresce ate 15 s e para no status final ou com a aba escondida. Contexto e imagens nunca sao pedidos sozinhos.
+- A confianca nao aparece nas duvidas: uma pergunta com duas marcas tem 100%, e a duvida pareceria certa.
+- Testes garantem que todo `PointReason`, `ExtractionWarning` e status tem traducao, e que as mensagens de erro traduzidas ainda existem no codigo.
+
 ## [2027-01-02] - Producao com Tailscale e backup
 
 ### Added

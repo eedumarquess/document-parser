@@ -43,12 +43,11 @@ Você precisa do Docker. No Windows, ele pode estar no Docker Desktop ou dentro 
 
    A primeira vez leva alguns minutos. Deixe essa janela aberta.
 
-2. Abra <http://localhost:3000/docs>. É a tela de uso do sistema.
-3. Clique em **`/v1/dev/parsing/jobs/submit-and-wait`** e depois em **Try it out**.
-4. Em **file**, escolha o arquivo [`docs/manual/ficha-exemplo.pdf`](manual/ficha-exemplo.pdf), que tem dados fictícios.
-5. Clique em **Execute**. Em poucos segundos o texto aparece em **Server response**, no campo `payload`.
+2. Abra <http://localhost:3000>. É a tela de uso do sistema, e também funciona [no celular](manual/celular.png).
+3. Escolha o arquivo [`docs/manual/ficha-exemplo.pdf`](manual/ficha-exemplo.pdf), que tem dados fictícios.
+4. Clique em **Enviar**. Em poucos segundos o texto do documento aparece.
 
-![Tela de envio com o resultado do documento de exemplo](manual/envio.png)
+![Tela de envio com o documento de exemplo escolhido](manual/envio.png)
 
 ## Abrir e fechar
 
@@ -60,7 +59,18 @@ Se o Docker está no WSL, não feche a janela enquanto usa: sem ela, o WSL desli
 
 ## Enviar um documento
 
-Há dois jeitos, e os dois aceitam as mesmas opções:
+Na [tela de envio](http://localhost:3000), escolha o arquivo ou arraste-o para a página, e clique em **Enviar**. A página da leitura abre e se atualiza sozinha até o fim.
+
+- **Template:** diz quais campos e perguntas ler. Só aparecem os [publicados](#2-publicar). Sem template, o sistema só lê o texto.
+- **Ler de novo:** marque para ler um arquivo que já foi lido. Sem marcar, volta o resultado guardado, e a página avisa.
+
+Cada leitura tem um endereço próprio. Guarde-o, ou guarde o **código** da leitura (`jobId`), para abrir o resultado depois: cole o código em **Abrir uma leitura**, na tela de envio. Ainda não há uma lista das leituras já feitas.
+
+O **Papel**, no alto da página, muda o que você pode fazer: **Dono** faz tudo, e **Operador** só lê. Ele evita um envio por engano, mas não protege nada: qualquer pessoa pode trocar.
+
+### Pela API
+
+Para integrar com outro programa, use as rotas em <http://localhost:3000/docs>. Há dois jeitos, e os dois aceitam as mesmas opções:
 
 | Rota | Quando usar |
 | --- | --- |
@@ -72,7 +82,7 @@ Com o segundo jeito, copie o `jobId` da resposta e use:
 1. `GET /v1/parsing/jobs/{jobId}` para ver o andamento;
 2. `GET /v1/parsing/jobs/{jobId}/result` para pegar o texto. Antes de terminar, ele responde `Processing result not available yet`.
 
-### Opções
+As opções:
 
 - **forceReprocess:** escreva `true` para ler o documento de novo. Sem isso, um arquivo que já foi processado devolve o resultado guardado (`reusedResult: true`).
 - **templateId:** separa os campos com o [template](#separar-os-campos-com-um-template) escolhido. Vazio, o sistema só lê o texto.
@@ -87,6 +97,21 @@ python -m uv run python scripts/smoke.py C:\caminho\arquivo.pdf
 ```
 
 ## Entender o resultado
+
+Com um [template](#separar-os-campos-com-um-template), a página começa pelo placar e pelo que você precisa conferir:
+
+![Resultado com o placar, os obrigatórios sem resposta e a primeira dúvida](manual/resultado.png)
+
+| Na página | O que quer dizer |
+| --- | --- |
+| **Dúvida** | O sistema não garante a leitura. O valor é só uma sugestão: [confira na imagem](#conferir-uma-dúvida) |
+| **Não lido** | Não foi possível ler. Não quer dizer que esteja em branco |
+| **Certo** | Lido sem nenhum sinal de dúvida |
+| **Em branco** | Está vazio no papel. Conta como certo, e a página avisa se o ponto for obrigatório |
+
+O **texto completo** do documento fica no fim da página. Sem template, a página mostra só o texto.
+
+### Na resposta da API
 
 | Campo | O que quer dizer |
 | --- | --- |
@@ -110,9 +135,11 @@ Enquanto o documento não termina, o andamento é `PUBLISH_PENDING` ou `QUEUED` 
 
 ## Quando um documento falha
 
-No `submit-and-wait`, a falha aparece como `Processing job failed before a result became available`, com o `jobId` ao lado.
+A página da leitura mostra **Falhou**. Clique em **Ver o motivo no painel técnico**, ou abra `http://localhost:3000/ops/jobs/` seguido do código da leitura.
 
-Abra `http://localhost:3000/ops/jobs/` seguido do `jobId`. Essa página mostra tudo o que aconteceu com o documento. O motivo da falha fica no quadro **Summary**, em **Error**.
+Pela API, o `submit-and-wait` responde `Processing job failed before a result became available`, com o `jobId` ao lado.
+
+O painel, em inglês, mostra tudo o que aconteceu com o documento. O motivo da falha fica no quadro **Summary**, em **Error**.
 
 ![Painel de um documento em branco que falhou](manual/painel.png)
 
@@ -137,7 +164,7 @@ O template diz quais campos procurar em um tipo de documento. O sistema acha um 
 
 ### 1. Cadastrar
 
-Em `POST /v1/templates`, clique em **Try it out**, troque o texto do corpo por este e clique em **Execute**:
+O cadastro ainda é feito em <http://localhost:3000/docs>. Em `POST /v1/templates`, clique em **Try it out**, troque o texto do corpo por este e clique em **Execute**:
 
 ```json
 {
@@ -324,7 +351,7 @@ Em `POST /v1/templates/{templateId}/versions/{version}/publish`, cole o `templat
 
 ### 3. Enviar
 
-Envie o documento de exemplo com o `templateId` no campo **templateId**. A resposta traz os campos:
+Na [tela de envio](http://localhost:3000), escolha o documento de exemplo e o seu template. Pela API, preencha o campo **templateId**. A resposta traz os campos:
 
 ```json
 "templateMatch": {
@@ -368,7 +395,11 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 
 #### Conferir uma dúvida
 
-Um ponto `DOUBTFUL` ou `UNREAD` costuma trazer `cropUrl`, o endereço da imagem para conferir:
+Na página da leitura, clique em **Ver imagem**. Ela só é aberta quando você pede, porque cada abertura fica registrada.
+
+![Dúvida com a imagem aberta: duas opções marcadas em uma pergunta de resposta única](manual/duvida.png)
+
+Pela API, um ponto `DOUBTFUL` ou `UNREAD` costuma trazer `cropUrl`, o endereço da imagem para conferir:
 
 ```json
 { "key": "fuma", "status": "DOUBTFUL", "reason": "MULTIPLE_MARKS", "cropUrl": "/v1/parsing/jobs/job-123/points/fuma/crop" }
@@ -385,7 +416,7 @@ Abra no navegador, com o endereço do sistema na frente: `http://localhost:3000/
 
 Campo que não foi achado (`VALUE_NOT_FOUND`) e ponto de uma página que o documento não tem (`PAGE_MISSING`) não trazem `cropUrl`: confira no original.
 
-A imagem dura 30 dias a partir da leitura. Depois disso, o endereço responde que ela não existe mais. Para gerar de novo, envie o documento com `forceReprocess` marcado. O sistema registra quem abriu cada imagem.
+A imagem dura 30 dias a partir da leitura. Depois disso, o endereço responde que ela não existe mais. Para gerar de novo, envie o documento com **Ler de novo** marcado (`forceReprocess`, na API). O sistema registra quem abriu cada imagem.
 
 ### Mudar ou aposentar um template
 
@@ -460,6 +491,7 @@ O fim do relatório lista o que não deu para comparar, como um documento sem ga
 ## Seus dados
 
 - **Tudo fica no seu computador**, a não ser que você configure uma chave do OpenRouter ou do Hugging Face.
+- **O navegador não guarda o que foi lido:** textos, respostas e imagens somem quando você fecha a página. Feche-a em um computador compartilhado.
 - **Não há senha.** Quem conseguir abrir a página vê todos os documentos. Não coloque o sistema na internet.
 - **Prazo:** os resultados somem depois de 90 dias. As imagens das dúvidas somem depois de 30. Os arquivos enviados não são apagados sozinhos.
 
@@ -473,11 +505,12 @@ wsl docker compose down -v
 
 | O que acontece | O que fazer |
 | --- | --- |
-| `port is already allocated` ou `address already in use` | Outro programa usa a porta. Escolha outra no arquivo `.env`: `API_PORT=3001` para a tela, `RABBITMQ_PORT=5673` ou `MONGODB_PORT=27018` para os outros. Com `API_PORT=3001`, use <http://localhost:3001/docs> |
+| `port is already allocated` ou `address already in use` | Outro programa usa a porta. Escolha outra no arquivo `.env`: `API_PORT=3001` para a tela, `RABBITMQ_PORT=5673` ou `MONGODB_PORT=27018` para os outros. Com `API_PORT=3001`, use <http://localhost:3001> |
 | A página não abre | Veja se a janela do PowerShell continua aberta e espere o sistema terminar de subir |
 | `docker` não é reconhecido | Seu Docker está no WSL: use `wsl docker` no lugar de `docker` |
 | O texto veio embaralhado | A página está de lado ou de cabeça para baixo, ou a foto está tremida. Gire o arquivo ou fotografe de novo e envie |
 | Uma imagem devolve um resultado antigo sem sentido | Ela foi lida antes de 25/12/2026, quando imagens não funcionavam. Envie com `forceReprocess` igual a `true` |
+| A tela mostra um erro com um código (`x-trace-id`) | Guarde o código: é com ele que se acha o erro nos registros do sistema |
 | `Unsupported MIME type` | O arquivo não é PDF, PNG nem JPEG |
 | `Document exceeds 10 page limit` | Divida o PDF em partes de até 10 páginas |
 | `Native PDF/OCR command failed` ao enviar | O PDF está corrompido ou protegido por senha. Abra-o e salve uma cópia sem senha |

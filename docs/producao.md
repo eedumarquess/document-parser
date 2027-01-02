@@ -50,7 +50,7 @@ docker compose up -d --build --wait
 docker compose exec tailscale tailscale serve status
 ```
 
-O segundo comando mostra o endereço, como `https://document-parser.sua-rede.ts.net`. Abra `/docs` nele, de um aparelho da sua rede Tailscale. O primeiro acesso demora alguns segundos, por causa do certificado.
+O segundo comando mostra o endereço, como `https://document-parser.sua-rede.ts.net`. Abra-o em um aparelho da sua rede Tailscale: é a tela de uso. As rotas da API ficam em `/docs`. O primeiro acesso demora alguns segundos, por causa do certificado.
 
 ### 4. Fazer o primeiro backup
 
