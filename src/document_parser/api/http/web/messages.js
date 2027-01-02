@@ -57,6 +57,19 @@ export const MATCH_REASONS = {
   TIED_TEMPLATES: "Mais de um template combina com este documento, e o sistema não escolheu. Envie de novo escolhendo o template.",
 };
 
+/** The same, in the test of the classification: there is only a text, without a document. */
+export const TEST_REASONS = {
+  NO_PUBLISHED_TEMPLATES: "Não há template publicado. Publique um para testar.",
+  NO_TEMPLATE_MATCHED: "Nenhum template publicado tem todas as âncoras obrigatórias neste texto, ou a nota ficou abaixo da mínima.",
+  TIED_TEMPLATES: "Dois ou mais templates empataram, e o sistema não escolheria nenhum. Deixe as âncoras mais específicas.",
+};
+
+export const VERSION_STATUS = {
+  DRAFT: "Rascunho",
+  PUBLISHED: "Publicada",
+  DEPRECATED: "Substituída",
+};
+
 export const ERRORS = {
   "Unsupported MIME type": "O arquivo não é PDF, JPEG nem PNG.",
   "File exceeds 50 MB limit": "O arquivo tem mais de 50 MB. Reduza-o ou divida em partes.",
@@ -66,9 +79,20 @@ export const ERRORS = {
   "Native PDF/OCR command failed":
     "Não foi possível abrir o PDF: ele pode estar corrompido ou ter senha. Abra-o e salve uma cópia sem senha.",
   "Only OWNER can submit new documents": "O papel Operador só lê. Para enviar, troque o papel para Dono.",
-  "Template not found": "O template escolhido não existe mais. Recarregue a página e escolha outro.",
-  "Template is archived": "O template foi arquivado e não pode mais ser usado. Envie o documento com outro.",
+  "Template not found": "Este template não existe. Recarregue a página e escolha outro.",
+  "Template is archived": "O template foi arquivado, e não pode mais ser usado nem mudado. Use outro.",
   "Template has no published version": "O template não tem versão publicada. Publique uma, ou envie o documento com outro.",
+  "Only OWNER can manage templates": "O papel Operador só lê. Para mudar templates, troque o papel para Dono.",
+  "A template with this name already exists":
+    "Já existe um template com este nome, talvez arquivado. Maiúsculas e acentos não fazem diferença. Use outro nome.",
+  "Template was modified concurrently; reload and retry": "Outra pessoa mudou o template agora mesmo. Recarregue a página e tente de novo.",
+  "Only an existing DRAFT version can be published": "Esta versão já foi publicada ou não existe mais. Recarregue a página.",
+  "A published version needs at least one required anchor":
+    "Para publicar, o template precisa de pelo menos um texto em matchingRules.requiredAnchors.",
+  "A published version needs at least one field or question": "Para publicar, o template precisa de pelo menos um campo ou uma pergunta.",
+  "checkboxes were replaced by questions": "checkboxes não existe mais. Use questions, com as opções de cada pergunta.",
+  "text is required": "Cole um texto para testar.",
+  "text is too long": "O texto é longo demais. O limite é de 200 mil caracteres.",
   "Invalid job list cursor": "A lista mudou. Atualize para ver do começo.",
   "Only OWNER can request reprocessing": "O papel Operador só lê. Para repetir a leitura, troque o papel para Dono.",
   "Reprocess reason is required": "Escreva o motivo.",
@@ -81,6 +105,46 @@ export const ERRORS = {
   "The image of this point no longer exists: it is kept for 30 days":
     "A imagem não existe mais: ela fica guardada por 30 dias. Para ter outra, envie o documento com “Ler de novo” marcado.",
   "The image of this point could not be opened": "Não foi possível abrir a imagem agora. Tente de novo em instantes.",
+};
+
+/** What is wrong in the JSON of a template: the message of the API, without the place it names. First match wins. */
+export const TEMPLATE_RULES = {
+  "^fields and questions must be lists with at most ([0-9]+) items in total$":
+    "fields e questions precisam ser listas, com no máximo $1 itens somados.",
+  "^must be a non-empty string up to ([0-9]+) characters$": "Precisa ser um texto, com no máximo $1 caracteres.",
+  "^must be a list with at most ([0-9]+) items$": "Precisa ser uma lista, com no máximo $1 itens.",
+  "^must be a list with at most ([0-9]+) stages$": "Precisa ser uma lista, com no máximo $1 etapas.",
+  "^must be a list with up to ([0-9]+) labels a page$": "Precisa ser uma lista com âncoras, no máximo $1 por página.",
+  "^must be a list with ([0-9]+) to ([0-9]+) options$": "Precisa ser uma lista com $1 a $2 opções.",
+  "^must be a list with one engine$": "Precisa ser uma lista com um motor só.",
+  "^must be an object with the anchors$": "Precisa ser um objeto com a lista anchors.",
+  "^must be an object$": "Precisa ser um objeto, entre { e }.",
+  "^must be a number between (.+) and (.+)$": "Precisa ser um número de $1 a $2.",
+  "^must be a whole number$": "Precisa ser um número inteiro.",
+  "^must be between (.+) and (.+)$": "Precisa ser um número inteiro de $1 a $2.",
+  "^must be true or false$": "Precisa ser true ou false, sem aspas.",
+  "^must be a fraction of the page":
+    "Os números precisam ser frações da página, de 0 a 1, com a esquerda antes da direita e o topo antes da base.",
+  "^must be one of (.+)$": "Use um destes: $1.",
+  "^must be (.+)$": "Use $1.",
+  "^must have four numbers": "Precisa ter quatro números: esquerda, topo, direita e base.",
+  "^must have two numbers": "Precisa ter dois números de 0 a 1: o centro do texto, a partir da esquerda e do topo.",
+  "^must have at least ([0-9]+) letters or numbers$": "Precisa ter pelo menos $1 letras ou números.",
+  "^must have from ([0-9]+) to ([0-9]+) visible characters": "Precisa ter de $1 a $2 caracteres visíveis, sem espaços.",
+  "^must match ": "Use só letras minúsculas sem acento, números e _, começando por uma letra, com até 64 caracteres.",
+  "^needs a position": "read só vale junto com position. Sem ela, o valor é achado pelo rótulo.",
+  "^is too small to be read$": "O espaço marcado é pequeno demais para ser lido.",
+  "^is not a parameter of (.+)$": "O motor $1 não tem este parâmetro. Confira o nome.",
+  "^is not accepted by the (.+) stage$": "A etapa $1 não aceita isto. Confira o nome.",
+  "^another anchor is in the same place$": "Já há outra âncora no mesmo lugar.",
+  "^Page ([0-9]+) has more than ([0-9]+) anchors$": "A página $1 tem mais de $2 âncoras.",
+  "^Page ([0-9]+) has ([0-9]+) anchors and needs at least ([0-9]+)$":
+    "A página $1 tem $2 âncoras e precisa de pelo menos $3.",
+  "^Duplicate key '(.+)' in template version$": "A chave “$1” já é de outro campo ou pergunta.",
+  "^Duplicate option '(.+)'$": "A opção “$1” está repetida.",
+  "^stages.+ repeats it, and it can only appear once$": "Esta etapa está repetida, e só pode aparecer uma vez.",
+  "^stages.+ needs the .+, but would get the ":
+    "Esta etapa está fora de ordem. Primeiro render, depois clean e align em qualquer ordem, depois read e por fim check.",
 };
 
 /** Why a document could not be read, and what to do about it. */
@@ -124,8 +188,20 @@ export function explainError(error) {
     return { text: "O sistema não respondeu. Confira sua conexão e se ele está aberto, e tente de novo." };
   }
   if (Object.hasOwn(ERRORS, error.message)) return { text: ERRORS[error.message] };
+  const rule = explainDefinition(error.message, error.metadata.field);
+  if (rule) return { text: rule };
   const text = ERROR_CODES[error.code] ?? `O sistema respondeu com um erro (${error.status}).`;
   return { text, original: error.message || undefined };
+}
+
+function explainDefinition(message, field) {
+  let problem = message.replace(/^(?:Question|Field|Anchor|Stage) '.*?': /, "");
+  if (typeof field === "string" && problem.startsWith(field)) problem = problem.slice(field.length).trimStart();
+  for (const [pattern, text] of Object.entries(TEMPLATE_RULES)) {
+    const match = new RegExp(pattern).exec(problem);
+    if (match) return text.replace(/\$(\d)/g, (_, group) => match[group].replaceAll(" or ", " ou "));
+  }
+  return null;
 }
 
 export function explainFailure({ errorCode, errorMessage }) {
