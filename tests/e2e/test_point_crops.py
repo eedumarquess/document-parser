@@ -102,7 +102,9 @@ def _end(corner: tuple[int, int], crop: Image.Image) -> tuple[int, int]:
 async def test_options_are_outlined_where_they_are_on_a_page_out_of_place(
     start: StartServer, tilt: float, shift: tuple[int, int]
 ) -> None:
-    server: Server = await start(worker=WorkerOptions(ocr=PrintedOcr(printed(tilt, shift))))
+    server: Server = await start(
+        worker=WorkerOptions(ocr=PrintedOcr(printed(tilt, shift)), alignment_retry_ocr=None)
+    )
     template_id = await publish(server, *ANSWERS, stages=[align(1)])
     page = scanned(draw_page(DOUBT), tilt, shift)
     crop = await open_crop(server, points(await send(server, template_id, page, "PARTIAL"))["fuma"])
@@ -121,7 +123,7 @@ async def test_options_are_outlined_where_they_are_on_a_page_out_of_place(
 async def test_page_that_does_not_fit_is_shown_whole(start: StartServer) -> None:
     pages = DrawnPages(draw_page(DOUBT), draw_page({"dor": ["Sim"]}))
     ocr = PrintedOcr(printed(), printed(labels={}))
-    server: Server = await start(worker=WorkerOptions(renderer=pages, ocr=ocr))
+    server: Server = await start(worker=WorkerOptions(renderer=pages, ocr=ocr, alignment_retry_ocr=None))
     questions = (question("fuma"), question("sono", page=2), question("dor", page=2))
     template_id = await publish(server, *questions, stages=[align(1, 2, labels=LABELS)])
     result = await send(server, template_id, PDF + PDF_PAGE * 2, "PARTIAL")
