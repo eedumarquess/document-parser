@@ -32,16 +32,21 @@ async def clean_image(image: Image.Image, steps: Sequence[CleanParams]) -> Image
     return await asyncio.to_thread(_clean, image, steps) if steps else image
 
 
-def doubt_erased_marks(
+def doubt_changed_answer(
     question: QuestionDefinition, answer: PointReading, scanned: PointReading
 ) -> PointReading:
-    """The cleaning cannot tell a thin pencil from a speck: a mark that only it made disappear is a doubt.
+    """The cleaning may solve a doubt, but never changes an answer nor turns a weak mark into a blank.
+
+    It cannot tell a thin pencil from a speck, so the answer that only it gives is a doubt.
 
     scanned is the same question, read on the page as it came.
     """
     marked, marked_before = _marks(answer), _marks(scanned)
-    erased = not marked_before <= marked or (answer.blank and not scanned.blank)
-    if answer.status != "CERTAIN" or not erased:
+    if scanned.status == "CERTAIN":
+        confirmed = marked == marked_before
+    else:
+        confirmed = bool(marked) and marked_before <= marked
+    if answer.status != "CERTAIN" or confirmed:
         return answer
     return answer.evolve(
         status="DOUBTFUL",

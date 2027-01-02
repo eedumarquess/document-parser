@@ -185,13 +185,12 @@ ORDER = "First render, then clean and align in any order, then read, then check"
         (
             [align(1), render()],
             "stages[0].stage",
-            "Stage 'align': stages[0] needs the pages, but at that point there is only the document. "
-            + ORDER,
+            "Stage 'align': stages[0] needs the pages, but would get the document. " + ORDER,
         ),
         (
             [READ, align(1)],
             "stages[1].stage",
-            f"Stage 'align': stages[1] needs the pages, but at that point there is only the points. {ORDER}",
+            f"Stage 'align': stages[1] needs the pages, but would get the points. {ORDER}",
         ),
         ([CHECK, clean()], "stages[1].stage", "Stage 'clean': stages[1] needs the pages"),
         ([CHECK, READ], "stages[0].stage", "Stage 'check': stages[0] needs the points"),

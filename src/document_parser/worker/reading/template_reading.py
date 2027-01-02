@@ -24,7 +24,7 @@ from ..extraction.model import PageExtraction
 from ..extraction.page_reader import PageReader, estimated_latency_ms, observed_stage, page_artifacts
 from ..extraction.text import consolidate
 from .alignment import Placement, find_placement
-from .cleaning import clean_image, doubt_erased_marks, page_cleaner
+from .cleaning import clean_image, doubt_changed_answer, page_cleaner
 from .crops import PointCrops
 from .engine import PointImage, ReadingEngine
 from .sheet import Sheet
@@ -86,7 +86,7 @@ class TemplateReading:
             if preparation.cleans:
                 scanned = await _as_scanned(pages, sheets)
                 answers = [
-                    doubt_erased_marks(question, answer, await self._answer(question, scanned))
+                    doubt_changed_answer(question, answer, await self._answer(question, scanned))
                     for question, answer in zip(questions, answers, strict=True)
                 ]
             points = [*(point for point, _ in fields), *answers]

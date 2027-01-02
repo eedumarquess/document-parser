@@ -134,8 +134,8 @@ def assert_possible_order(names: Sequence[str]) -> None:
         flow = _FLOWS[name]
         if flow.needs != ready:
             raise ValidationError(
-                f"Stage '{name}': stages[{index}] needs the {flow.needs}, but at that point there is only "
-                f"the {ready}. First render, then clean and align in any order, then read, then check",
+                f"Stage '{name}': stages[{index}] needs the {flow.needs}, but would get the {ready}. "
+                "First render, then clean and align in any order, then read, then check",
                 {"field": f"stages[{index}].stage"},
             )
         ready = flow.makes
