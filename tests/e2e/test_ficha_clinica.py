@@ -10,12 +10,19 @@ from document_parser.infrastructure.native_tools import RecognizedWord
 from document_parser.worker.bootstrap import WorkerOptions
 from document_parser.worker.extraction.model import OcrText, RenderedPage
 
-from .form import SIZE, DrawnPages, points, send
+from .form import SIZE, DrawnPages, WidthOcr, points, send, write
 from .server import StartServer
 
 EXAMPLE = Path(__file__).parents[2] / "examples" / "ficha-clinica.json"
 SHIFT = (12, -9)
 PAGES = 4
+# Invented values, and how wide each one is on the page. Two fields are blank.
+WRITTEN = {
+    "funcionario": (200, "12345 / Pessoa Inventada", "12345 / Pessoa Inventada"),
+    "sexo": (80, "Feminino", "Feminino"),
+    "idade": (24, "41", 41),
+    "nascimento": (120, "09/08/1985", "1985-08-09"),
+}
 
 
 def answers(questions: list[dict[str, Any]]) -> dict[str, Any]:
@@ -49,6 +56,17 @@ def draw(questions: list[dict[str, Any]], chosen: dict[str, Any]) -> list[Image.
     return pages
 
 
+def fill_fields(page: Image.Image, fields: list[dict[str, Any]]) -> None:
+    for field in fields:
+        left, top, right, bottom = field["position"]["box"]
+        edge = round(bottom * SIZE[1]) + SHIFT[1]
+        across = (round(left * SIZE[0]) + SHIFT[0], edge, round(right * SIZE[0]) + SHIFT[0], edge)
+        ImageDraw.Draw(page).line(across, fill=30, width=2)
+        if field["key"] in WRITTEN:
+            corner = (across[0] + 5, round(top * SIZE[1]) + SHIFT[1] + 2)
+            write(page, corner, WRITTEN[field["key"]][0])
+
+
 class LabelOcr:
     """Finds the labels of the template, out of place as the page is."""
 
@@ -65,13 +83,17 @@ class LabelOcr:
         return OcrText("FICHA CLINICA", 0.9, {}, tuple(words))
 
 
-async def test_every_question_of_the_example_is_answered(start: StartServer) -> None:
+async def test_every_point_of_the_example_is_answered(start: StartServer) -> None:
     example = json.loads(EXAMPLE.read_text(encoding="utf-8"))
-    questions = example["draft"]["questions"]
+    questions, fields = example["draft"]["questions"], example["draft"]["fields"]
     [align] = example["draft"]["stages"]
     chosen = answers(questions)
+    pages = draw(questions, chosen)
+    fill_fields(pages[0], fields)
     options = WorkerOptions(
-        renderer=DrawnPages(*draw(questions, chosen)), ocr=LabelOcr(align["params"]["anchors"])
+        renderer=DrawnPages(*pages),
+        ocr=LabelOcr(align["params"]["anchors"]),
+        point_ocr=WidthOcr({width: (text, 0.95) for width, text, _ in WRITTEN.values()}),
     )
     server = await start(worker=options)
 
@@ -82,5 +104,6 @@ async def test_every_question_of_the_example_is_answered(start: StartServer) -> 
     assert published.status_code == 200, published.text
 
     result = await send(server, template_id, b"%PDF-1.4" + b" /Type /Page" * PAGES, "COMPLETED")
-    assert result["templateMatch"]["summary"] == {"total": 49, "certain": 49, "doubtful": 0, "unread": 0}
-    assert {key: point.get("value") for key, point in points(result).items()} == chosen
+    assert result["templateMatch"]["summary"] == {"total": 55, "certain": 55, "doubtful": 0, "unread": 0}
+    written = {field["key"]: WRITTEN.get(field["key"], (0, "", None))[2] for field in fields}
+    assert {key: point.get("value") for key, point in points(result).items()} == written | chosen
