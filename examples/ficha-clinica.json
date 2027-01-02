@@ -262,6 +262,54 @@
         }
       }
     ],
+    "defaultRead": [{"engine": "tesseract", "params": {"language": "por", "singleLine": true}}],
+    "fields": [
+      {
+        "key": "funcionario",
+        "label": "Funcionário (Código / Nome)",
+        "type": "TEXT",
+        "position": {"page": 1, "box": [0.05, 0.1095, 0.5831, 0.119]}
+      },
+      {
+        "key": "cargo",
+        "label": "Cargo",
+        "type": "TEXT",
+        "position": {"page": 1, "box": [0.05, 0.1733, 0.4065, 0.1827]}
+      },
+      {
+        "key": "sexo",
+        "label": "Sexo",
+        "type": "TEXT",
+        "position": {"page": 1, "box": [0.4093, 0.1733, 0.5831, 0.1827]}
+      },
+      {
+        "key": "idade",
+        "label": "Idade",
+        "type": "NUMBER",
+        "position": {"page": 1, "box": [0.5859, 0.1733, 0.771, 0.1827]},
+        "read": [
+          {"engine": "tesseract", "params": {"singleLine": true, "allowedCharacters": "0123456789"}}
+        ]
+      },
+      {
+        "key": "nascimento",
+        "label": "Nascimento",
+        "type": "DATE",
+        "position": {"page": 1, "box": [0.05, 0.1938, 0.2274, 0.2044]},
+        "read": [
+          {"engine": "tesseract", "params": {"singleLine": true, "allowedCharacters": "0123456789/"}}
+        ]
+      },
+      {
+        "key": "admissao",
+        "label": "Admissão",
+        "type": "DATE",
+        "position": {"page": 1, "box": [0.2302, 0.1938, 0.4065, 0.2044]},
+        "read": [
+          {"engine": "tesseract", "params": {"singleLine": true, "allowedCharacters": "0123456789/"}}
+        ]
+      }
+    ],
     "questions": [
       {
         "key": "atividade_fisica",

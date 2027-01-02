@@ -4,6 +4,48 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-02] - Campos impressos por posicao
+
+### Added
+
+- Um campo do template pode ter `position` (`page` e `box`). O valor e lido naquele lugar da pagina, ja alinhada, no formato do tipo (`TEXT`, `DATE` ou `NUMBER`). Campo sem posicao continua lido por `Rotulo: valor`.
+- O Tesseract virou um motor como o `ink`, com parametros em lista fechada: `language` (`por` ou `eng`), `singleLine` e `allowedCharacters`. Cada campo com posicao pode ter o seu em `read`.
+- `defaultRead`: motor padrao do template, para os pontos sem `read`. So vale para os pontos que o motor sabe ler: com `tesseract`, as perguntas continuam no `ink`, e com `ink`, os campos continuam no `tesseract`.
+- `examples/ficha-clinica.json` ganhou os seis campos impressos que o gabarito cobre: funcionario, cargo, sexo, idade, nascimento e admissao.
+- O comando `drawing` tambem desenha os campos com posicao.
+
+### Changed
+
+- Campo em duvida com posicao mostra no recorte o pedaco da pagina com o campo contornado, e nao mais a pagina inteira.
+
+### Technical Notes
+
+- Campo por posicao sai em duvida com confianca abaixo de `0.9` em alguma palavra, com texto que passa da borda ou com parte apagada demais (`LOW_CONFIDENCE`), e com valor impossivel para o tipo (`INVALID_VALUE`). Ano com dois digitos e numero com espaco no meio tambem saem em duvida, porque podem ser outro valor.
+- "Em branco" so sai com o papel limpo. As linhas impressas na borda do campo e a sujeira do scanner nao contam. Tinta que o OCR nao le, ou fraca demais para tentar, sai `UNREAD` com `ILLEGIBLE`. Uma dobra no papel parece lapis fraco: campo vazio com dobra costuma sair assim, e nao em branco.
+- O Tesseract recebe so a parte escrita, ampliada e com o fundo branco: com o papel em volta, ele inventava caracteres no ruido, ate nas fichas boas. Os caracteres aceitos vao em um arquivo, porque a linha de comando do Windows perde os acentos.
+- `read` de motor errado para o tipo do ponto, parametro desconhecido, idioma fora da lista, caractere invisivel e `read` em campo sem posicao sao recusados ao salvar. Ainda so cabe um motor por ponto: os reservas sao a issue #19.
+- Medido com `document_parser.measurement` nas sete fichas ficticias, 42 campos: 14 certos, 16 em duvida, 12 nao lidos (fichas 06 e 07, cuja pagina 1 nao encaixa) e nenhum errado sem aviso. Nas duas fichas boas, 10 de 12 (83%): a meta de 80% foi atingida. As perguntas ficaram iguais: 249 certas, 11 em duvida, 1 errada sem aviso e 81 nao lidas.
+- Com a etapa `clean`, o campo tambem e lido na pagina original. Se o valor for outro, ou se a limpeza apagar a escrita, ele sai em duvida.
+- Os limites foram escolhidos nas mesmas fichas da medicao, que sao geradas por computador.
+- Cada campo escrito custa uma chamada ao Tesseract, uma por vez: cerca de 0,13 s, ou 0,8 s por ficha com os seis campos. Um template com muitos campos pode precisar de chamadas em paralelo.
+- `outputVersion` nao mudou: um template ja publicado nao tem campo com posicao e le igual. Para ler os campos novos, publique uma versao nova do template; a chave de compatibilidade muda com ela.
+
+## [2027-01-02] - Ordem das etapas no template
+
+### Added
+
+- `stages` aceita `render`, `clean`, `align`, `read` e `check`, na ordem da leitura e com parametros. Sem a lista, ou so com `align`, a leitura e a mesma de antes. Uso: [manual](manual-do-usuario.md#mudar-as-etapas-da-leitura).
+- Etapa opcional `clean`, com filtro de mediana (`size` 3 ou 5), antes ou depois de alinhar.
+- `dpi` da etapa `render`, de 150 a 300, para PDF. O padrao continua 150.
+- Uma ordem impossivel e recusada ao salvar, com a etapa e o motivo.
+
+### Technical Notes
+
+- Com `clean`, cada pergunta e lida com e sem limpeza. A limpeza pode resolver uma duvida, mas a resposta que so ela da sai em duvida, e a imagem para conferir vem da pagina original. Campos por rotulo sao lidos so no texto da pagina limpa, quando a limpeza vem antes do OCR.
+- `outputVersion` nao mudou: templates existentes leem igual, e um template com etapas novas e outra versao na chave de compatibilidade.
+- Medido nas sete fichas, 342 perguntas, ponto a ponto contra a `main`: a ordem padrao deu resultado identico (249 certas, 11 em duvida, 81 nao lidas, 1 errada sem aviso). Limpar depois de alinhar tambem nao mudou nada.
+- Limpar antes de alinhar deu 239 certas, 5 em duvida, 98 nao lidas e nenhuma errada. Com 200 dpi, foram 241, 3, 98 e nenhuma. Nos dois casos, a ficha 07 deixa de encaixar, e a errada sem aviso some so por isso. O template pronto continua na ordem padrao.
+
 ## [2027-01-01] - Segunda tentativa de OCR no alinhamento
 
 ### Added

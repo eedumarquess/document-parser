@@ -10,14 +10,14 @@ O contexto foi ativado pelo [ADR 0001](../adr/0001-ativar-template-management.md
 
 | Parte | Local | Papel |
 | --- | --- | --- |
-| Domínio | `templates/template.py`, `engines.py`, `points.py`, `classifier.py`, `field_extractor.py`, `text_folding.py` | `TemplateRecord`/`TemplateVersion`, ciclo de vida, validação, motores e parâmetros aceitos, resposta e placar dos pontos, classificador e extrator de campos (funções puras) |
+| Domínio | `templates/template.py`, `engines.py`, `engine_calls.py`, `stages.py`, `points.py`, `classifier.py`, `field_extractor.py`, `text_folding.py` | `TemplateRecord`/`TemplateVersion`, ciclo de vida, validação, motores e parâmetros aceitos, etapas e ordens possíveis, resposta e placar dos pontos, classificador e extrator de campos (funções puras) |
 | Aplicação | `templates/use_cases.py`, `ports.py` | `TemplateAdministration` (criar, salvar rascunho, publicar, arquivar, consultar), `ChosenTemplates` (template escolhido no envio) e `DocumentClassifier` |
 | Persistência | `templates/repositories.py` | `InMemoryTemplateRepository` e `MongoTemplateRepository` (coleção `templates`) |
 | Administração | `api/http/templates_api.py`, `api/template_administration.py` | Rotas HTTP `/v1/templates` e auditoria da API |
-| Leitura | `worker/reading` (`TemplateReading`, `alignment`, `InkEngine`, `PointCrops`) | Com template escolhido: alinha as páginas, lê os pontos, decide o status e guarda a imagem de cada dúvida |
+| Leitura | `worker/reading` (`TemplateReading`, `alignment`, `cleaning`, `InkEngine`, `TesseractEngine`, `PointCrops`) | Com template escolhido: prepara as páginas como o template pede, lê os pontos, decide o status e guarda a imagem de cada dúvida |
 | Classificação | `worker/template_stage.py` (`TemplateClassificationStage`) | Sem escolha: roda depois da extração e anexa `templateMatch`, conforme o modo configurado |
 | Medição | `measurement` | Lê uma pasta com um template, publicado ou não, e compara cada ponto com o gabarito |
-| Conferência | `drawing` | Desenha as perguntas e opções de um template, publicado ou não, sobre as páginas de um documento, onde o worker as leria |
+| Conferência | `drawing` | Desenha os campos com posição, as perguntas e as opções de um template, publicado ou não, sobre as páginas de um documento, onde o worker as leria |
 | Snapshot | `TemplateMatchSnapshot` | Contrato do resultado, compartilhado entre API e worker |
 
 Os caminhos são relativos a `src/document_parser/`. A API e o worker não reimplementam regra de template.
@@ -25,15 +25,15 @@ Os caminhos são relativos a `src/document_parser/`. A API e o worker não reimp
 ## Linguagem
 
 - **Template**: modelo de documento com nome único (a comparação ignora caixa e acento). O status é `ACTIVE` ou `ARCHIVED`. Um template arquivado não participa da classificação nem pode ser escolhido no envio.
-- **Versão**: definição numerada com `matchingRules`, `stages`, `fields` e `questions`. O status é `DRAFT`, `PUBLISHED` ou `DEPRECATED`. Pode existir no máximo um rascunho e uma versão publicada por template. Publicar um rascunho deprecia a versão publicada anterior. Versões publicadas são imutáveis.
+- **Versão**: definição numerada com `matchingRules`, `stages`, `defaultRead`, `fields` e `questions`. O status é `DRAFT`, `PUBLISHED` ou `DEPRECATED`. Pode existir no máximo um rascunho e uma versão publicada por template. Publicar um rascunho deprecia a versão publicada anterior. Versões publicadas são imutáveis.
 - **Âncora**: trecho de texto procurado no payload como palavra inteira, sem diferenciar caixa, acento ou espaços repetidos. As `requiredAnchors` precisam aparecer todas. As `optionalAnchors` formam o score (encontradas ÷ total), que precisa atingir o `minScore`.
 - **Classificação**: o resultado é `MATCHED` (um vencedor), `UNKNOWN` (`NO_PUBLISHED_TEMPLATES` ou `NO_TEMPLATE_MATCHED`) ou `AMBIGUOUS` (`TIED_TEMPLATES`, quando há empate no melhor score).
-- **Campo**: valor lido no formato `Rótulo: valor` (o rótulo aceita aliases), dos tipos `TEXT`, `DATE` (normalizada para ISO) e `NUMBER` (formato pt-BR). O status é `FOUND`, `MISSING`, `ILLEGIBLE` (`[ilegivel]`) ou `INVALID`. `[manuscrito]` marca `handwritten`.
+- **Campo**: valor lido na sua posição (`page` e `box`) ou, sem ela, no formato `Rótulo: valor` (o rótulo aceita aliases). A classificação do texto só usa o rótulo. Os tipos são `TEXT`, `DATE` (normalizada para ISO) e `NUMBER` (formato pt-BR). No formato `Rótulo: valor`, o status é `FOUND`, `MISSING`, `ILLEGIBLE` (`[ilegivel]`) ou `INVALID`. `[manuscrito]` marca `handwritten`.
 - **Pergunta**: respondida marcando uma ou mais opções (`multiple`). Cada opção tem um `value` e uma posição: `page` e `box` (esquerda, topo, direita e base, em fração da página).
-- **Etapa**: passo da leitura, em `stages`. Hoje só `align`, com o motor `anchor-alignment`: usa rótulos impressos para achar a página na imagem. Página que não encaixa não é lida.
-- **Motor**: recebe as imagens de um ponto e os parâmetros, e devolve valor, confiança e avisos. Qualquer aviso deixa o ponto em dúvida. Hoje só o `ink` é escolhido pelo template: mede a tinta dentro de cada opção (`threshold`) e procura um círculo em volta dela (`around`).
+- **Etapa**: passo da leitura, em `stages`: `render` (resolução do PDF), `clean` (filtro de mediana, opcional), `align` (acha a página pelos rótulos impressos; a que não encaixa não é lida), `read` e `check`. Cada uma declara do que precisa e o que entrega (`templates/stages.py`), e uma ordem impossível é recusada ao salvar. Só `clean` pode se repetir. `render`, `read` e `check` entram sozinhas quando não são listadas.
+- **Motor**: recebe as imagens de um ponto e os parâmetros, e devolve valor, confiança e avisos. Qualquer aviso deixa o ponto em dúvida. O `ink` lê perguntas: mede a tinta dentro de cada opção (`threshold`) e procura um círculo em volta dela (`around`). O `tesseract` lê campos com posição (`language`, `singleLine`, `allowedCharacters`). O motor vem do `read` do ponto ou, na falta, do `defaultRead` do template, quando ele serve para aquele tipo de ponto.
 - **Ponto**: a leitura de um campo ou pergunta. O status é `CERTAIN`, `DOUBTFUL` ou `UNREAD`, com `reason` nos dois últimos. `blank` é uma leitura certa.
-- **Recorte**: imagem para conferir um ponto em dúvida ou não lido. A pergunta aparece com todas as opções. Quando não se sabe a posição, mostra a página inteira. Dura 30 dias.
+- **Recorte**: imagem para conferir um ponto em dúvida ou não lido. A pergunta aparece com todas as opções, e o campo com posição, com o lugar dele. Quando não se sabe a posição, mostra a página inteira. Dura 30 dias.
 - **templateMatch**: snapshot imutável do que o template leu, gravado no `ProcessingResult`. O status é `SELECTED` quando o template foi escolhido no envio.
 
 ## Fluxos

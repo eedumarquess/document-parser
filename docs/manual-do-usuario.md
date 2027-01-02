@@ -133,7 +133,7 @@ As duas pedem um motivo no corpo, como `{"reason": "escaneado de novo"}`, e cria
 
 ## Separar os campos com um template
 
-O template diz quais campos procurar em um tipo de documento. O sistema acha um campo pelo rótulo seguido de dois-pontos, como em `Paciente: Maria`.
+O template diz quais campos procurar em um tipo de documento. O sistema acha um campo pelo rótulo seguido de dois-pontos, como em `Paciente: Maria`, ou pelo [lugar na página](#campos-por-posição), como em um formulário com o valor embaixo do rótulo.
 
 ### 1. Cadastrar
 
@@ -164,6 +164,30 @@ Em `POST /v1/templates`, clique em **Try it out**, troque o texto do corpo por e
 - **required:** se o campo faltar, o resultado vira `PARTIAL`.
 
 Copie o `templateId` da resposta.
+
+#### Campos por posição
+
+Se o valor não vem depois de dois-pontos, diga onde ele está escrito:
+
+```json
+"defaultRead": [{ "engine": "tesseract", "params": { "language": "por", "singleLine": true } }],
+"fields": [
+  { "key": "cargo", "label": "Cargo", "type": "TEXT",
+    "position": { "page": 1, "box": [0.050, 0.173, 0.406, 0.183] } },
+  { "key": "nascimento", "label": "Nascimento", "type": "DATE",
+    "position": { "page": 1, "box": [0.050, 0.194, 0.227, 0.204] },
+    "read": [{ "engine": "tesseract", "params": { "singleLine": true, "allowedCharacters": "0123456789/" } }] }
+]
+```
+
+- **position:** a página e o `box` (esquerda, topo, direita e base, em fração da página). Marque todo o espaço onde o valor pode ser escrito, sem o rótulo e sem as linhas em volta.
+- **read:** opcional. Como ler aquele campo:
+  - **language:** `por` (o padrão) ou `eng`.
+  - **singleLine:** `true` se o campo só tem uma linha de texto.
+  - **allowedCharacters:** os únicos caracteres aceitos, sem espaços. Ajuda em datas e números.
+- **defaultRead:** opcional. Vale para os campos sem `read`. Um `read` substitui o padrão inteiro, e não só o que você mudou. As perguntas não usam o `tesseract`: se o padrão for ele, elas são lidas do jeito normal.
+
+Um campo por posição só sai como certo com boa confiança. Vazio no papel, sai com `blank: true`; se houver uma dobra ou mancha no lugar, sai como não lido, para você conferir. Letra de mão quase sempre sai em dúvida ou não lida.
 
 #### Perguntas de marcar
 
@@ -214,7 +238,7 @@ O scanner desloca e inclina a folha. Para corrigir, diga onde ficam alguns texto
 ]
 ```
 
-O exemplo mostra dois rótulos; um template de verdade precisa de pelo menos `minAnchors` em cada página com perguntas.
+O exemplo mostra dois rótulos; um template de verdade precisa de pelo menos `minAnchors` em cada página com perguntas ou campos por posição.
 
 - **text:** o texto impresso, com pelo menos 3 letras. Prefira um que apareça uma vez só na página.
 - **at:** o centro do texto, a partir da esquerda e do topo, em fração da página.
@@ -224,9 +248,47 @@ Cadastre bem mais que o mínimo, porque em papel ruim o OCR acha só uma parte: 
 
 A página que não encaixa não é lida, nem os campos dela, e as outras seguem. Uma foto precisa mostrar só a folha: com a mesa em volta, ela não encaixa.
 
+#### Mudar as etapas da leitura
+
+Quase nunca é preciso. Sem `stages`, ou só com `align`, o sistema segue a ordem padrão. Mude se os seus documentos têm muitos pontinhos de sujeira do scanner ou letras muito pequenas, e meça antes e depois.
+
+As etapas rodam na ordem da lista:
+
+| `stage` | `engine` | O que faz | `params` |
+| --- | --- | --- | --- |
+| `render` | `poppler` | Transforma cada página do PDF em imagem | `dpi`: resolução, de 150 (padrão) a 300 |
+| `clean` | `median-filter` | Opcional. Apaga pontinhos de sujeira | `size`: 3 (padrão) ou 5 pixels. Com 5, apaga mais |
+| `align` | `anchor-alignment` | [Alinha a página](#alinhar-a-página) | `minAnchors` e `anchors` |
+| `read` | não tem | Lê os pontos | não tem |
+| `check` | não tem | Separa o que é certo do que é dúvida | não tem |
+
+Este exemplo limpa a página antes de alinhar:
+
+```json
+"stages": [
+  { "stage": "render", "engine": "poppler", "params": { "dpi": 200 } },
+  { "stage": "clean", "engine": "median-filter", "params": { "size": 3 } },
+  { "stage": "align", "engine": "anchor-alignment", "params": { "anchors": [] } },
+  { "stage": "read" },
+  { "stage": "check" }
+]
+```
+
+O `anchors` está vazio só para encurtar: use os seus rótulos.
+
+- **Limpar antes de alinhar:** o OCR também lê a página limpa. Pode ajudar a achar os rótulos, ou atrapalhar.
+- **Limpar depois de alinhar:** só a leitura das perguntas e dos campos com posição usa a página limpa.
+- **Limpar mais de uma vez:** pode, antes e depois. As outras etapas só aparecem uma vez.
+- **O que você não listar:** `render`, `read` e `check` entram sozinhas no lugar certo. Sem `align`, a página não é alinhada.
+- **dpi:** só vale para PDF. PNG e JPEG são lidos no tamanho em que chegam. Resolução maior deixa a leitura mais lenta.
+
+A limpeza também apaga traços finos, como os de um lápis duro. Por isso o sistema lê cada pergunta e cada campo com posição com e sem limpeza. Se a limpeza mudar uma resposta ou apagar uma marca, o ponto sai em dúvida (`UNCLEAR_MARK` nas perguntas, `LOW_CONFIDENCE` nos campos), e a imagem para conferir mostra a página original.
+
+Uma ordem impossível, como alinhar depois de ler, é recusada ao salvar, e a mensagem diz qual etapa está fora do lugar.
+
 #### Começar por um template pronto
 
-O arquivo `examples/ficha-clinica.json`, na pasta do projeto, tem as 49 perguntas de uma ficha clínica de quatro páginas, já com os rótulos para alinhar. Para usá-lo, cole o conteúdo inteiro no corpo de `POST /v1/templates`. Ele serve só para aquele formulário: para outro, use-o como modelo e troque as posições e os textos.
+O arquivo `examples/ficha-clinica.json`, na pasta do projeto, tem seis campos impressos e as 49 perguntas de uma ficha clínica de quatro páginas, já com os rótulos para alinhar. Para usá-lo, cole o conteúdo inteiro no corpo de `POST /v1/templates`. Ele serve só para aquele formulário: para outro, use-o como modelo e troque as posições e os textos.
 
 #### Conferir as posições
 
@@ -243,16 +305,16 @@ Antes de publicar, veja se cada ponto está no lugar. O template não precisa es
    docker compose run --build --rm --no-deps -v C:\conferir:/conferir worker document_parser.drawing /conferir/template.json /conferir/ficha.pdf /conferir/saida
    ```
 
-3. Abra as imagens em `C:\conferir\saida`. Há uma por página. Cada pergunta tem uma cor e a sua `key`, e cada opção tem o contorno da posição e o `value`, sem acentos. Se o contorno não estiver em cima do quadrado, corrija o `box`.
+3. Abra as imagens em `C:\conferir\saida`. Há uma por página. Cada pergunta tem uma cor e a sua `key`, e cada opção tem o contorno da posição e o `value`, sem acentos. Um campo com posição tem o contorno e a `key`. Se o contorno não estiver em cima do quadrado ou do espaço do campo, corrija o `box`.
 
-Se você alinha a página, os contornos já aparecem no lugar corrigido. O comando também avisa:
+Se você alinha ou limpa a página, a imagem já mostra o resultado, com os contornos no lugar corrigido. O comando também avisa:
 
 | Aviso | O que fazer |
 | --- | --- |
 | `não encaixou no template` | Os rótulos não foram achados, e o sistema não leria a página. Os contornos ficam sem alinhar. Cadastre mais rótulos ou use uma imagem melhor |
 | `está na página 3, mas o documento só vai até a 2` | Corrija o `page` ou use o documento completo |
 | `ficou fora da imagem` | A folha foi cortada no scanner |
-| `sem posição no template, é lido pelo rótulo` | Nada a corrigir: os campos de `fields` não têm posição |
+| `sem posição no template, é lido pelo rótulo` | Nada a corrigir, se você não deu a posição do campo |
 
 As imagens mostram o documento inteiro: cuidado ao compartilhar.
 
@@ -294,15 +356,15 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 | `reason` | O que aconteceu |
 | --- | --- |
 | `MULTIPLE_MARKS` | Mais de uma opção marcada em uma pergunta de resposta única. As opções estão em `candidates` |
-| `UNCLEAR_MARK` | Há uma marca fraca, ou um círculo que invade o quadrado vizinho |
+| `UNCLEAR_MARK` | Há uma marca fraca, um círculo que invade o quadrado vizinho, ou a limpeza da imagem mudou a resposta |
 | `NO_EMPTY_OPTION` | Todas as opções parecem marcadas, a imagem está escura demais ou a posição está errada |
 | `INVALID_VALUE` | Achou, mas não é uma data ou um número. O texto original fica em `rawValue` |
-| `LOW_CONFIDENCE` | O OCR leu a página com dúvida |
+| `LOW_CONFIDENCE` | O OCR leu a página ou o campo com dúvida, o texto passa do espaço do campo, ou o valor pode ser outro, como em um ano com dois dígitos ou quando a limpeza da imagem mudou o texto |
 | `VALUE_NOT_FOUND` | O rótulo não apareceu ou estava sem valor |
-| `ILLEGIBLE` | O valor está ilegível |
-| `PAGE_MISSING` | O documento não tem a página da pergunta |
+| `ILLEGIBLE` | Há algo escrito, mas não foi possível ler |
+| `PAGE_MISSING` | O documento não tem a página do ponto |
 | `PAGE_NOT_ALIGNED` | A página não encaixou no template: poucos rótulos achados ou fora do lugar |
-| `OUTSIDE_PAGE` | Parte da pergunta ficou fora da imagem |
+| `OUTSIDE_PAGE` | Parte do ponto ficou fora da imagem |
 
 #### Conferir uma dúvida
 
@@ -317,10 +379,11 @@ Abra no navegador, com o endereço do sistema na frente: `http://localhost:3000/
 | Situação | O que a imagem mostra |
 | --- | --- |
 | Pergunta em dúvida | O pedaço da página com todas as opções, cada uma contornada em vermelho |
-| Página que não encaixou, ou pergunta com parte fora da imagem | A página inteira, sem contorno |
-| Campo em dúvida | A página inteira onde ele foi achado |
+| Campo por posição, em dúvida ou não lido | O pedaço da página com o campo contornado em vermelho |
+| Página que não encaixou, ou ponto com parte fora da imagem | A página inteira, sem contorno |
+| Campo pelo rótulo, em dúvida | A página inteira onde ele foi achado |
 
-Campo que não foi achado (`VALUE_NOT_FOUND`) e pergunta de uma página que o documento não tem (`PAGE_MISSING`) não trazem `cropUrl`: confira no original.
+Campo que não foi achado (`VALUE_NOT_FOUND`) e ponto de uma página que o documento não tem (`PAGE_MISSING`) não trazem `cropUrl`: confira no original.
 
 A imagem dura 30 dias a partir da leitura. Depois disso, o endereço responde que ela não existe mais. Para gerar de novo, envie o documento com `forceReprocess` marcado. O sistema registra quem abriu cada imagem.
 
@@ -345,7 +408,7 @@ Pare com **Ctrl+C** e abra o sistema de novo.
 
 Um arquivo já lido precisa ser enviado com **forceReprocess** igual a `true`. Quando você preenche o **templateId**, vale a sua escolha.
 
-Por esse caminho, o resultado traz os campos em `fields`, com `status` `FOUND`, `MISSING`, `INVALID` ou `ILLEGIBLE`, e as perguntas de marcar não são lidas.
+Por esse caminho, o resultado traz os campos em `fields`, com `status` `FOUND`, `MISSING`, `INVALID` ou `ILLEGIBLE`, as perguntas de marcar não são lidas, e os campos são procurados só pelo rótulo, mesmo os que têm posição.
 
 Para experimentar sem enviar documento, cole um texto em `POST /v1/templates/classify`.
 
@@ -383,7 +446,7 @@ O relatório mostra o total e o detalhe por motor, por ponto e por documento:
 | `em dúvida` | O sistema pediu para conferir |
 | `não lidos` | O sistema não conseguiu ler |
 | `errados sem aviso` | O sistema deu como certo, em vez de em dúvida, mas está errado. É o número que precisa ser zero |
-| `tempo/doc` | Tempo médio por documento. O OCR lê a página inteira de uma vez, então os campos não têm tempo próprio |
+| `tempo/doc` | Tempo médio por documento. O OCR lê a página inteira de uma vez, então só os campos por posição têm tempo próprio |
 
 **No gabarito:**
 

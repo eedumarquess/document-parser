@@ -18,7 +18,7 @@ from .engine import PointImage
 # How much darker than the paper, from 0 to 255.
 _INK = 60
 _FAINT_INK = 40  # a weak pencil, but also shadows and folds: enough for a doubt, not for a mark
-_DARKEST_PAPER = 100
+DARKEST_PAPER = 100
 _PAPER_SHARE = 0.25  # a scribble may cover most of the image, but some paper is always left
 
 _BORDER = 0.2  # share of the height, on each side, that the printed border may take
@@ -43,12 +43,12 @@ class _Mark:
 
 
 def find_marks(images: Sequence[PointImage], params: InkParams) -> EngineReading:
-    papers = [_paper(item.image) for item in images]
+    papers = [paper_shade(item.image) for item in images]
     marks = [_mark(item, paper, params) for item, paper in zip(images, papers, strict=True)]
     marked = [mark for mark in marks if mark.strength >= 1]
 
     warnings: list[PointReason] = []
-    if min(papers) < _DARKEST_PAPER or len(marked) == len(images):
+    if min(papers) < DARKEST_PAPER or len(marked) == len(images):
         warnings.append(PointReason.NO_EMPTY_OPTION)
     elif (
         any(_CLEAN < mark.strength < 1 for mark in marks)
@@ -114,7 +114,7 @@ def _ink(image: Image.Image, darkest: int) -> Image.Image:
     return image.point(lambda value: 255 if value < darkest else 0)
 
 
-def _paper(image: Image.Image) -> int:
+def paper_shade(image: Image.Image) -> int:
     """Shade of the paper: the lightest part of the image, without the noise at the very top."""
     histogram = image.histogram()
     left, seen = sum(histogram) * _PAPER_SHARE, 0

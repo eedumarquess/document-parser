@@ -1,12 +1,14 @@
 """A drawn form with questions, and the way it is published, sent and read by the tests."""
 
 import io
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from PIL import Image, ImageDraw
 
 from document_parser.infrastructure.native_tools import RecognizedWord
+from document_parser.kernel.constants import DEFAULT_PAGE_DPI
+from document_parser.templates.engines import TesseractParams
 from document_parser.worker.extraction.model import OcrText, RenderedPage
 from document_parser.worker.extraction.pages import DocumentPageRenderer
 
@@ -65,16 +67,24 @@ class FixedOcr:
 
 
 class DrawnPages(DocumentPageRenderer):
-    """Pages of a PDF, without Poppler. Images go through the real renderer."""
+    """Pages of a PDF without Poppler, drawn at the default resolution. Images use the real renderer."""
 
     def __init__(self, *pages: Image.Image) -> None:
         super().__init__()
         self.pages = pages
 
-    async def render(self, mime_type: str, original: bytes, page_count: int) -> list[RenderedPage]:
+    async def render(
+        self, mime_type: str, original: bytes, page_count: int, dpi: int = DEFAULT_PAGE_DPI
+    ) -> list[RenderedPage]:
         if mime_type != "application/pdf":
-            return await super().render(mime_type, original, page_count)
-        return [RenderedPage(number, image=png(page)) for number, page in enumerate(self.pages, start=1)]
+            return await super().render(mime_type, original, page_count, dpi)
+        pages = [
+            page
+            if dpi == DEFAULT_PAGE_DPI
+            else page.resize((page.width * dpi // DEFAULT_PAGE_DPI, page.height * dpi // DEFAULT_PAGE_DPI))
+            for page in self.pages
+        ]
+        return [RenderedPage(number, image=png(page)) for number, page in enumerate(pages, start=1)]
 
 
 async def publish(
@@ -82,6 +92,7 @@ async def publish(
     *questions: dict[str, Any],
     fields: Sequence[Any] = (),
     stages: Sequence[Any] = (),
+    default_read: Sequence[Any] | None = None,
     name: str = "Ficha",
 ) -> str:
     draft = {
@@ -89,6 +100,7 @@ async def publish(
         "matchingRules": {"requiredAnchors": ["ficha"]},
         "fields": list(fields),
         "questions": list(questions),
+        "defaultRead": default_read,
     }
     created = await server.http.post("/v1/templates", json={"name": name, "draft": draft})
     assert created.status_code == 201, created.text
@@ -114,3 +126,57 @@ async def send(server: Server, template_id: str, page: Image.Image | bytes, stat
 
 def points(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {point["key"]: point for point in result["templateMatch"]["points"]}
+
+
+FIELD_WIDTH = 400
+
+
+def field_box(row: int) -> tuple[int, int, int, int]:
+    """Below the questions. The printed line of the field is just under it."""
+    return 200, 1300 + 70 * row, 200 + FIELD_WIDTH, 1330 + 70 * row
+
+
+def positioned_field(row: int, key: str, kind: str, page: int = 1, **changes: Any) -> dict[str, Any]:
+    left, top, right, bottom = field_box(row)
+    box = [left / SIZE[0], top / SIZE[1], right / SIZE[0], bottom / SIZE[1]]
+    position = {"page": page, "box": box}
+    return {"key": key, "label": key.title(), "type": kind, "position": position} | changes
+
+
+def draw_fields(rows: int, page: Image.Image | None = None) -> Image.Image:
+    page = page or draw_page({})
+    draw = ImageDraw.Draw(page)
+    for row in range(rows):
+        left, _, right, bottom = field_box(row)
+        draw.line((left - 40, bottom, right + 40, bottom), fill=30, width=2)
+    return page
+
+
+def write(page: Image.Image, corner: tuple[int, int], width: int, *, ink: int = 40) -> None:
+    """A word of this width: bars, because only the simulated OCR has to understand it."""
+    left, top = corner
+    draw = ImageDraw.Draw(page)
+    for start in range(left, left + width, 8):
+        draw.rectangle((start, top, start + 3, top + 12), fill=ink)
+
+
+def fill(page: Image.Image, row: int, width: int, *, ink: int = 40) -> None:
+    left, top, _, _ = field_box(row)
+    write(page, (left + 10, top + 9), width, ink=ink)
+
+
+class WidthOcr:
+    """Stands in for Tesseract: knows each word by its width on the page, as `write` draws it."""
+
+    def __init__(self, words: Mapping[int, tuple[str, float]]) -> None:
+        self.words = words
+        self.calls: dict[str, TesseractParams] = {}
+
+    async def recognize(self, image: bytes, params: TesseractParams) -> tuple[RecognizedWord, ...]:
+        with Image.open(io.BytesIO(image)) as sent:
+            box = sent.point(lambda value: 255 if value < 128 else 0).getbbox()
+        assert box is not None, "the OCR only receives writing"
+        width = (box[2] - box[0]) / 3  # enlarged from 150 to 450 dpi
+        text, confidence = self.words[min(self.words, key=lambda known: abs(known - width))]
+        self.calls[text] = params
+        return tuple(RecognizedWord(word, confidence, (0, 0, 9, 9)) for word in text.split())

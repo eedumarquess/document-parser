@@ -12,7 +12,7 @@ from document_parser.measurement.__main__ import main
 from document_parser.worker.bootstrap import WorkerOptions
 from document_parser.worker.extraction.model import OcrText, RenderedPage
 
-from .form import FixedOcr, draw_page, png, question
+from .form import FixedOcr, WidthOcr, draw_fields, draw_page, fill, png, positioned_field, question
 
 TEXT = "Paciente: Ana Souza\nNascimento: 03/04/2002\nPeso: 62,5"
 FIELDS = [
@@ -37,6 +37,7 @@ def measure(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Measure:
         fields: Sequence[dict[str, Any]] = (),
         names: dict[str, str] | None = None,
         ocr: Any = None,
+        point_ocr: Any = None,
     ) -> tuple[int, str]:
         folder = tmp_path / "documentos"
         folder.mkdir()
@@ -49,7 +50,7 @@ def measure(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Measure:
         if names is not None:
             (tmp_path / "nomes.json").write_text(json.dumps(names), encoding="utf-8")
             args += ["--nomes", str(tmp_path / "nomes.json")]
-        code = main(args, WorkerOptions(ocr=ocr or FixedOcr()))
+        code = main(args, WorkerOptions(ocr=ocr or FixedOcr(), point_ocr=point_ocr or WidthOcr({})))
         printed = capsys.readouterr()
         return code, printed.out + printed.err
 
@@ -115,6 +116,28 @@ def test_fields_are_compared_by_the_value_and_not_by_the_writing(measure: Measur
     }
     assert counts(report, "Por motor") == {"tesseract": ["5", "0", "0", "1"]}
     assert "b.png, nome: gabarito Ana Sousa, lido Ana Souza" in report
+
+
+def test_fields_by_position_are_measured_like_the_others(measure: Measure) -> None:
+    page = draw_fields(4)
+    for row, width in enumerate((200, 120, 60)):
+        fill(page, row, width)
+    fields = [
+        positioned_field(row, key, kind)
+        for row, (key, kind) in enumerate(
+            (("nome", "TEXT"), ("nascimento", "DATE"), ("idade", "NUMBER"), ("saida", "DATE"))
+        )
+    ]
+    answers = {"nome": "Ana", "nascimento": "03/04/2002", "idade": 25, "saida": None}
+    code, report = measure(
+        {"ficha.png": png(page)},
+        [{"arquivo": "ficha.png", "impresso": answers}],
+        fields=fields,
+        point_ocr=WidthOcr({200: ("Ana", 0.5), 120: ("03/04/2002", 0.95), 60: ("26", 0.95)}),
+    )
+    assert code == 0
+    assert counts(report, "Por motor") == {"tesseract": ["2", "1", "0", "1"]}
+    assert "ficha.png, idade: gabarito 25, lido 26" in report
 
 
 def test_answer_key_with_sections_and_other_names(measure: Measure) -> None:

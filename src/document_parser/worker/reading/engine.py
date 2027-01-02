@@ -6,7 +6,7 @@ from typing import Protocol
 
 from PIL import Image
 
-from ...templates.engines import EngineReading, InkParams
+from ...templates.engines import EngineReading
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,7 +17,9 @@ class PointImage:
     image: Image.Image
     margin: int = 0
     """Pixels on each side of the image that are outside the point."""
+    resolution: float = 150
+    """Pixels per inch, as if the whole page were an A4 sheet."""
 
 
-class ReadingEngine(Protocol):
-    async def read(self, images: Sequence[PointImage], params: InkParams) -> EngineReading: ...
+class ReadingEngine[Params](Protocol):
+    async def read(self, images: Sequence[PointImage], params: Params) -> EngineReading: ...

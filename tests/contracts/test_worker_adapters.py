@@ -15,8 +15,10 @@ from document_parser.infrastructure.native_tools import (
     PopplerPdfTools,
     RecognizedWord,
     TesseractOcrTools,
+    TesseractPointOcr,
 )
 from document_parser.kernel.errors import FatalFailureError
+from document_parser.templates.engines import TesseractParams
 from document_parser.worker.bootstrap import template_mode_from_env, worker_from_env
 from document_parser.worker.extraction.fallback import resolve_fallbacks
 from document_parser.worker.extraction.heuristics import assess_quality
@@ -58,6 +60,19 @@ class FakeTools:
         return CommandOutput("", "aviso")
 
 
+async def test_resolution_goes_to_poppler() -> None:
+    calls: list[Sequence[str]] = []
+
+    def run(command: str, args: Sequence[str]) -> CommandOutput:
+        calls.append(args[:3])
+        return CommandOutput("", "")
+
+    renderer = DocumentPageRenderer(PopplerPdfTools(run))
+    await renderer.render("application/pdf", b"%PDF", 1)
+    await renderer.render("application/pdf", b"%PDF", 1, 300)
+    assert calls == [["-png", "-r", "150"], ["-png", "-r", "300"]]
+
+
 async def test_pdf_pages_are_rendered_and_read_by_the_native_tools() -> None:
     tools = FakeTools()
     pages = await DocumentPageRenderer(PopplerPdfTools(tools)).render("application/pdf", b"%PDF", 99)
@@ -80,6 +95,48 @@ async def test_pdf_pages_are_rendered_and_read_by_the_native_tools() -> None:
         "wordCount": 2,
         "unreadLines": 0,
     }
+
+
+@pytest.mark.parametrize(
+    ("params", "layout", "settings"),
+    [
+        (TesseractParams(), "6", ["tessedit_create_tsv 1"]),
+        (
+            TesseractParams(language="eng", single_line=True, allowed_characters="09/ção#"),
+            "7",
+            ["tessedit_create_tsv 1", "tessedit_char_whitelist 09/ção#"],
+        ),
+    ],
+)
+async def test_parameters_of_a_field_reach_tesseract(
+    params: TesseractParams, layout: str, settings: list[str]
+) -> None:
+    """The characters go in a file: nothing the template says becomes an argument of the command."""
+    calls: list[tuple[str, list[str], list[str]]] = []
+
+    def run(command: str, args: Sequence[str]) -> CommandOutput:
+        calls.append((command, list(args[2:-1]), Path(args[-1]).read_text(encoding="utf-8").splitlines()))
+        return FakeTools()(command, args)
+
+    words = await TesseractPointOcr(run).recognize(b"png", params)
+    assert [word.text for word in words] == ["texto", "lido"]
+    assert calls == [("tesseract", ["-l", params.language, "--psm", layout], settings)]
+
+
+@pytest.mark.native_pdf
+async def test_real_tesseract_only_returns_the_allowed_characters() -> None:
+    image = Image.new("L", (700, 120), 255)
+    ImageDraw.Draw(image).text((20, 30), "total 2024", fill=0, font=ImageFont.load_default(50))
+
+    async def read(characters: str | None) -> str:
+        params = TesseractParams(single_line=True, allowed_characters=characters)
+        words = await TesseractPointOcr().recognize(encoded(image, "PNG"), params)
+        return " ".join(word.text for word in words)
+
+    assert await read(None) == "total 2024"
+    digits = await read("0123456789ç")
+    assert digits.endswith("2024")
+    assert set(digits) <= set("0123456789ç ")
 
 
 def encoded(image: Image.Image, image_format: str, *, orientation: int | None = None) -> bytes:
