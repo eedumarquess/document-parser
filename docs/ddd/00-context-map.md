@@ -26,7 +26,7 @@ src/document_parser/
   templates/       contexto Template Management
   infrastructure/  adapters de MongoDB, RabbitMQ, MinIO, Poppler e Tesseract, e versoes em memoria
   api/             casos de uso da API; api/http traduz HTTP
-  worker/          casos de uso do worker, extraction/ e llm/
+  worker/          casos de uso do worker, extraction/ e reading/
 tests/
   domain/
   application/
@@ -40,8 +40,8 @@ Regras de implementacao:
 
 1. Regras de negocio ficam em `processing`, `templates` e nas politicas do worker, e devem ser exercitadas primeiro por testes unitarios.
 2. Casos de uso ficam em `api` e `worker` e devem ser testados com adapters em memoria antes da infra real.
-3. Rotas HTTP ficam em `api/http`; fila, banco e clients externos ficam em `infrastructure` e `worker/llm`.
-4. Funcoes devem ter nomes explicitos, por exemplo `ensure_acceptable`, `build_compatibility_key`, `select_fallback_targets`, `mask_for_llm`.
+3. Rotas HTTP ficam em `api/http`; fila, banco e clients externos ficam em `infrastructure`.
+4. Funcoes devem ter nomes explicitos, por exemplo `ensure_acceptable`, `build_compatibility_key`.
 5. Nada de regra de negocio em rota, consumer ou repository.
 
 ## Estrategia de teste transversal
@@ -51,11 +51,11 @@ Regras de implementacao:
 2. `Application tests`
    Cobrem casos de uso com fakes em memoria e validam orquestracao.
 3. `Contract tests`
-   Cobrem adapters de `MongoDB`, `RabbitMQ`, `MinIO`, OCR e LLM.
+   Cobrem adapters de `MongoDB`, `RabbitMQ`, `MinIO`, e OCR.
 4. `E2E tests`
    Cobrem `POST /jobs`, consumo assincrono, consulta de status, consulta de resultado e reprocessamento.
 5. `Golden dataset tests`
-   Cobrem qualidade do texto consolidado, marcacao de manuscrito, `[ilegivel]` e SLA de ate `30s`.
+   Cobrem qualidade do texto consolidado, `[ilegivel]` e SLA de ate `30s`.
 
 ## Subdominios
 
@@ -63,9 +63,9 @@ Regras de implementacao:
 | --- | --- | --- | --- | --- |
 | `Ingestion` | Supporting | `orchestrator-api` | Ativo | Receber upload, validar, calcular hash, deduplicar e criar jobs |
 | `Document Processing` | Core | ambos | Ativo | Governar estado do job, tentativas, retries, DLQ e reprocessamento |
-| `OCR/LLM Extraction` | Core | `document-processing-worker` | Ativo | Executar pipeline OCR -> heuristicas -> fallback LLM |
+| `OCR/LLM Extraction` | Core | `document-processing-worker` | Ativo | Executar OCR, avaliar a qualidade e ler os pontos |
 | `Result Delivery` | Supporting | `orchestrator-api` | Ativo | Expor status, resultado e comando de reprocessamento |
-| `Template Management` | Supporting | `document_parser.templates` (admin na `orchestrator-api`, classificacao no worker) | Ativo (pos-MVP, ADR 0001) | Cadastrar/publicar templates versionados e classificar o texto consolidado; `TEMPLATE_CLASSIFICATION_MODE` padrao `disabled` |
+| `Template Management` | Supporting | `document_parser.templates` (admin na `orchestrator-api`, leitura no worker) | Ativo (pos-MVP, ADR 0001) | Cadastrar/publicar templates versionados |
 | `Audit/Observability` | Generic/Transversal | ambos | Ativo | Auditoria, metricas, logs, traces, retry e DLQ |
 
 ## Relacoes entre subdominios
@@ -120,7 +120,6 @@ O unico compartilhamento aceitavel entre os servicos e tecnico, nunca de regra d
 | `ProcessingResult` | Saida versionada ligada a um job |
 | `Artifact` | Evidencia tecnica persistida em storage |
 | `Compatible Result` | Resultado cujo reuso e valido pela chave oficial de idempotencia |
-| `Fallback` | Troca controlada de estrategia quando o OCR primario nao basta |
 | `Golden Dataset` | Base versionada usada para aceite de qualidade |
 
 ## Ownership de persistencia no MVP

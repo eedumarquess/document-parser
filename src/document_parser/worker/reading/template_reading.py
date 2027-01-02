@@ -24,7 +24,6 @@ from ...templates.stages import PagePreparation
 from ...templates.template import FieldDefinition, PointDefinition, TemplateDefinition
 from ...templates.use_cases import ChosenTemplates
 from ..context import ProcessingContext
-from ..extraction.fallback import text_without_fallback
 from ..extraction.heuristics import assess_quality, has_doubtful_words
 from ..extraction.model import PageExtraction
 from ..extraction.page_reader import PageReader, estimated_latency_ms, observed_stage, page_artifacts
@@ -71,7 +70,7 @@ class TemplateReading:
         pages = await self.pages.read(
             context, original, dpi=preparation.dpi, clean=page_cleaner(preparation.clean_before_ocr)
         )
-        texts = [text_without_fallback(page) for page in pages]
+        texts = [page.text for page in pages]
         details = {
             "jobId": context.job.job_id,
             "attemptId": context.attempt.attempt_id,
@@ -103,7 +102,7 @@ class TemplateReading:
 
         payload = consolidate(texts)
         # The warnings of the text are kept, but only the points decide the status.
-        _, warnings = assess_quality(pages, [], payload)
+        _, warnings = assess_quality(pages, payload)
         if match.missing_required:
             warnings.append(ExtractionWarning.TEMPLATE_REQUIRED_FIELD_MISSING.value)
         if (summary.total - summary.unread) * 2 < summary.total:
@@ -128,9 +127,8 @@ class TemplateReading:
             warnings=warnings,
             payload=payload,
             artifacts=artifacts,
-            fallback_used=False,
             normalization_version=DEFAULT_NORMALIZATION_VERSION,
-            total_latency_ms=estimated_latency_ms(len(pages), 0, len(artifacts)),
+            total_latency_ms=estimated_latency_ms(len(pages), len(artifacts)),
             template_match=match,
         )
 

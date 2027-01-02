@@ -12,7 +12,6 @@ from ..kernel.records import (
     OutboxFlowType,
     PointSummary,
     TemplateChoice,
-    TemplateFieldValue,
 )
 from ..kernel.serialization import Record
 
@@ -103,14 +102,10 @@ class Point(Response):
 
 
 class TemplateMatch(Response):
-    status: Literal["SELECTED", "MATCHED", "UNKNOWN", "AMBIGUOUS"]
-    reason: str | None = None
+    status: str
     template_id: str | None = None
     template_name: str | None = None
     template_version: int | None = None
-    score: float | None = None
-    matched_anchors: list[str] | None = None
-    fields: list[TemplateFieldValue] | None = None
     points: list[Point] | None = None
     summary: PointSummary | None = None
     missing_required: list[str]
@@ -129,10 +124,7 @@ class ResultResponse(ResultBase):
 
     template_match: Annotated[
         TemplateMatch | None,
-        Field(
-            description="Present when the submission chose a template (SELECTED) or the worker "
-            "classified the text (TEMPLATE_CLASSIFICATION_MODE != disabled)."
-        ),
+        Field(description="Present when the submission chose a template."),
     ] = None
 
 
@@ -169,10 +161,6 @@ class AttemptSummary(Response):
     attempt_number: int
     status: str
     pipeline_version: str
-    fallback_used: bool
-    fallback_reason: str | None = None
-    prompt_version: str | None = None
-    model_version: str | None = None
     normalization_version: str | None = None
     latency_ms: int | None = None
     error_code: str | None = None
@@ -185,8 +173,6 @@ class AttemptSummary(Response):
 class ResultDetails(ResultBase):
     engine_used: str
     total_latency_ms: int
-    prompt_version: str | None = None
-    model_version: str | None = None
     normalization_version: str | None = None
     created_at: datetime
     updated_at: datetime

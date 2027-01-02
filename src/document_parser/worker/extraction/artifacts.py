@@ -1,9 +1,8 @@
-"""References of what each attempt produced: rendered pages, OCR output, prompts and responses."""
+"""References of what each attempt produced: rendered pages and OCR output."""
 
 from ...kernel.constants import ArtifactType
 from ...kernel.records import ArtifactReference, Metadata
-from ...kernel.serialization import without_none
-from .model import FallbackTarget, LlmResponse, PageExtraction
+from .model import PageExtraction
 
 
 def _reference(
@@ -59,39 +58,3 @@ def ocr_artifact(job_id: str, page: PageExtraction) -> ArtifactReference:
         page_number=page.number,
         metadata={"rawText": page.ocr.text, "rawPayload": page.ocr.raw_payload},
     )
-
-
-def fallback_artifacts(
-    job_id: str, target: FallbackTarget, *, masked_text: str, prompt: str, response: LlmResponse | None
-) -> list[ArtifactReference]:
-    """What was sent to the LLM and what came back, always with the personal data masked."""
-
-    def text_artifact(
-        artifact_type: ArtifactType, kind: str, path: str, metadata: Metadata
-    ) -> ArtifactReference:
-        return _reference(
-            artifact_type,
-            kind=kind,
-            path=path,
-            job_id=job_id,
-            item=target.target_id,
-            extension="txt",
-            mime_type="text/plain",
-            page_number=target.page_number,
-            metadata={"targetId": target.target_id, **metadata},
-        )
-
-    received = {
-        "responseText": "[pending]" if response is None else response.response_text,
-        "resolvedText": None if response is None else response.resolved_text,
-    }
-    return [
-        text_artifact(
-            ArtifactType.MASKED_TEXT,
-            "masked",
-            "masked",
-            {"maskedText": masked_text, "fallbackReason": target.reason.value},
-        ),
-        text_artifact(ArtifactType.LLM_PROMPT, "prompt", "prompts", {"promptText": prompt}),
-        text_artifact(ArtifactType.LLM_RESPONSE, "response", "responses", without_none(received)),
-    ]

@@ -1,7 +1,7 @@
 [project]
 name = "document-parser"
 version = "1.0.0"
-description = "Asynchronous document parsing: upload, OCR, LLM fallback, template extraction and operational replay"
+description = "Asynchronous document parsing: upload, OCR, template extraction and operational replay"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [

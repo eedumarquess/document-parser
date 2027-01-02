@@ -4,10 +4,9 @@ from collections.abc import Mapping
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Body, Query
-from pydantic import Field, SkipValidation
+from pydantic import SkipValidation
 
 from ...kernel.errors import ValidationError
-from ...kernel.records import TemplateMatchSnapshot
 from ...kernel.serialization import Record
 from ...templates.template import TEMPLATE_STATUSES, TemplateDefinition, TemplateRecord, TemplateStatus
 from ..bootstrap import Api
@@ -22,14 +21,9 @@ class CreateTemplateRequest(Record):
     draft: TemplateDefinition | None = None
 
 
-class ClassifyTextRequest(Record):
-    text: str = Field(description="Consolidated document text (max 200000 characters).")
-
-
 # SkipValidation keeps the schema in the documentation and hands over the raw JSON.
 CreateTemplateBody = Annotated[CreateTemplateRequest, SkipValidation, Body()]
 TemplateDefinitionBody = Annotated[TemplateDefinition, SkipValidation, Body()]
-ClassifyTextBody = Annotated[ClassifyTextRequest, SkipValidation, Body()]
 
 
 def _as_object(body: object) -> Mapping[str, Any]:
@@ -83,14 +77,6 @@ def templates_router(api: Api) -> APIRouter:
         templates = await api.templates.list_templates(context.actor, status=_parse_status(status))
         return JsonResponse(templates)
 
-    @router.post(
-        "/classify",
-        summary="Dry-run: classify a text against published templates without creating a job",
-        response_model=TemplateMatchSnapshot,
-    )
-    async def classify(context: Context, body: ClassifyTextBody) -> JsonResponse:
-        return JsonResponse(await api.classify_text.execute(_as_object(body).get("text"), context.actor))
-
     @router.get(
         "/{templateId}",
         summary="Get a template with all its versions (OWNER or OPERATOR)",
@@ -123,7 +109,7 @@ def templates_router(api: Api) -> APIRouter:
 
     @router.post(
         "/{templateId}/archive",
-        summary="Archive a template; it stops being used for classification (OWNER only)",
+        summary="Archive a template; it can no longer be chosen (OWNER only)",
         response_model=TemplateRecord,
     )
     async def archive(templateId: str, context: Context) -> JsonResponse:

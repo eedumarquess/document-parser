@@ -9,7 +9,7 @@ from ..infrastructure.runtime import RuntimeMode, RuntimeResources, int_env, res
 from ..kernel.audit import AuditRecorder
 from ..kernel.observability import fan_out
 from ..processing.outbox import DispatcherIdentity, OutboxDispatcher
-from ..templates.use_cases import ChosenTemplates, DocumentClassifier, TemplateAdministration
+from ..templates.use_cases import ChosenTemplates, TemplateAdministration
 from .operational_context import GetOperationalContext
 from .operations import OperationRecorder, UnexpectedErrorLog
 from .point_crops import GetPointCrop
@@ -18,7 +18,7 @@ from .queries import GetJobStatus, GetProcessingResult, ListJobs
 from .reprocessing import DerivedJobs, ReplayDeadLetter, ReprocessDocument
 from .submission import PdfPageCounter, SubmitDocument
 from .submit_and_wait import SubmitDocumentAndWait, WaitSettings
-from .template_administration import ClassifyText, TemplateAuditTrail
+from .template_administration import TemplateAuditTrail
 
 
 @dataclass(slots=True, kw_only=True)
@@ -42,7 +42,6 @@ class Api:
     reprocess: ReprocessDocument
     replay: ReplayDeadLetter
     templates: TemplateAdministration
-    classify_text: ClassifyText
     dispatcher: OutboxDispatcher
     unexpected_errors: UnexpectedErrorLog
     resources: RuntimeResources = field(default_factory=RuntimeResources)
@@ -116,7 +115,6 @@ def build_api(deps: Dependencies, options: ApiOptions | None = None) -> Api:
         reprocess=ReprocessDocument(deps.clock, deps.jobs, derived_jobs, operations),
         replay=ReplayDeadLetter(deps.clock, deps.jobs, deps.dead_letters, derived_jobs, operations),
         templates=TemplateAdministration(deps.templates, deps.clock, deps.ids, TemplateAuditTrail(audit)),
-        classify_text=ClassifyText(DocumentClassifier(deps.templates, deps.clock)),
         # Not the fan-out: the operational context would show the stack to the API clients.
         unexpected_errors=UnexpectedErrorLog(deps.clock, deps.observability.logging),
         dispatcher=OutboxDispatcher(

@@ -237,14 +237,13 @@
         <h2>Attempts</h2>
         <table>
           <thead>
-            <tr><th>Attempt</th><th>Status</th><th>Fallback</th><th>Versions</th><th>Error</th></tr>
+            <tr><th>Attempt</th><th>Status</th><th>Versions</th><th>Error</th></tr>
           </thead>
           <tbody>
             {% for attempt in context.attempts %}
             <tr>
               <td><strong>{{ attempt.attempt_id }}</strong><br />#{{ attempt.attempt_number }}</td>
               <td>{{ attempt.status }}</td>
-              <td>{{ (attempt.fallback_reason or "used") if attempt.fallback_used else "none" }}</td>
               <td><pre>{{ attempt | versions | pretty }}</pre></td>
               <td class="{{ 'danger' if attempt.error_code else '' }}"><pre>{{ attempt | error | pretty }}</pre></td>
             </tr>
@@ -354,7 +353,7 @@
 
       <section>
         <h2>Artifacts</h2>
-        <p class="section-intro">The preview column is derived at read time and never exposes raw OCR, prompt or response payloads.</p>
+        <p class="section-intro">The preview column is derived at read time and never exposes raw OCR payloads.</p>
         {% if context.artifacts %}
         <table>
           <thead>

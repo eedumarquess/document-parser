@@ -62,8 +62,6 @@ def read_marked_text(source_text: str) -> OcrText:
         confidence = 0.12
     elif "[[LOW_CONFIDENCE]]" in text:
         confidence = 0.34
-    elif re.search(r"\[\[(HANDWRITING|AMBIGUOUS_CHECKBOX|CRITICAL_MISSING):", text):
-        confidence = 0.58
     else:
         confidence = 0.94
     if "[[ILLEGIBLE]]" in source_text:

@@ -5,7 +5,7 @@ Lê documentos digitalizados e devolve o que eles dizem, com o grau de confianç
 ## Modelo do documento
 
 **Template**:
-A descrição de **um layout** de documento: como reconhecê-lo e quais **Pontos de Interesse** ler. Layouts diferentes são templates diferentes, mesmo que o assunto seja o mesmo.
+A descrição de **um layout** de documento: quais **Pontos de Interesse** ler. Layouts diferentes são templates diferentes, mesmo que o assunto seja o mesmo.
 _Avoid_: tipo de documento, modelo, formulário
 
 **Versão do Template**:

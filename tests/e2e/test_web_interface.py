@@ -11,7 +11,6 @@ import pytest
 from document_parser.api.http import web_interface
 from document_parser.kernel.constants import ExtractionWarning, JobStatus, PointReason
 from document_parser.templates import engine_calls, stages, template
-from document_parser.templates.classifier import Classification
 from document_parser.templates.points import REQUIRED_BLANK
 
 from .server import Server
@@ -84,8 +83,6 @@ def test_every_code_of_the_contract_has_a_translation() -> None:
     assert table("WARNINGS") == {*ExtractionWarning, REQUIRED_BLANK}
     assert table("JOB_STATUS") == set(JobStatus) - INTERNAL_STATUSES
     assert table("VERSION_STATUS") == set(get_args(template.TemplateVersionStatus.__value__))
-    reasons = set(get_args(get_args(Classification.__annotations__["reason"])[0]))
-    assert table("MATCH_REASONS") == table("TEST_REASONS") == reasons
 
 
 @pytest.mark.parametrize("name", ["ERRORS", "FAILURES"])
@@ -107,7 +104,7 @@ def definition_problems() -> set[str]:
             if isinstance(message, ast.JoinedStr):  # the constant ones are in ERRORS
                 parts = [part.value if isinstance(part, ast.Constant) else "1" for part in message.values]
                 problem = re.sub(r"^(Anchor|Stage) '1': ", "", "".join(map(str, parts)))
-                problems.add(re.sub(r"^(1[.\w]*|matchingRules\.\w+|stages) (?=must|is |needs)", "", problem))
+                problems.add(re.sub(r"^(1[.\w]*|stages) (?=must|is |needs)", "", problem))
     return problems - {"Field '1': 1", "Question '1': 1"}  # these wrap the others
 
 
@@ -136,7 +133,7 @@ async def test_a_draft_goes_back_as_it_came(server: Server, body: dict[str, Any]
     record = created.json()
     written_by_the_system = {"version", "status", "createdAt", "updatedAt"}
     draft = {key: value for key, value in record["versions"][0].items() if key not in written_by_the_system}
-    assert set(draft) == {"matchingRules", "stages", "defaultRead", "fields", "questions"}
+    assert set(draft) == {"stages", "defaultRead", "fields", "questions"}
     if not draft["defaultRead"]:  # the only part that the API returns and does not take back
         del draft["defaultRead"]
     saved = await server.http.put(f"/v1/templates/{record['templateId']}/draft", json=draft)

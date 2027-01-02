@@ -7,12 +7,11 @@ import { plural } from "./messages.js";
 
 /** Written by the system in each version. Everything else is the definition, even what this page does not know. */
 const VERSION_KEYS = ["version", "status", "createdAt", "updatedAt", "publishedAt", "deprecatedAt"];
-const DEFINITION_KEYS = ["matchingRules", "stages", "defaultRead", "fields", "questions"];
+const DEFINITION_KEYS = ["stages", "defaultRead", "fields", "questions"];
 const FORM_FIELDS = { name: "Nome", description: "Descrição", documentType: "Etiqueta" };
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 export const STARTER = {
-  matchingRules: { requiredAnchors: ["ficha de atendimento"], optionalAnchors: [], minScore: 0 },
   fields: [
     { key: "paciente", label: "Paciente", type: "TEXT", required: true },
     { key: "nascimento", label: "Nascimento", aliases: ["Data de nascimento"], type: "DATE", required: true },
@@ -56,7 +55,7 @@ export function readBody(text) {
   const definition = definitionOf(wrapped ? value.draft : value);
   // The API would take it as an empty definition, and replace the draft with nothing.
   if (!DEFINITION_KEYS.some((key) => key in definition)) {
-    throw new TextProblem("Isto não parece um template: não há matchingRules, fields nem questions.");
+    throw new TextProblem("Isto não parece um template: não há fields nem questions.");
   }
   return { definition, prefix: wrapped ? "draft." : "", about: wrapped ? value : {} };
 }

@@ -48,7 +48,3 @@ def phrase_pattern(phrase: str) -> str:
     """Regex for a phrase in folded text: whole words separated by any whitespace."""
     words = (re.escape(word) for word in fold_for_matching(phrase).split())
     return _WORD_START + r"\s+".join(words) + _WORD_END
-
-
-def contains_phrase(folded_text: str, phrase: str) -> bool:
-    return re.search(phrase_pattern(phrase), folded_text) is not None

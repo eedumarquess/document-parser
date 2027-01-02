@@ -1,4 +1,4 @@
-"""Safe view of an artifact: a short masked preview, never the raw OCR, prompt or response."""
+"""Safe view of an artifact: a short masked preview, never the raw OCR."""
 
 import re
 
@@ -12,9 +12,6 @@ from .responses import Artifact
 _MAX_LENGTH = 240
 _PREVIEW_KEYS: dict[str, tuple[str, ...]] = {
     ArtifactType.OCR_JSON: ("rawText", "rawPayload"),
-    ArtifactType.MASKED_TEXT: ("maskedText",),
-    ArtifactType.LLM_PROMPT: ("promptText",),
-    ArtifactType.LLM_RESPONSE: ("resolvedText", "responseText"),
 }
 """Metadata keys with the content of each artifact type, in order of preference."""
 _RAW_KEYS = {key for keys in _PREVIEW_KEYS.values() for key in keys}

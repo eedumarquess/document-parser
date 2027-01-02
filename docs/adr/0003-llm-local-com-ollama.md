@@ -1,6 +1,6 @@
 # ADR 0003: LLM local com Ollama
 
-- Status: em andamento. Só a etapa 1 foi feita; o modelo local entra como motor, conforme o [ADR 0004](0004-template-dirige-a-leitura.md).
+- Status: substituído pelo [ADR 0005](0005-remover-llm-e-classificacao.md), que remove o fallback de LLM
 - Data: 2026-12-29
 
 ## Etapa 1: confiança verdadeira

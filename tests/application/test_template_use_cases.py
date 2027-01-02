@@ -11,12 +11,11 @@ from document_parser.kernel.errors import (
 )
 from document_parser.templates.ports import TemplateAuditEvent
 from document_parser.templates.repositories import InMemoryTemplateRepository
-from document_parser.templates.use_cases import ChosenTemplates, DocumentClassifier, TemplateAdministration
+from document_parser.templates.use_cases import ChosenTemplates, TemplateAdministration
 
 from ..support import NOW, OPERATOR, OWNER, FixedClock, IncrementalIds, published_template
 
 DRAFT: dict[str, Any] = {
-    "matchingRules": {"requiredAnchors": ["ficha clinica"], "optionalAnchors": ["paciente"], "minScore": 0},
     "fields": [{"key": "patient_name", "label": "Paciente", "type": "TEXT", "required": True}],
 }
 
@@ -35,7 +34,6 @@ class Context:
         self.clock = FixedClock()
         self.audit = RecordedAudit()
         self.admin = TemplateAdministration(templates, self.clock, IncrementalIds(), self.audit)
-        self.classifier = DocumentClassifier(templates, self.clock)
 
 
 @pytest.fixture
@@ -100,28 +98,6 @@ async def test_lists_by_status(context: Context) -> None:
     await context.admin.archive(OWNER, "t", template_id=first.template_id)
     assert [item.name for item in await context.admin.list_templates(OWNER, status="ACTIVE")] == ["A"]
     assert [item.name for item in await context.admin.list_templates(OWNER, status="ARCHIVED")] == ["b"]
-
-
-async def test_classification_uses_only_published_versions(context: Context) -> None:
-    admin, classify = context.admin, context.classifier.classify
-    text = "FICHA CLINICA\nPaciente: Ana"
-
-    template_id = (await admin.create(OWNER, "t", name="Ficha", draft=DRAFT)).template_id
-    unknown = await classify(text)
-    assert (unknown.status, unknown.reason) == ("UNKNOWN", "NO_PUBLISHED_TEMPLATES")
-    assert unknown.classified_at == "2026-03-25T12:00:00.000Z"
-
-    await admin.publish(OWNER, "t", template_id=template_id, version=1)
-    newer = {**DRAFT, "matchingRules": {"requiredAnchors": ["outro"]}}
-    await admin.save_draft(OWNER, "t", template_id=template_id, definition=newer)
-    matched = await classify(text)
-    assert (matched.status, matched.template_id, matched.template_version) == ("MATCHED", template_id, 1)
-    assert (matched.template_name, matched.score, matched.missing_required) == ("Ficha", 1, [])
-    assert matched.fields is not None
-    assert matched.fields[0].value == "Ana"
-
-    await admin.archive(OWNER, "t", template_id=template_id)
-    assert (await classify(text)).reason == "NO_PUBLISHED_TEMPLATES"
 
 
 async def test_template_that_only_had_checkboxes_cannot_be_chosen() -> None:

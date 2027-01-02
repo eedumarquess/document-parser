@@ -26,9 +26,6 @@ class InMemoryTemplateRepository:
     async def find_by_id(self, template_id: str) -> TemplateRecord | None:
         return self._items.get(template_id)
 
-    async def list_published(self) -> list[TemplateRecord]:
-        return [template for template in self._sorted() if template.published is not None]
-
     async def insert(self, template: TemplateRecord) -> TemplateRecord:
         name_key = fold_for_matching(template.name)
         if template.template_id in self._items or any(
@@ -69,9 +66,6 @@ class MongoTemplateRepository:
     async def find_by_id(self, template_id: str) -> TemplateRecord | None:
         stored = await self._collection.find_one({"templateId": template_id})
         return None if stored is None else TemplateRecord.model_validate(stored)
-
-    async def list_published(self) -> list[TemplateRecord]:
-        return await self._find({"status": "ACTIVE", "versions.status": "PUBLISHED"})
 
     async def insert(self, template: TemplateRecord) -> TemplateRecord:
         stored = template.evolve(revision=1)

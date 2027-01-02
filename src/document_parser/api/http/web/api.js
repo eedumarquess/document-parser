@@ -82,4 +82,3 @@ export const saveDraft = (templateId, definition, signal) => sendJson("PUT", `${
 export const publishVersion = (templateId, version, signal) =>
   request(`${templatePath(templateId)}/versions/${version}/publish`, json, { method: "POST", signal });
 export const archiveTemplate = (templateId, signal) => request(`${templatePath(templateId)}/archive`, json, { method: "POST", signal });
-export const classifyText = (text, signal) => sendJson("POST", "/v1/templates/classify", { text }, signal);

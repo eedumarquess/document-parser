@@ -126,6 +126,6 @@ async def test_audit_recorder_needs_an_actor() -> None:
 def test_records_serialize_in_camel_case_without_empty_fields() -> None:
     assert to_json(build_attempt(latency_ms=12)) == (
         '{"attemptId":"attempt-1","jobId":"job-1","attemptNumber":1,"pipelineVersion":"dev-sha",'
-        '"status":"QUEUED","fallbackUsed":false,"latencyMs":12,"createdAt":"2026-03-25T12:00:00.000Z"}'
+        '"status":"QUEUED","latencyMs":12,"createdAt":"2026-03-25T12:00:00.000Z"}'
     )
     assert to_json({"score": 1.0, "ratio": 0.5, "text": "ção"}) == '{"score":1,"ratio":0.5,"text":"ção"}'

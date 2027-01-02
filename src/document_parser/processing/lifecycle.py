@@ -224,7 +224,6 @@ def create_pending_attempt(
         attempt_number=attempt_number,
         pipeline_version=pipeline_version,
         status=AttemptStatus.PENDING,
-        fallback_used=False,
         created_at=now,
     )
 
@@ -268,11 +267,7 @@ def complete_attempt(
         job.evolve(status=outcome.status, warnings=outcome.warnings, finished_at=now, updated_at=now),
         attempt.evolve(
             status=AttemptStatus.PARTIAL if partial else AttemptStatus.COMPLETED,
-            fallback_used=outcome.fallback_used,
-            fallback_reason=outcome.fallback_reason,
             normalization_version=outcome.normalization_version,
-            prompt_version=outcome.prompt_version,
-            model_version=outcome.model_version,
             latency_ms=outcome.total_latency_ms,
             finished_at=now,
         ),

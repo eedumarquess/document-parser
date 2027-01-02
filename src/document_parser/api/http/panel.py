@@ -45,8 +45,6 @@ def _versions(attempt: AttemptSummary) -> dict[str, object]:
     return without_none(
         {
             "pipelineVersion": attempt.pipeline_version,
-            "promptVersion": attempt.prompt_version,
-            "modelVersion": attempt.model_version,
             "normalizationVersion": attempt.normalization_version,
             "latencyMs": attempt.latency_ms,
         }

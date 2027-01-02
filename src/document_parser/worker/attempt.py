@@ -23,7 +23,6 @@ from ..processing.ports import (
 from .context import ProcessingContext
 from .extraction.pipeline import ExtractionPipeline
 from .reading.template_reading import TemplateReading
-from .template_stage import TemplateClassificationStage
 
 _STARTABLE_JOB = (JobStatus.PUBLISH_PENDING, JobStatus.QUEUED)
 _STARTABLE_ATTEMPT = (AttemptStatus.PENDING, AttemptStatus.QUEUED)
@@ -71,7 +70,6 @@ class AttemptStarter:
 class AttemptExecutor:
     storage: BinaryStorage
     extraction: ExtractionPipeline
-    classification: TemplateClassificationStage
     template_reading: TemplateReading
 
     async def execute(self, context: ProcessingContext) -> ProcessingOutcome:
@@ -81,8 +79,7 @@ class AttemptExecutor:
         original = await self.storage.read(reference)
         if context.job.template is not None:
             return await self.template_reading.read(context.job.template, context, original)
-        outcome = await self.extraction.extract(context, original)
-        return await self.classification.apply(outcome, context)
+        return await self.extraction.extract(context, original)
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,8 +150,6 @@ class SuccessPersister:
             payload=outcome.payload,
             engine_used=outcome.engine_used,
             total_latency_ms=outcome.total_latency_ms,
-            prompt_version=outcome.prompt_version,
-            model_version=outcome.model_version,
             normalization_version=outcome.normalization_version,
             template_match=outcome.template_match,
             created_at=now,

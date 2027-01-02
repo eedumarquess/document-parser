@@ -10,7 +10,6 @@ from .template import FieldDefinition, TemplateDefinition, TemplateFieldType
 from .text_folding import FoldedText, fold_with_index, phrase_pattern
 
 _ILLEGIBLE_MARKER = "[ilegivel]"
-_HANDWRITTEN_MARKER = "[manuscrito]"
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +71,6 @@ def _extract_field(text: FoldedText, field: FieldDefinition, all_labels: list[st
         type=field.type,
         required=field.required,
         status="MISSING",
-        handwritten=False,
     )
     label = _label_regex(field.labels).search(text.folded)
     if label is None:
@@ -90,14 +88,8 @@ def _extract_field(text: FoldedText, field: FieldDefinition, all_labels: list[st
         return missing
     if _ILLEGIBLE_MARKER in raw.lower():
         return missing.evolve(status="ILLEGIBLE", raw_value=raw)
-    handwritten = raw.lower().startswith(_HANDWRITTEN_MARKER)
-    if handwritten:
-        raw = raw[len(_HANDWRITTEN_MARKER) :].strip()
-
     value = parse_field_value(field.type, raw)
-    return missing.evolve(
-        status="INVALID" if value is None else "FOUND", value=value, raw_value=raw, handwritten=handwritten
-    )
+    return missing.evolve(status="INVALID" if value is None else "FOUND", value=value, raw_value=raw)
 
 
 def extract_template_values(text: str, definition: TemplateDefinition) -> ExtractedValues:
