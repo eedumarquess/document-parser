@@ -10,6 +10,7 @@ Expor para o consumidor externo o status do `ProcessingJob`, o `ProcessingResult
 - o contrato externo do resultado continua sendo texto consolidado com marcacoes semanticas, nao um conjunto obrigatorio de campos estruturados
 - o contrato de status e propositalmente menor que o modelo interno do job e ja expoe `reusedResult` para tornar transparente o reaproveitamento compativel
 - `GET /result` so entrega resultados persistidos em `processing_results`, portanto hoje so cobre `COMPLETED` e `PARTIAL`
+- `GET /v1/parsing/jobs` lista os jobs do mais novo para o mais antigo, por cursor, com filtro por `status` e o nome do arquivo. Cada pagina e auditada
 - `GET /v1/parsing/jobs/{jobId}/points/{pointKey}/crop` entrega a imagem de um ponto em duvida ou nao lido. O consumidor nunca recebe o endereco no storage. Cada abertura e auditada, e a imagem dura 30 dias
 - falha definitiva continua sendo lida pelo status do job; nao existe ainda um payload canonico de falha em `GET /result`
 - reprocessamento exige `reason` nao vazio e cria sempre um novo job para o mesmo `documentId`

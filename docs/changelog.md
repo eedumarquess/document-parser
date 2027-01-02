@@ -4,6 +4,22 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-02] - Interface web: historico e falhas
+
+### Added
+
+- `GET /v1/parsing/jobs`: lista os jobs do mais novo para o mais antigo, com o nome do arquivo, filtro por `status` (pode repetir) e paginas de ate 100 (`limit`, padrao 20). `OWNER` e `OPERATOR` podem ler. Cada pagina gera `JOBS_LISTED` na auditoria, com quem leu e os jobs mostrados.
+- Tela de historico (`/#/historico`), com filtro por situacao. Uso: [manual](manual-do-usuario.md#enviar-um-documento).
+- Na leitura que falhou, o motivo em portugues e "Repetir esta falha" (uma vez por falha). Em toda leitura terminada, "Ler de novo" e o endereco do painel tecnico.
+
+### Technical Notes
+
+- O cursor e o `jobId` do ultimo item, e a ordem e `acceptedAt` + `jobId`. Jobs novos nao repetem nem pulam itens na pagina seguinte. A ordem nunca muda, mesmo que o status mude entre duas paginas.
+- Indices novos em `processing_jobs`: `acceptedAt` + `jobId` e `status` + `acceptedAt` + `jobId`, criados no primeiro uso. Os antigos, `acceptedAt` e `status`, continuam em bancos que ja existem: nao atrapalham e podem ser apagados a mao.
+- O mesmo conteudo e guardado uma vez so, entao `fileName` e o nome do primeiro envio.
+- O nome do arquivo pode ter o nome do paciente: nao vai para log nem auditoria. `jobIds` entrou na lista de chaves que a auditoria guarda sem redigir.
+- O motivo da falha vem do contexto operacional, que e auditado: a tela so pede quando a pessoa clica.
+
 ## [2027-01-02] - Interface web: enviar e conferir
 
 ### Added

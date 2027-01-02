@@ -43,6 +43,10 @@ class MongoDocumentRepository:
     async def find_by_id(self, document_id: str) -> DocumentRecord | None:
         return self._to_record(await self._collection.find_one({"documentId": document_id}))
 
+    async def list_by_ids(self, document_ids: Collection[str]) -> list[DocumentRecord]:
+        stored = await self._collection.find({"documentId": {"$in": [*document_ids]}}, [("documentId", 1)])
+        return [record for item in stored if (record := self._to_record(item)) is not None]
+
     async def save(self, document: DocumentRecord) -> None:
         stored = document.to_document()
         storage = stored.pop("storageReference")
@@ -72,10 +76,10 @@ class MongoJobRepository:
             [
                 _index("jobId", unique=True),
                 _index("documentId"),
-                _index("status"),
+                _index("status", "-acceptedAt", "-jobId"),
                 _index("requestedMode"),
                 _index("pipelineVersion"),
-                _index("-acceptedAt"),
+                _index("-acceptedAt", "-jobId"),
             ],
         )
 
@@ -90,6 +94,22 @@ class MongoJobRepository:
         return await self._collection.replace_existing(
             {"jobId": job.job_id, "status": {"$in": [status.value for status in current]}}, job.to_document()
         )
+
+    async def list_page(
+        self, *, statuses: Collection[JobStatus], after: JobRecord | None, limit: int
+    ) -> list[JobRecord]:
+        query: Document = {}
+        if statuses:
+            query["status"] = {"$in": [status.value for status in statuses]}
+        if after is not None:
+            # The first condition alone is redundant, but it lets the index start at the right place.
+            query["acceptedAt"] = {"$lte": after.accepted_at}
+            query["$or"] = [
+                {"acceptedAt": {"$lt": after.accepted_at}},
+                {"acceptedAt": after.accepted_at, "jobId": {"$lt": after.job_id}},
+            ]
+        stored = await self._collection.find(query, [("acceptedAt", -1), ("jobId", -1)], limit)
+        return [JobRecord.model_validate(item) for item in stored]
 
     async def list_all(self) -> list[JobRecord]:
         stored = await self._collection.find({}, [("acceptedAt", -1)])

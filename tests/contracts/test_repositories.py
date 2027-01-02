@@ -10,9 +10,10 @@ from document_parser.kernel.constants import JobStatus, OutboxStatus
 from document_parser.kernel.errors import ConflictError, NotFoundError
 from document_parser.kernel.observability import TelemetryLogEvent, TelemetryMetricEvent, TelemetrySpanEvent
 from document_parser.kernel.records import AuditEventRecord, JobMessageBase, OutboxRecord
-from document_parser.processing.models import ArtifactRecord, DeadLetterRecord
+from document_parser.processing.models import ArtifactRecord, DeadLetterRecord, JobRecord
 from document_parser.processing.outbox import PublicationFinalization, build_outbox_record
 
+from ..real_infra import mongo_client
 from ..support import (
     NOW,
     OWNER,
@@ -57,6 +58,71 @@ async def test_jobs_and_attempts_are_replaced_by_id(deps: Dependencies) -> None:
     second = build_attempt(attempt_id="attempt-2", attempt_number=2)
     await deps.attempts.save(second)
     assert await deps.attempts.list_by_job_id("job-1") == [attempt, second]
+
+
+async def test_documents_by_ids_ignore_the_missing_ones(deps: Dependencies) -> None:
+    documents = [build_document(document_id=f"doc-{n}", hash=f"sha256:{n}") for n in (1, 2, 3)]
+    for document in documents:
+        await deps.documents.save(document)
+    found = await deps.documents.list_by_ids({"doc-1", "doc-3", "doc-404"})
+    assert sorted(found, key=lambda document: document.document_id) == [documents[0], documents[2]]
+    assert await deps.documents.list_by_ids([]) == []
+
+
+async def test_job_pages_go_from_the_newest_to_the_oldest(deps: Dependencies) -> None:
+    def job(number: int, minutes: int, status: JobStatus) -> JobRecord:
+        return queued_job(f"job-{number}").evolve(status=status, accepted_at=NOW + timedelta(minutes=minutes))
+
+    queued, failed, completed = JobStatus.QUEUED, JobStatus.FAILED, JobStatus.COMPLETED
+    # 2, 3 and 4 were accepted in the same instant: the id decides.
+    jobs = {
+        1: job(1, 9, queued),
+        2: job(2, 5, failed),
+        3: job(3, 5, completed),
+        4: job(4, 5, failed),
+        5: job(5, 0, queued),
+    }
+    for number in (3, 1, 5, 4, 2):
+        await deps.jobs.save(jobs[number])
+
+    async def read(*statuses: JobStatus, after: int | None = None, limit: int = 10) -> list[str]:
+        last = None if after is None else jobs[after]
+        page = await deps.jobs.list_page(statuses=statuses, after=last, limit=limit)
+        return [item.job_id for item in page]
+
+    assert await read() == ["job-1", "job-4", "job-3", "job-2", "job-5"]
+    assert await read(limit=2) == ["job-1", "job-4"]
+    assert await read(after=4, limit=2) == ["job-3", "job-2"]
+    assert await read(after=2, limit=2) == ["job-5"]
+    assert await read(after=5) == []
+    assert await read(failed) == ["job-4", "job-2"]
+    assert await read(failed, queued, after=4) == ["job-2", "job-5"]
+    # The last job of a page may change status before the next page is asked.
+    assert await read(queued, after=3) == ["job-5"]
+
+
+@pytest.mark.real_infra
+@pytest.mark.parametrize("statuses", [[], [JobStatus.FAILED], [JobStatus.QUEUED, JobStatus.FAILED]])
+async def test_a_page_of_jobs_reads_only_what_it_returns(
+    real_deps: Dependencies, statuses: list[JobStatus]
+) -> None:
+    for number in range(40):
+        status = (JobStatus.QUEUED, JobStatus.FAILED, JobStatus.COMPLETED)[number % 3]
+        accepted_at = NOW + timedelta(minutes=number)
+        await real_deps.jobs.save(
+            queued_job(f"job-{number:02}").evolve(status=status, accepted_at=accepted_at)
+        )
+    after = await real_deps.jobs.find_by_id("job-30")
+    async with mongo_client() as client:
+        database = client.get_default_database()
+        await database.command("profile", 2)
+        assert len(await real_deps.jobs.list_page(statuses=statuses, after=after, limit=5)) == 5
+        await database.command("profile", 0)
+        [query] = await database["system.profile"].find({"op": "query", "command.limit": 5}).to_list()
+    assert "hasSortStage" not in query
+    # Each status is a walk in the index, which fetches the cursor or reads one job ahead.
+    # Without the index, it would examine at least the 10 older jobs with one status.
+    assert query["docsExamined"] <= 5 + 2 * max(1, len(statuses))
 
 
 async def test_one_result_per_job_and_the_newest_compatible_one_wins(deps: Dependencies) -> None:

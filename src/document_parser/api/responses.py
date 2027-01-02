@@ -55,6 +55,20 @@ class JobResponse(Response):
     created_at: datetime
 
 
+class JobListItem(JobResponse):
+    file_name: Annotated[
+        str | None,
+        Field(description="Name in the first submission of this file: the same content is stored once."),
+    ] = None
+
+
+class JobPage(Response):
+    jobs: list[JobListItem]
+    next_cursor: Annotated[
+        str | None, Field(description="Send it as `cursor` to get the next page. Absent in the last one.")
+    ] = None
+
+
 class ResultBase(Response):
     job_id: str
     document_id: str

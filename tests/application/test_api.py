@@ -8,7 +8,7 @@ import pytest
 from document_parser.api.artifact_preview import describe_artifact
 from document_parser.api.bootstrap import ApiOptions, build_api
 from document_parser.api.operations import RequestContext
-from document_parser.api.responses import JobResponse, OperationalContext
+from document_parser.api.responses import JobPage, JobResponse, OperationalContext
 from document_parser.api.submission import Submission, UploadedFile, ensure_acceptable
 from document_parser.infrastructure.dependencies import Dependencies
 from document_parser.infrastructure.memory_adapters import InMemoryBinaryStorage
@@ -16,6 +16,7 @@ from document_parser.kernel.constants import MAX_FILE_SIZE_BYTES, ErrorCode, Job
 from document_parser.kernel.errors import ApplicationError, AuthorizationError, NotFoundError, ValidationError
 from document_parser.kernel.observability import InMemoryLogging, InMemoryMetrics, InMemoryTracing
 from document_parser.kernel.records import AuditActor, AuditEventRecord, TemplateMatchSnapshot
+from document_parser.kernel.serialization import to_json
 from document_parser.processing.models import ArtifactRecord, DeadLetterRecord, JobRecord, ResultRecord
 from document_parser.worker.bootstrap import WorkerOptions, build_worker
 
@@ -418,6 +419,58 @@ class TestQueries:
         with pytest.raises(NotFoundError, match="not available yet"):
             await scenario.api.get_result.execute(job.job_id, as_actor(OWNER))
         assert "orchestrator.processing_result.failed" in scenario.metric_names
+
+
+class TestJobList:
+    async def list_page(
+        self, scenario: Scenario, *statuses: JobStatus, cursor: str | None = None, limit: int = 2
+    ) -> JobPage:
+        return await scenario.api.list_jobs.execute(
+            as_actor(OPERATOR), statuses=statuses, cursor=cursor, limit=limit
+        )
+
+    async def test_pages_have_the_name_of_the_file_and_do_not_move_with_new_jobs(self) -> None:
+        scenario = Scenario()
+        submitted = []
+        for number in range(3):
+            submitted.append((await scenario.submit(pdf_bytes(body=f"file {number}"))).job_id)
+            scenario.clock.advance(seconds=1)
+        first = await self.list_page(scenario)
+        assert [job.job_id for job in first.jobs] == [submitted[2], submitted[1]]
+        assert {job.file_name for job in first.jobs} == {"sample.pdf"}
+        assert first.next_cursor == submitted[1]
+
+        await scenario.submit(pdf_bytes(body="another"))
+        last = await self.list_page(scenario, cursor=first.next_cursor)
+        assert ([job.job_id for job in last.jobs], last.next_cursor) == ([submitted[0]], None)
+
+    async def test_filter_by_status_and_exact_last_page(self) -> None:
+        scenario = Scenario()
+        done = await scenario.submit(pdf_bytes(body="done"))
+        waiting = await scenario.submit(pdf_bytes(body="waiting"))
+        await scenario.complete(done.job_id)
+        page = await self.list_page(scenario, JobStatus.COMPLETED, JobStatus.PARTIAL, limit=1)
+        assert ([job.job_id for job in page.jobs], page.next_cursor) == ([done.job_id], None)
+        page = await self.list_page(scenario, JobStatus.PUBLISH_PENDING)
+        assert [job.job_id for job in page.jobs] == [waiting.job_id]
+        assert await self.list_page(scenario, JobStatus.FAILED) == JobPage(jobs=[])
+
+    async def test_every_listing_is_audited_without_the_names(self) -> None:
+        scenario = Scenario()
+        job = await scenario.submit()
+        await self.list_page(scenario, JobStatus.PUBLISH_PENDING)
+        [event] = [item for item in await scenario.deps.audit.list_all() if item.event_type == "JOBS_LISTED"]
+        assert (event.actor, event.trace_id) == (OPERATOR, "trace-1")
+        assert event.metadata == {"status": ["PUBLISH_PENDING"], "jobIds": [job.job_id]}
+        assert await scenario.deps.audit.list_by_job_id(job.job_id) != []
+        assert event not in await scenario.deps.audit.list_by_job_id(job.job_id)
+        assert isinstance(scenario.observability.logging, InMemoryLogging)
+        assert "sample.pdf" not in to_json(event) + to_json(scenario.observability.logging.entries)
+        assert "orchestrator.job_list.queried" in scenario.metric_names
+
+    async def test_unknown_cursor(self) -> None:
+        with pytest.raises(ValidationError, match="cursor"):
+            await self.list_page(Scenario(), cursor="job-404")
 
 
 class TestOperationalContext:

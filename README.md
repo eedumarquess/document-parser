@@ -101,6 +101,7 @@ As decisões estão em [docs/adr](docs/adr), e os contextos do domínio em [docs
 | Rota | O que faz |
 | --- | --- |
 | `POST /v1/parsing/jobs` | Envia o documento (`multipart/form-data`: `file` e, se quiser, `templateId`) |
+| `GET /v1/parsing/jobs` | Lista os jobs, do mais novo para o mais antigo (`status`, `limit` e `cursor`) |
 | `GET /v1/parsing/jobs/{jobId}` | Status do job |
 | `GET /v1/parsing/jobs/{jobId}/result` | Texto consolidado, confiança e avisos |
 | `GET /v1/parsing/jobs/{jobId}/points/{pointKey}/crop` | Imagem de um ponto em dúvida ou não lido, por 30 dias |
@@ -126,7 +127,7 @@ Detalhes em [docs/ddd/05-template-management.md](docs/ddd/05-template-management
 
 ### Interface web
 
-Envia documentos, acompanha a leitura e mostra o que precisa ser conferido. São arquivos HTML, CSS e JavaScript em `api/http/web`, servidos pela própria API em `/` e `/static`, sem Node, sem build e sem nada de fora. Uso no [manual](docs/manual-do-usuario.md#enviar-um-documento).
+Envia documentos, acompanha a leitura, mostra o que precisa ser conferido, lista o histórico e repete leituras. São arquivos HTML, CSS e JavaScript em `api/http/web`, servidos pela própria API em `/` e `/static`, sem Node, sem build e sem nada de fora. Uso no [manual](docs/manual-do-usuario.md#enviar-um-documento).
 
 ![Resultado com o placar, os obrigatórios sem resposta e a primeira dúvida](docs/manual/resultado.png)
 
