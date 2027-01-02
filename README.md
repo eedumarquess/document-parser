@@ -159,6 +159,8 @@ Compara uma pasta de documentos com um gabarito, sem subir API, fila ou banco:
 uv run python -m document_parser.measurement template.json pasta gabarito.json
 ```
 
+Com `--base base.json`, compara ponto a ponto com uma medição anterior e sai com código 3 se a leitura piorou, mesmo que o total tenha subido. A base das fichas fictícias está em [docs/medicao/base-fichas.json](docs/medicao/base-fichas.json), sem valores lidos.
+
 O formato do gabarito e o uso com Docker estão no [manual](docs/manual-do-usuario.md#medir-a-leitura-com-um-gabarito). O repositório é público: deixe documentos reais fora dele.
 
 ### Conferir as posições de um template

@@ -375,7 +375,7 @@ Antes de confiar em um template, compare o que ele lê com o que os documentos d
    docker compose run --build --rm --no-deps -v C:\medir:/medir worker document_parser.measurement /medir/template.json /medir/documentos /medir/gabarito.json
    ```
 
-O relatório mostra o total e o detalhe por motor, por ponto e por documento:
+A tela mostra um resumo, sem os valores lidos. Para ver o detalhe por motor, por ponto e por documento, acrescente `--relatorio /medir/relatorio.txt` e abra o arquivo:
 
 | Coluna | O que quer dizer |
 | --- | --- |
@@ -392,7 +392,28 @@ O relatório mostra o total e o detalhe por motor, por ponto e por documento:
 - Datas e números podem estar escritos de outro jeito. Textos precisam ser iguais, com acentos e maiúsculas.
 - Se um nome for diferente da chave, crie um `nomes.json` como `{ "paciente": "impresso.nome" }` e acrescente `--nomes /medir/nomes.json` no fim do comando.
 
-O fim do relatório lista o que não deu para comparar, como um documento sem gabarito, e respostas do gabarito que não combinam com o template. Confira essas primeiro: um erro no gabarito também aparece como `errados sem aviso`. O relatório mostra valores lidos dos documentos: cuidado ao compartilhar.
+O fim do resumo e do relatório lista o que não deu para comparar, como um documento sem gabarito, e respostas do gabarito que não combinam com o template. Confira essas primeiro: um erro no gabarito também aparece como `errados sem aviso`. O relatório mostra valores lidos dos documentos, e essa lista pode mostrar respostas do gabarito: cuidado ao compartilhar.
+
+### Descobrir se uma mudança piorou a leitura
+
+O total pode subir e mesmo assim um ponto que era lido certo passar a sair errado. Para perceber isso, grave uma linha de base e compare com ela depois de cada mudança:
+
+1. Acrescente `--salvar-base /medir/base.json` ao comando. A base guarda o estado de cada ponto, sem os valores.
+2. Depois de mudar o template ou atualizar o sistema, rode com `--base /medir/base.json`.
+
+| Resultado | O que quer dizer | Código de saída |
+| --- | --- | --- |
+| `APROVADO` | Nenhum ponto certo se perdeu e não há errado sem aviso novo | 0 |
+| `REPROVADO` | Algum ponto piorou. A lista `Piorou` diz quais | 3 |
+| `INCOMPLETO` | Algum documento não abriu, ou nada foi comparado | 1 |
+| `PARCIAL` | Você usou `--so` ou `--ponto`, e nada piorou no que foi lido. Não vale como aprovação | 0 |
+
+Entrada ou base inválida sai com código 2.
+
+- **Errado sem aviso na base:** só entra se você aceitar, com `--aceitar "ficha-1.pdf fuma"`.
+- **Para atualizar a base:** use `--base` e `--salvar-base` juntos. Ela só é gravada se nada piorou.
+- **Para investigar:** `--so ficha-1.pdf` lê um documento, e `--ponto fuma` mostra o que foi lido naquele ponto.
+- **Se a comparação for recusada:** mudou um documento, o gabarito, os nomes ou a versão do Tesseract, do Poppler ou do idioma. O template pode mudar.
 
 ## Seus dados
 

@@ -35,6 +35,8 @@ async def measure_folder(
     names: Mapping[str, str],
     options: WorkerOptions,
     on_document: Callable[[str], None],
+    only_document: str | None = None,
+    only_point: str | None = None,
 ) -> Measurement:
     """`names` links a key of the template to its name in the answer key, when they differ."""
     reader = await DocumentReader.create(raw_definition, options)
@@ -42,8 +44,18 @@ async def measure_folder(
     if unknown := set(names) - {point.key for point in points}:
         raise ValidationError(f"Não há no template: {', '.join(sorted(unknown))}")
 
+    if only_point is not None:
+        points = [point for point in points if point.key == only_point]
+        if not points:
+            raise ValidationError(f"Não há no template: {only_point}")
+
     result = Measurement()
-    documents = _find_documents(folder)
+    documents = find_documents(folder)
+    if only_document is not None:
+        if only_document not in documents or only_document not in answer_key:
+            raise ValidationError(f"{only_document} precisa estar na pasta e no gabarito")
+        documents = {only_document: documents[only_document]}
+        answer_key = {only_document: answer_key[only_document]}
     result.problems += [f"{name}: sem gabarito, não foi lido" for name in documents if name not in answer_key]
     result.problems += [
         f"{name}: formato não aceito"
@@ -90,7 +102,7 @@ async def measure_folder(
     return result
 
 
-def _find_documents(folder: Path) -> dict[str, Path]:
+def find_documents(folder: Path) -> dict[str, Path]:
     return {
         path.name: path
         for path in sorted(folder.iterdir())
