@@ -1,6 +1,6 @@
 # ADR 0004: O template dirige a leitura
 
-- Status: decidido com o Eduardo em 2026-12-30. Itens 1 a 3 (issue #11), 7 (issue #13) e 8 (issues #12 e #16) implementados. Do item 5, o motor por ponto e o padrão do template (issue #18); os motores reserva, ainda não. Os outros, ainda não
+- Status: decidido com o Eduardo em 2026-12-30. Itens 1 a 3 (issue #11), 4 (issue #20), 7 (issue #13) e 8 (issues #12 e #16) implementados. Do item 5, o motor por ponto e o padrão do template (issue #18); os motores reserva, ainda não. O item 6, também não
 - Muda o [ADR 0001](0001-ativar-template-management.md) nos itens 5 (checkboxes por rótulo) e 7 (chave de compatibilidade)
 
 No ADR 0001, o template só separava valores de um texto já lido, e por isso ficava fora da chave de compatibilidade. Isso não funciona em formulários: nas fichas de teste, nenhum campo foi achado. O template passa a mandar na leitura: define as etapas e a ordem delas, os pontos de interesse e os motores de cada um. Os termos estão no [glossário](../../GLOSSARY.md).
@@ -51,6 +51,18 @@ Medição de 2027-01-01 (issue #14): a causa das páginas que não encaixavam n�
 - A meta de 80% certas segue sem ser atingida (73%). A ficha 06 continua sem encaixar em nenhuma página; nela, nenhum modo de `--psm` testado (3, 4, 6, 11, 12) encontra rótulos suficientes.
 - A errada sem aviso nova é `srq20` (pergunta de 20 opções) na ficha 07, cuja página 2 só alinha pela segunda tentativa, numa ficha com ruído visual forte. Decisão do dono: aceitar o resultado e não investigar mais a fundo por agora.
 - Tempo médio por documento: 16,5 s, dentro do limite de 30 s mesmo com a segunda tentativa de OCR.
+
+Medição de 2027-01-02 (issue #20), com as etapas no template, nas mesmas 342 perguntas:
+
+| Etapas | Certas | Em dúvida | Erradas sem aviso | Não lidas |
+| --- | --- | --- | --- | --- |
+| Ordem padrão | 249 | 11 | 1 | 81 |
+| Limpar depois de alinhar | 249 | 11 | 1 | 81 |
+| Limpar antes de alinhar | 239 | 5 | 0 | 98 |
+| Ordem padrão, a 200 dpi | 241 | 3 | 0 | 98 |
+
+- Limpar antes de alinhar ou aumentar a resolução faz a ficha 07 deixar de encaixar. Por isso nenhuma das duas é padrão.
+- O filtro apaga traços finos. Com limpeza, a resposta que só a página limpa dá sai em dúvida.
 
 Medição de 2027-01-02 (issue #18): os seis campos impressos da página 1, lidos por posição pelo Tesseract, nas sete fichas. São 42 leituras.
 
