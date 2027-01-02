@@ -4,6 +4,19 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-02] - Producao com Tailscale e backup
+
+### Added
+
+- `deploy/docker-compose.yml`: producao em um servidor so. Nenhuma porta publicada, acesso so pelo Tailscale, servicos de dados em rede interna e com senha. Uso: [producao.md](producao.md).
+- Backup diario com restic, criptografado e fora do servidor, e o comando `restore`. Entram o banco e os originais. Ficam de fora a fila e os recortes das duvidas, que precisam sumir em 30 dias.
+
+### Technical Notes
+
+- A aplicacao entra no MongoDB com um usuario que so alcanca o proprio banco.
+- O dump nao usa `--oplog`: com ele, o `mongorestore` nao aceita restaurar so um banco, e traria de volta os usuarios e senhas do servidor antigo.
+- Testado no Docker do WSL, com restauracao em uma pilha vazia e com outras senhas. A entrada na rede Tailscale e o HTTPS nao foram testados, porque precisam de uma chave real.
+
 ## [2027-01-02] - Campos impressos por posicao
 
 ### Added
