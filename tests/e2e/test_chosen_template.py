@@ -14,7 +14,6 @@ from .server import (
     DRAFT,
     JOB_FIELDS,
     FailsOnce,
-    RecordingLlm,
     Server,
     StartServer,
     TextRenderer,
@@ -49,9 +48,7 @@ class TestChosenTemplate:
         return match["templateVersion"], match["points"][0]["value"]
 
     async def test_job_and_result_show_the_template_that_read_the_fields(self, start: StartServer) -> None:
-        # In required mode, classifying this text would fail the job.
-        options = WorkerOptions(renderer=TextRenderer(), template_mode="required")
-        server: Server = await start(worker=options)
+        server: Server = await start(worker=WorkerOptions(renderer=TextRenderer()))
         template_id = await self.publish(server)
         response = await server.submit_with(template_id, self.TEXT)
         job = response.json()
@@ -104,22 +101,6 @@ class TestChosenTemplate:
         assert await server.deps.jobs.list_all() == []
         events = {event.event_type for event in await server.deps.audit.list_all()}
         assert "DOCUMENT_STORED" not in events
-
-    async def test_llm_fallback_runs_only_without_a_template(self, start: StartServer) -> None:
-        llm = RecordingLlm()
-        server: Server = await start(worker=WorkerOptions(renderer=TextRenderer(), llm=llm))
-        template_id = await self.publish(server)
-        text = f"{self.TEXT}\n[[HANDWRITING:observacao]]"
-
-        chosen = (await server.submit_with(template_id, text)).json()
-        await server.wait_for(chosen["jobId"], "COMPLETED")
-        result = await server.result(chosen["jobId"])
-        assert llm.requests == []
-        assert result["payload"].endswith("[manuscrito] [ilegivel]")
-        assert await self.value_read(server, chosen["jobId"]) == (1, "Ana Souza")
-
-        await server.completed_job(text)
-        assert [request.target_type for request in llm.requests] == ["HANDWRITING"]
 
     async def test_result_is_reused_only_for_the_same_template_version(self, server: Server) -> None:
         template_id = await self.publish(server)

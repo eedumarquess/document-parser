@@ -163,7 +163,6 @@ def build_attempt(**changes: Any) -> AttemptRecord:
         "attempt_number": 1,
         "pipeline_version": DEFAULT_PIPELINE_VERSION,
         "status": "QUEUED",
-        "fallback_used": False,
         "created_at": NOW,
     }
     return AttemptRecord(**(values | changes))
@@ -199,7 +198,6 @@ def build_outcome(**changes: Any) -> ProcessingOutcome:
         "warnings": [],
         "payload": "texto consolidado",
         "artifacts": [],
-        "fallback_used": False,
         "normalization_version": "git:norm",
         "total_latency_ms": 1200,
     }

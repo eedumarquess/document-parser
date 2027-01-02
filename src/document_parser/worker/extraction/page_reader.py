@@ -10,7 +10,6 @@ from ...kernel.observability import Observability, elapsed_ms
 from ...kernel.records import ArtifactReference
 from ..context import ProcessingContext
 from .artifacts import ocr_artifact, render_artifact
-from .heuristics import detect_findings
 from .model import OcrEngine, PageExtraction, PageRenderer, RenderedPage
 from .text import normalize_ocr_text
 
@@ -64,7 +63,7 @@ async def extract_page(
     cleaned = None if clean is None or page.image is None else await clean(page.image)
     ocr = await engine.extract(page if cleaned is None else replace(page, image=cleaned))
     text = normalize_ocr_text(ocr.text)
-    return PageExtraction(page, ocr, text, detect_findings(page.page_number, text), cleaned)
+    return PageExtraction(page, ocr, text, cleaned)
 
 
 def page_artifacts(job_id: str, pages: Sequence[PageExtraction]) -> list[ArtifactReference]:
@@ -74,6 +73,6 @@ def page_artifacts(job_id: str, pages: Sequence[PageExtraction]) -> list[Artifac
     ]
 
 
-def estimated_latency_ms(pages: int, fallbacks: int, artifacts: int) -> int:
+def estimated_latency_ms(pages: int, artifacts: int) -> int:
     """Estimate, not a measurement: the real durations are in the metrics."""
-    return pages * 320 + fallbacks * 880 + artifacts * 20
+    return pages * 320 + artifacts * 20

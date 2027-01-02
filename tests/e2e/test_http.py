@@ -51,7 +51,6 @@ async def test_openapi_documents_every_public_route(server: Server) -> None:
         "/v1/parsing/dead-letters/{dlqEventId}/replay",
         "/v1/ops/jobs/{jobId}/context",
         "/v1/templates",
-        "/v1/templates/classify",
         "/v1/templates/{templateId}",
         "/v1/templates/{templateId}/draft",
         "/v1/templates/{templateId}/versions/{version}/publish",
@@ -68,7 +67,6 @@ async def test_openapi_documents_every_public_route(server: Server) -> None:
     draft_body = document["paths"]["/v1/templates/{templateId}/draft"]["put"]["requestBody"]
     draft_schema = draft_body["content"]["application/json"]["schema"]
     assert set(draft_schema["properties"]) == {
-        "matchingRules",
         "fields",
         "questions",
         "stages",
@@ -333,9 +331,7 @@ class TestOperations:
         assert context["queuePublication"]["flowType"] == "submission"
         assert "trace-ops" in context["traceIds"]
         assert {artifact["artifactType"]: artifact["previewText"] for artifact in context["artifacts"]} == {
-            "OCR_JSON": "cpf [cpf] email [email]",
-            "LLM_PROMPT": "cpf [cpf] [token]",
-            "LLM_RESPONSE": "email [email]",
+            "OCR_JSON": "cpf [cpf] email [email] [token]",
         }
         assert {event["kind"] for event in context["telemetryEvents"]} == {"log", "metric", "span"}
 
@@ -391,18 +387,6 @@ class TestTemplates:
             "TEMPLATE_ARCHIVED",
         ]
 
-    async def test_classify(self, server: Server) -> None:
-        unknown = await server.http.post("/v1/templates/classify", json={"text": "qualquer coisa"})
-        assert unknown.json()["reason"] == "NO_PUBLISHED_TEMPLATES"
-
-        template_id = await self.publish(server)
-        text = "FICHA CLÍNICA\nPaciente: Ana Souza\nNascimento: 04/01/2000"
-        response = await server.http.post("/v1/templates/classify", json={"text": text}, headers=OPERATOR)
-        body = response.json()
-        assert (response.status_code, body["status"], body["templateId"]) == (200, "MATCHED", template_id)
-        assert [field["value"] for field in body["fields"]] == ["Ana Souza", "2000-01-04"]
-        assert await server.deps.jobs.list_all() == []
-
     @pytest.mark.parametrize(
         ("method", "path", "body", "status", "code"),
         [
@@ -410,7 +394,6 @@ class TestTemplates:
             ("POST", "", ["not", "an", "object"], 400, "VALIDATION_ERROR"),
             ("POST", "", {"name": "Outra", "draft": {**DRAFT, "fields": [{"key": "Bad Key"}]}}, 400, None),
             ("POST", "", {"name": "FICHA CLÍNICA"}, 409, "CONFLICT"),
-            ("POST", "/classify", {}, 400, "VALIDATION_ERROR"),
             ("GET", "/template-404", None, 404, "NOT_FOUND"),
             ("POST", "/template-1/versions/abc/publish", None, 400, "VALIDATION_ERROR"),
             ("GET", "?status=DELETED", None, 400, "VALIDATION_ERROR"),
@@ -429,11 +412,10 @@ class TestTemplates:
         assert response.status_code == 403
         assert await server.deps.audit.list_all() == []
 
-    async def test_result_shows_the_match_only_when_the_worker_classified(self, server: Server) -> None:
+    async def test_result_shows_the_match_only_when_there_is_one(self, server: Server) -> None:
         match = TemplateMatchSnapshot(
-            status="MATCHED",
+            status="SELECTED",
             template_id="template-1",
-            fields=[],
             missing_required=[],
             classified_at="2026-03-25T12:00:00.000Z",
         )

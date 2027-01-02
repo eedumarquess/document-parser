@@ -14,7 +14,6 @@ x-app: &app
     MINIO_ACCESS_KEY: minio
     MINIO_SECRET_KEY: minio123
     MINIO_BUCKET_ORIGINALS: document-parser-originals
-    TEMPLATE_CLASSIFICATION_MODE: ${TEMPLATE_CLASSIFICATION_MODE:-disabled}
   depends_on:
     mongodb:
       condition: service_healthy
@@ -38,10 +37,6 @@ services:
     command: ["document_parser.worker"]
     environment:
       <<: *app-environment
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
-      HUGGINGFACE_API_KEY: ${HUGGINGFACE_API_KEY:-}
-      HUGGINGFACE_MODEL: ${HUGGINGFACE_MODEL:-}
 
   mongodb:
     image: mongo:7.0

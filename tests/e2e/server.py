@@ -13,7 +13,7 @@ from document_parser.kernel.errors import TransientFailureError
 from document_parser.kernel.records import ArtifactReference, ProcessingOutcome
 from document_parser.worker.bootstrap import Worker
 from document_parser.worker.context import ProcessingContext
-from document_parser.worker.extraction.model import LlmRequest, LlmResponse, RenderedPage
+from document_parser.worker.extraction.model import RenderedPage
 from document_parser.worker.extraction.pages import split_text_pages
 
 from ..support import (
@@ -35,7 +35,6 @@ JOB_FIELDS = {
 }
 
 DRAFT: dict[str, Any] = {
-    "matchingRules": {"requiredAnchors": ["ficha clinica"], "optionalAnchors": ["paciente"], "minScore": 0},
     "fields": [
         {"key": "patient_name", "label": "Paciente", "type": "TEXT", "required": True},
         {"key": "birth_date", "label": "Nascimento", "type": "DATE", "required": False},
@@ -49,9 +48,9 @@ class EchoExtraction:
     async def extract(self, context: ProcessingContext, original: bytes) -> ProcessingOutcome:
         partial = b"[[ILLEGIBLE]]" in original
         secrets = {
-            ArtifactType.OCR_JSON: {"rawText": "cpf 123.456.789-00 email paciente@example.com"},
-            ArtifactType.LLM_PROMPT: {"promptText": "cpf 123.456.789-00 bearer sk_live_secret_token_12345"},
-            ArtifactType.LLM_RESPONSE: {"responseText": "email paciente@example.com"},
+            ArtifactType.OCR_JSON: {
+                "rawText": "cpf 123.456.789-00 email paciente@example.com bearer sk_live_secret_token_12345"
+            },
         }
         return build_outcome(
             status=JobStatus.PARTIAL if partial else JobStatus.COMPLETED,
@@ -94,17 +93,6 @@ class FailsOnce(TextRenderer):
             self.failed = True
             raise TransientFailureError("busy")
         return await super().render(mime_type, original, page_count, dpi)
-
-
-class RecordingLlm:
-    model_version = "recording"
-
-    def __init__(self) -> None:
-        self.requests: list[LlmRequest] = []
-
-    async def extract_targets(self, requests: list[LlmRequest]) -> list[LlmResponse]:
-        self.requests += requests
-        return [LlmResponse(request.target_id, "lido", "lido") for request in requests]
 
 
 @dataclass

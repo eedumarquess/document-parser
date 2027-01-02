@@ -1,4 +1,4 @@
-"""Template administration (writes are OWNER only), classification and reading of documents."""
+"""Template administration (writes are OWNER only), and reading with the chosen one."""
 
 from dataclasses import dataclass
 
@@ -8,8 +8,6 @@ from ..kernel.errors import AuthorizationError, ConflictError, FatalFailureError
 from ..kernel.records import AuditActor, PointReading, TemplateChoice, TemplateMatchSnapshot
 from ..kernel.serialization import iso
 from ..processing.ports import Clock
-from .classifier import Candidate, classify_document_text
-from .field_extractor import extract_template_values
 from .points import missing_required, summarize
 from .ports import TemplateAudit, TemplateAuditEvent, TemplateAuditEventType, TemplateRepository
 from .template import (
@@ -136,57 +134,8 @@ class TemplateAdministration:
         )
 
 
-class DocumentClassifier:
-    """Classifies a text against the published catalog and extracts the matched template's fields.
-
-    Pure read: no authorization (the worker calls it) and no audit (the snapshot itself is stored
-    with the processing result).
-    """
-
-    def __init__(self, templates: TemplateRepository, clock: Clock) -> None:
-        self._templates = templates
-        self._clock = clock
-
-    async def classify(self, text: str) -> TemplateMatchSnapshot:
-        published = {
-            template.template_id: (template, version)
-            for template in await self._templates.list_published()
-            if (version := template.published) is not None
-        }
-        classified_at = iso(self._clock.now())
-        result = classify_document_text(
-            text,
-            [
-                Candidate(template.template_id, template.name, version.version, version.matching_rules)
-                for template, version in published.values()
-            ],
-        )
-        if result.match is None:
-            return TemplateMatchSnapshot(
-                status=result.status,
-                reason=result.reason,
-                fields=[],
-                missing_required=[],
-                classified_at=classified_at,
-            )
-
-        candidate = result.match.candidate
-        values = extract_template_values(text, published[candidate.template_id][1])
-        return TemplateMatchSnapshot(
-            status="MATCHED",
-            template_id=candidate.template_id,
-            template_name=candidate.template_name,
-            template_version=candidate.template_version,
-            score=result.match.score,
-            matched_anchors=result.match.matched_anchors,
-            fields=values.fields,
-            missing_required=values.missing_required,
-            classified_at=classified_at,
-        )
-
-
 class ChosenTemplates:
-    """Templates chosen in the submission: the text is not classified (ADR 0004)."""
+    """Templates chosen in the submission (ADR 0004)."""
 
     def __init__(self, templates: TemplateRepository, clock: Clock) -> None:
         self._templates = templates

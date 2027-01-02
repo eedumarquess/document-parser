@@ -66,9 +66,6 @@ Indices: `jobId` unico, `documentId`, `requestedMode`, `pipelineVersion`, `accep
 | `jobId` | `string` | Sim | Job relacionado |
 | `attemptNumber` | `number` | Sim | Sequencia da tentativa |
 | `pipelineVersion` | `string` | Sim | Versao da pipeline |
-| `fallbackUsed` | `boolean` | Sim | Indica uso de fallback |
-| `promptVersion` | `string` | Nao | Versao do prompt usado |
-| `modelVersion` | `string` | Nao | Versao do modelo usado |
 | `normalizationVersion` | `string` | Nao | Versao das regras de normalizacao |
 | `startedAt` | `date` | Nao | Inicio da tentativa |
 | `finishedAt` | `date` | Nao | Fim da tentativa |
@@ -93,19 +90,17 @@ Indices sugeridos: `attemptId` unico, `jobId`, `status`, `pipelineVersion`.
 | `requestedMode` | `string` | Sim | Modo pedido para o job relacionado |
 | `outputVersion` | `string` | Sim | Versao do contrato de saida |
 | `pipelineVersion` | `string` | Sim | Versao da pipeline |
-| `promptVersion` | `string` | Nao | Versao do prompt |
-| `modelVersion` | `string` | Nao | Versao do modelo |
 | `normalizationVersion` | `string` | Nao | Versao das regras de normalizacao |
 | `engineUsed` | `string` | Sim | Engine principal vencedora |
 | `confidence` | `number` | Sim | Score global do documento |
 | `totalLatencyMs` | `number` | Sim | Latencia fim a fim |
 | `warnings` | `array<string>` | Nao | Warnings funcionais |
 | `payload` | `string` | Nao | Texto consolidado com marcacoes semanticas |
-| `templateMatch` | `object` | Nao | Snapshot imutavel do que o template leu. Existe quando o envio escolheu um template (`SELECTED`, ADR 0004) ou quando o worker classificou o texto, com `TEMPLATE_CLASSIFICATION_MODE` diferente de `disabled` (ADR 0001). Campos: `status` (`SELECTED`, `MATCHED`, `UNKNOWN`, `AMBIGUOUS`), `reason?`, `templateId?`, `templateName?`, `templateVersion?`, `score?`, `matchedAnchors?`, `fields[]` (na classificacao), `points[]` e `summary` (com template escolhido), `missingRequired[]`, `classifiedAt` (ISO). Resultado reaproveitado copia o snapshot do job de origem |
+| `templateMatch` | `object` | Nao | Snapshot imutavel do que o template leu. Existe quando o envio escolheu um template (ADR 0004). Campos: `status` (`SELECTED`), `templateId`, `templateName`, `templateVersion`, `points[]`, `summary`, `missingRequired[]`, `classifiedAt` (ISO). Registros da classificacao removida (ADR 0005) tem `status` `MATCHED`, `UNKNOWN` ou `AMBIGUOUS` e continuam abrindo. Resultado reaproveitado copia o snapshot do job de origem |
 | `createdAt` | `date` | Sim | Data de criacao |
 | `updatedAt` | `date` | Sim | Data de atualizacao |
 
-A `compatibilityKey` e `hash + requestedMode + pipelineVersion + outputVersion`, mais `templateId + templateVersion` quando o template foi escolhido no envio. A classificacao do texto nao participa.
+A `compatibilityKey` e `hash + requestedMode + pipelineVersion + outputVersion`, mais `templateId + templateVersion` quando o template foi escolhido no envio.
 
 Indices sugeridos: `resultId` unico, `jobId`, `documentId`, `status`, `compatibilityKey + createdAt`, `pipelineVersion`, `createdAt`.
 
@@ -120,7 +115,7 @@ Cada item de `templateMatch.points[]` tem `key`, `label`, `kind` (`FIELD`, `QUES
 | `documentId` | `string` | Sim | Documento relacionado |
 | `jobId` | `string` | Sim | Job relacionado |
 | `pageNumber` | `number` | Nao | Pagina de origem |
-| `artifactType` | `string` | Sim | Ex.: `RENDERED_IMAGE`, `OCR_JSON`, `MASKED_TEXT`, `POINT_CROP` |
+| `artifactType` | `string` | Sim | Ex.: `RENDERED_IMAGE`, `OCR_JSON`, `POINT_CROP` |
 | `storageBucket` | `string` | Sim | Bucket do artefato |
 | `storageObjectKey` | `string` | Sim | Chave do objeto no storage |
 | `storageVersionId` | `string` | Nao | Versao do objeto |
@@ -218,11 +213,11 @@ Os endpoints internos da `orchestrator-api` leem estas colecoes para montar o co
 
 O read path agrega `processing_jobs`, `job_attempts`, `processing_results`, `audit_events`, `dead_letter_events`, `page_artifacts` e `telemetry_events`.
 
-As previas de artefatos sao calculadas em leitura e devem excluir `rawText`, `rawPayload`, `promptText` e `responseText` do payload retornado.
+As previas de artefatos sao calculadas em leitura e devem excluir `rawText` e `rawPayload` do payload retornado.
 
 ## `templates`
 
-Colecao do contexto `Template Management` (ADR 0001), mantida por `document_parser.templates` (`MongoTemplateRepository`). A API escreve (`/v1/templates`); o worker so le os templates publicados para classificar.
+Colecao do contexto `Template Management` (ADR 0001), mantida por `document_parser.templates` (`MongoTemplateRepository`). A API escreve (`/v1/templates`); o worker le a versao escolhida no envio.
 
 | Campo | Tipo | Obrigatorio | Descricao |
 | --- | --- | --- | --- |
@@ -233,7 +228,7 @@ Colecao do contexto `Template Management` (ADR 0001), mantida por `document_pars
 | `description` | `string` | Nao | Descricao livre |
 | `documentType` | `string` | Nao | Tipo de documento informado pelo cadastro |
 | `status` | `string` | Sim | `ACTIVE` ou `ARCHIVED` |
-| `versions` | `array<object>` | Sim | Versoes embutidas: `version`, `status` (`DRAFT`, `PUBLISHED`, `DEPRECATED`), `matchingRules` (`requiredAnchors`, `optionalAnchors`, `minScore`), `stages[]` na ordem da leitura (`stage` `render`/`clean`/`align`/`read`/`check`; as tres primeiras tem `engine` e `params`: `dpi` em `render`, `size` em `clean`, `minAnchors` e `anchors[]` com `text`, `page` e `at` em `align`), `defaultRead[]` (motor padrao, com `engine` e `params`), `fields[]` (`key`, `label`, `aliases?`, `type` `TEXT`/`DATE`/`NUMBER`, `required`, `position?` e `read?`, este com `engine` `tesseract` e `params`: `language`, `singleLine` e `allowedCharacters?`), `questions[]` (`key`, `label`, `required`, `multiple`, `read?` com `engine` `ink` e `params`, `options[]` com `value` e `position` em fracao da pagina), `createdAt`, `updatedAt`, `publishedAt?`, `deprecatedAt?` |
+| `versions` | `array<object>` | Sim | Versoes embutidas: `version`, `status` (`DRAFT`, `PUBLISHED`, `DEPRECATED`), `stages[]` na ordem da leitura (`stage` `render`/`clean`/`align`/`read`/`check`; as tres primeiras tem `engine` e `params`: `dpi` em `render`, `size` em `clean`, `minAnchors` e `anchors[]` com `text`, `page` e `at` em `align`), `defaultRead[]` (motor padrao, com `engine` e `params`), `fields[]` (`key`, `label`, `aliases?`, `type` `TEXT`/`DATE`/`NUMBER`, `required`, `position?` e `read?`, este com `engine` `tesseract` e `params`: `language`, `singleLine` e `allowedCharacters?`), `questions[]` (`key`, `label`, `required`, `multiple`, `read?` com `engine` `ink` e `params`, `options[]` com `value` e `position` em fracao da pagina), `createdAt`, `updatedAt`, `publishedAt?`, `deprecatedAt?` |
 | `revision` | `number` | Sim | Revisao para concorrencia otimista (update filtra pela revisao anterior) |
 | `createdAt` | `date` | Sim | Data de criacao |
 | `updatedAt` | `date` | Sim | Data de atualizacao |

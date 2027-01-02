@@ -14,7 +14,7 @@ Governar o ciclo de vida do `ProcessingJob`, controlar tentativas, retries, DLQ,
 - Retry exponencial com no maximo `3` tentativas
 - Falha apos o limite de retry vai para DLQ
 - Reprocessamento cria novo job para o mesmo `documentId` e preserva todo o historico anterior
-- `pipelineVersion`, `normalizationVersion`, `promptVersion` e `modelVersion` usam `Git SHA`
+- `pipelineVersion`, `normalizationVersion` usam `Git SHA`
 - `outputVersion` usa `SemVer`
 
 ## Agregado `ProcessingJob`
@@ -75,10 +75,6 @@ Representa uma tentativa concreta de execucao do job.
 - `status`
 - `pipelineVersion`
 - `normalizationVersion`
-- `promptVersion`
-- `modelVersion`
-- `fallbackUsed`
-- `fallbackReason`
 - `latencyMs`
 - `startedAt`
 - `finishedAt`

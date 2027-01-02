@@ -4,10 +4,8 @@ import { getCrop } from "./api.js";
 import { copyButton, h, notice, spinner, tag } from "./dom.js";
 import { errorNotice } from "./errors.js";
 import {
-  FIELD_STATUS,
   formatPercent,
   formatValue,
-  MATCH_REASONS,
   plural,
   POINT_STATUS,
   REASONS,
@@ -15,7 +13,7 @@ import {
   WARNINGS,
 } from "./messages.js";
 
-const ICONS = { CERTAIN: "✓", DOUBTFUL: "?", UNREAD: "–", FOUND: "•", MISSING: "–", ILLEGIBLE: "–", INVALID: "?" };
+const ICONS = { CERTAIN: "✓", DOUBTFUL: "?", UNREAD: "–" };
 
 export function resultSection(result, signal) {
   const match = result.templateMatch;
@@ -23,7 +21,6 @@ export function resultSection(result, signal) {
     "div",
     { class: "result" },
     match?.status === "SELECTED" && chosenTemplate(match, signal),
-    match && match.status !== "SELECTED" && recognizedTemplate(match),
     textSection(result, match),
   );
 }
@@ -79,7 +76,7 @@ function scoreTile(status, count, text, target, detail) {
 
 function missingRequired(match) {
   if (match.missingRequired.length === 0) return null;
-  const points = new Map([...(match.points ?? []), ...(match.fields ?? [])].map((point) => [point.key, point]));
+  const points = new Map((match.points ?? []).map((point) => [point.key, point]));
   return notice(
     "warning",
     h("p", {}, "Obrigatórios sem resposta:"),
@@ -89,7 +86,7 @@ function missingRequired(match) {
       match.missingRequired.map((key) => {
         const point = points.get(key);
         if (!point) return h("li", {}, key);
-        const state = point.blank ? "em branco" : translate({ ...POINT_STATUS, ...FIELD_STATUS }, point.status).toLowerCase();
+        const state = point.blank ? "em branco" : translate(POINT_STATUS, point.status).toLowerCase();
         return h("li", {}, `${point.label} (${state})`);
       }),
     ),
@@ -221,57 +218,6 @@ function cropViewer(point, signal) {
   return h("div", { class: "crop-viewer" }, button, place);
 }
 
-// Template the system recognized by itself (TEMPLATE_CLASSIFICATION_MODE)
-
-function recognizedTemplate(match) {
-  if (match.status !== "MATCHED") {
-    return h(
-      "section",
-      { class: "panel" },
-      h("h2", {}, match.status === "AMBIGUOUS" ? "Mais de um template combina" : "Nenhum template reconhecido"),
-      h("p", {}, match.reason ? translate(MATCH_REASONS, match.reason) : "Os campos não foram separados."),
-    );
-  }
-  return h(
-    "section",
-    { class: "panel" },
-    h("h2", {}, "Campos encontrados no texto"),
-    h("p", { class: "fine" }, `O sistema reconheceu o template ${match.templateName}, versão ${match.templateVersion}. Confira se é o certo.`),
-    recognizedFields(match),
-  );
-}
-
-/** What needs checking comes first. */
-export function recognizedFields(match) {
-  const fields = match.fields ?? [];
-  const found = fields.filter((field) => field.status === "FOUND" && !field.handwritten);
-  const check = fields.filter((field) => !found.includes(field));
-  return [missingRequired(match), h("ul", { class: "rows" }, [...check, ...found].map(recognizedField))];
-}
-
-function recognizedField(field) {
-  const hints = {
-    MISSING: "O rótulo não apareceu no texto, ou estava sem valor. Procure no documento original.",
-    ILLEGIBLE: REASONS.ILLEGIBLE,
-    INVALID: REASONS.INVALID_VALUE,
-  };
-  const text = field.status === "FOUND" ? field.value : field.rawValue;
-  return h(
-    "li",
-    { class: "row" },
-    h("div", {}, h("span", { class: "point-label" }, field.label), field.required && h("small", {}, "Obrigatório")),
-    h(
-      "div",
-      { class: "point-value" },
-      text !== undefined && field.status !== "FOUND" && h("small", {}, "Texto encontrado, a conferir"),
-      text !== undefined && valueOf(text),
-      hints[field.status] && h("p", { class: "point-warning" }, hints[field.status]),
-      field.handwritten && h("p", { class: "point-warning" }, "Escrito à mão. Compare com o original."),
-    ),
-    pointTag(field.status, translate(FIELD_STATUS, field.status)),
-  );
-}
-
 // Text of the document
 
 function textSection(result, match) {
@@ -291,7 +237,7 @@ function textSection(result, match) {
     result.warnings.length > 0 && notice("warning", h("ul", {}, result.warnings.map((code) => h("li", {}, translate(WARNINGS, code))))),
     h(
       "details",
-      { open: !match },
+      { open: !chosen },
       h("summary", {}, "Texto completo"),
       result.payload ? h("pre", {}, result.payload) : h("p", {}, "Nenhum texto foi encontrado."),
       result.payload && copyButton("Copiar texto", result.payload),

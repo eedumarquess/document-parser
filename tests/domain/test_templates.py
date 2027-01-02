@@ -5,10 +5,8 @@ import pytest
 
 from document_parser.kernel.errors import ConflictError, ValidationError
 from document_parser.kernel.records import TemplateFieldValue
-from document_parser.templates.classifier import Candidate, classify_document_text
 from document_parser.templates.field_extractor import ExtractedValues, extract_template_values
 from document_parser.templates.template import (
-    MatchingRules,
     TemplateRecord,
     TemplateVersion,
     archive_template,
@@ -36,11 +34,6 @@ def option(value: str = "Sim", page: object = 1, box: object = None) -> dict[str
 
 def definition(**changes: Any) -> dict[str, Any]:
     return {
-        "matchingRules": {
-            "requiredAnchors": ["Ficha Clinica"],
-            "optionalAnchors": ["Paciente", "CRM"],
-            "minScore": 0.5,
-        },
         "fields": [{"key": "patient_name", "label": "Paciente", "type": "TEXT", "required": True}],
         "questions": [question()],
     } | changes
@@ -96,10 +89,7 @@ class TestTemplate:
         assert published.value.metadata is not None
         assert published.value.metadata["currentStatus"] == "PUBLISHED"
 
-    def test_published_version_needs_an_anchor_and_something_to_extract(self) -> None:
-        rules = {"requiredAnchors": [], "optionalAnchors": ["x"], "minScore": 0}
-        with pytest.raises(ValidationError, match="required anchor"):
-            publish_template_version(with_draft(matchingRules=rules), 1, T2)
+    def test_published_version_needs_something_to_extract(self) -> None:
         with pytest.raises(ValidationError, match="field or question"):
             publish_template_version(with_draft(fields=[], questions=[]), 1, T2)
 
@@ -128,10 +118,6 @@ class TestTemplate:
         ({"fields": ["a"]}, "fields[0].type"),
         ({"questions": [None]}, "questions[0].key"),
         ({"checkboxes": [{"key": "a", "label": "A"}]}, "checkboxes"),
-        ({"matchingRules": {"minScore": 1.5}}, "matchingRules.minScore"),
-        ({"matchingRules": {"minScore": True}}, "matchingRules.minScore"),
-        ({"matchingRules": {"requiredAnchors": [" "]}}, "matchingRules.requiredAnchors[0]"),
-        ({"matchingRules": {"optionalAnchors": None}}, "matchingRules.optionalAnchors"),
     ],
 )
 def test_invalid_definitions_name_the_field(changes: dict[str, Any], field: str) -> None:
@@ -309,59 +295,14 @@ def test_question_defaults() -> None:
     assert (parsed.required, parsed.multiple, parsed.read) == (False, False, None)
 
 
-def candidate(
-    template_id: str, required: list[str], optional: list[str] | None = None, min_score: float = 0
-) -> Candidate:
-    rules = MatchingRules(required_anchors=required, optional_anchors=optional or [], min_score=min_score)
-    return Candidate(template_id, template_id.upper(), 3, rules)
+def test_text_is_folded_for_matching() -> None:
+    assert fold_for_matching("  FICHA   Clínica\n\tAção ") == "ficha clinica acao"
 
 
-class TestClassifier:
-    TEXT = "FICHA CLÍNICA\nPaciente: João\nCRM: 1234\nfebre: [marcado]"
-
-    def test_folding(self) -> None:
-        assert fold_for_matching("  FICHA   Clínica\n\tAção ") == "ficha clinica acao"
-
-    def test_unknown_without_published_templates(self) -> None:
-        result = classify_document_text(self.TEXT, [])
-        assert (result.status, result.reason) == ("UNKNOWN", "NO_PUBLISHED_TEMPLATES")
-
-    def test_matches_ignoring_case_and_accents(self) -> None:
-        result = classify_document_text(self.TEXT, [candidate("clinic", ["ficha clinica"])])
-        assert result.status == "MATCHED"
-        assert result.match is not None
-        assert (result.match.score, result.match.matched_anchors) == (1, ["ficha clinica"])
-
-    def test_missing_required_anchor_disqualifies(self) -> None:
-        result = classify_document_text(self.TEXT, [candidate("rx", ["laudo radiologico"])])
-        assert (result.status, result.reason) == ("UNKNOWN", "NO_TEMPLATE_MATCHED")
-        assert result.evaluations[0].missing_required_anchors == ["laudo radiologico"]
-
-    def test_score_counts_optional_anchors(self) -> None:
-        optional = ["paciente", "crm", "convenio", "leito"]
-        passing = classify_document_text(self.TEXT, [candidate("a", ["ficha clinica"], optional, 0.5)])
-        assert passing.match is not None
-        assert passing.match.score == 0.5
-        failing = classify_document_text(self.TEXT, [candidate("a", ["ficha clinica"], optional[1:], 0.5)])
-        assert failing.status == "UNKNOWN"
-
-    def test_best_score_wins(self) -> None:
-        result = classify_document_text(
-            self.TEXT,
-            [
-                candidate("generic", ["paciente"], ["convenio", "crm"]),
-                candidate("clinic", ["ficha clinica"], ["paciente", "crm"]),
-            ],
-        )
-        assert [item.candidate.template_id for item in result.evaluations] == ["clinic", "generic"]
-        assert result.status == "MATCHED"
-
-    def test_tie_is_ambiguous(self) -> None:
-        result = classify_document_text(self.TEXT, [candidate("a", ["paciente"]), candidate("b", ["crm"])])
-        assert (result.status, result.reason, result.match) == ("AMBIGUOUS", "TIED_TEMPLATES", None)
-
-    def test_anchors_match_whole_words(self) -> None:
-        assert classify_document_text("Rx de torax", [candidate("a", ["rx de tora"])]).status == "UNKNOWN"
+def test_anchors_of_the_old_classification_are_ignored() -> None:
+    """Templates saved while the text was classified (ADR 0001) still load and can be saved again."""
+    old = {"matchingRules": {"requiredAnchors": ["ficha"], "optionalAnchors": [], "minScore": 0}}
+    assert parse_template_definition(definition(**old)) == parse_template_definition(definition())
 
 
 class TestFieldExtractor:
@@ -387,7 +328,7 @@ class TestFieldExtractor:
             "FICHA CLÍNICA",
             "Nome do paciente: José da Silva   Data de nascimento: 04/01/2000",
             "PESO: 72,5 kg?",
-            "medico: [manuscrito] Dra. Ana",
+            "medico: Dra. Ana",
             "Observações: [ilegivel]",
         ]
     )
@@ -400,13 +341,12 @@ class TestFieldExtractor:
 
     def test_text_keeps_accents_and_stops_at_the_next_label(self) -> None:
         field = self.field("patient_name")
-        assert (field.status, field.value, field.handwritten) == ("FOUND", "José da Silva", False)
+        assert (field.status, field.value) == ("FOUND", "José da Silva")
 
     @pytest.mark.parametrize("value", ["Rua A - bloco 2: fundos", "10-20", "2026-01-04"])
     def test_only_label_of_the_template_reads_the_whole_line(self, value: str) -> None:
         single = parse_template_definition(
             {
-                "matchingRules": {"requiredAnchors": ["Ficha"]},
                 "fields": [{"key": "address", "label": "Endereço", "aliases": ["End."], "type": "TEXT"}],
             }
         )
@@ -431,9 +371,8 @@ class TestFieldExtractor:
         field = self.field("weight")
         assert (field.status, field.value, field.raw_value) == ("INVALID", None, "72,5 kg?")
 
-    def test_handwritten_and_illegible_markers(self) -> None:
-        doctor = self.field("doctor")
-        assert (doctor.status, doctor.value, doctor.handwritten) == ("FOUND", "Dra. Ana", True)
+    def test_illegible_marker(self) -> None:
+        assert self.field("doctor").value == "Dra. Ana"
         notes = self.field("notes")
         assert (notes.status, notes.value) == ("ILLEGIBLE", None)
 

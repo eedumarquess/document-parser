@@ -88,7 +88,6 @@ class TemplateFieldValue(Record):
     status: Literal["FOUND", "MISSING", "ILLEGIBLE", "INVALID"]
     value: str | int | float | None = None
     raw_value: str | None = None
-    handwritten: bool
 
 
 class PointReading(Record):
@@ -129,20 +128,13 @@ class TemplateChoice(Record):
 
 
 class TemplateMatchSnapshot(Record):
-    """Immutable snapshot of what a template read, stored with the processing result.
+    """Immutable snapshot of what the chosen template read, stored with the processing result."""
 
-    SELECTED: the template was chosen in the submission and has points and summary. The other
-    statuses come from the classification of the text and have fields.
-    """
-
-    status: Literal["SELECTED", "MATCHED", "UNKNOWN", "AMBIGUOUS"]
-    reason: Literal["NO_PUBLISHED_TEMPLATES", "NO_TEMPLATE_MATCHED", "TIED_TEMPLATES"] | None = None
+    status: str
+    """SELECTED. Results stored while the text was classified (ADR 0001) have other values."""
     template_id: str | None = None
     template_name: str | None = None
     template_version: int | None = None
-    score: float | None = None
-    matched_anchors: list[str] | None = None
-    fields: list[TemplateFieldValue] | None = None
     points: list[PointReading] | None = None
     summary: PointSummary | None = None
     missing_required: list[str]
@@ -158,10 +150,6 @@ class ProcessingOutcome(Record):
     warnings: list[str]
     payload: str
     artifacts: list[ArtifactReference]
-    fallback_used: bool
-    fallback_reason: str | None = None
-    prompt_version: str | None = None
-    model_version: str | None = None
     normalization_version: str | None = None
     total_latency_ms: int
     template_match: TemplateMatchSnapshot | None = None

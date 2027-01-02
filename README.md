@@ -6,8 +6,6 @@ Feito em Python 3.12 com FastAPI, RabbitMQ, MongoDB, MinIO, Poppler e Tesseract.
 
 **Para usar o sistema, leia o [manual do usuário](docs/manual-do-usuario.md).**
 
-> **Limitações atuais:** a detecção de manuscrito e checkbox e o fallback para LLM existem na pipeline, mas só são acionados por marcadores de teste no texto, não por documentos reais.
-
 ## Rodar
 
 Só com Docker:
@@ -65,7 +63,7 @@ flowchart LR
   api -->|job + outbox| mongo[(MongoDB)]
   api -->|dispatcher| fila[[RabbitMQ]]
   fila --> worker[Worker]
-  worker -->|OCR, heurísticas, LLM| worker
+  worker -->|OCR e qualidade| worker
   worker -->|resultado| mongo
   fila -.->|retry 2s, 4s, 8s| fila
   worker -.->|falha final| dlq[Dead letters]
@@ -74,7 +72,7 @@ flowchart LR
 
 1. A API valida tipo, tamanho (50 MB) e número de páginas (10), calcula o hash e guarda o original por 30 dias. Depois disso o worker apaga o arquivo, e o registro e o resultado ficam.
 2. Documento, job, tentativa e mensagem são gravados na mesma transação (*transactional outbox*). Um dispatcher publica a mensagem na fila.
-3. O worker renderiza as páginas, faz o OCR e avalia a qualidade: palavras duvidosas ou tinta sem texto deixam o resultado `PARTIAL`. Os trechos que a pipeline marca como duvidosos vão para o LLM, com e-mails, telefones e CPFs mascarados (veja as limitações acima).
+3. O worker renderiza as páginas, faz o OCR e avalia a qualidade: palavras duvidosas ou tinta sem texto deixam o resultado `PARTIAL`.
 4. O resultado termina como `COMPLETED` ou `PARTIAL` (com `warnings`). Falhas transitórias são repetidas. As definitivas viram dead letters, que podem ser reprocessadas.
 5. O mesmo documento, com as mesmas versões, modo e template escolhido, reaproveita o resultado anterior. `forceReprocess=true` ignora o reaproveitamento.
 
@@ -84,10 +82,10 @@ flowchart LR
 src/document_parser/
   kernel/          erros, auditoria, observabilidade, redação e retenção
   processing/      job, tentativa, resultado, retry, chave de compatibilidade e portas
-  templates/       templates versionados, classificação, campos, perguntas e placar
+  templates/       templates versionados, campos, perguntas e placar
   infrastructure/  MongoDB, RabbitMQ, MinIO, Poppler, Tesseract, imagens e versões em memória
   api/             casos de uso da API; as rotas ficam em api/http, e a interface web em api/http/web
-  worker/          consumo da fila, extração (extraction/), leitura com template (reading/) e LLM (llm/)
+  worker/          consumo da fila, extração (extraction/), leitura com template (reading/)
   measurement/     comando que compara a leitura com um gabarito
   drawing/         comando que desenha os pontos de um template sobre a página
 examples/          template pronto da ficha clínica, para cadastrar pela interface ou pela API
@@ -115,13 +113,7 @@ Headers opcionais: `x-role` (`OWNER`, o padrão, ou `OPERATOR`, que só lê), `x
 
 ### Templates
 
-Um template diz quais campos separar do texto. Há dois jeitos de usar:
-
-- **Escolher no envio:** mande o `templateId`. O documento é lido com a versão publicada naquele momento, sem LLM. Lê os campos pelo rótulo ou pela posição na página, responde perguntas de marcar pela posição de cada opção, corrige folhas tortas ou deslocadas pelos rótulos impressos, e diz o que saiu em dúvida. O template também pode mudar a ordem das etapas, limpar a imagem e escolher a resolução. Publicar outra versão provoca uma leitura nova no próximo envio. Há um exemplo pronto, com seis campos impressos e as 49 perguntas de uma ficha clínica, em [examples/ficha-clinica.json](examples/ficha-clinica.json).
-- **Deixar o worker reconhecer** o documento por palavras-âncora. Vem desligado e é controlado por `TEMPLATE_CLASSIFICATION_MODE`:
-  - `disabled` (padrão): não classifica;
-  - `optional`: o resultado ganha `templateMatch`;
-  - `required`: um documento sem template falha e vai para as dead letters. Depois de cadastrar o template, faça o replay.
+Um template diz quais pontos ler. Para usar, mande o `templateId` no envio: o documento é lido com a versão publicada naquele momento. Lê os campos pelo rótulo ou pela posição na página, responde perguntas de marcar pela posição de cada opção, corrige folhas tortas ou deslocadas pelos rótulos impressos, e diz o que saiu em dúvida. O template também pode mudar a ordem das etapas, limpar a imagem e escolher a resolução. Publicar outra versão provoca uma leitura nova no próximo envio. Há um exemplo pronto, com seis campos impressos e as 49 perguntas de uma ficha clínica, em [examples/ficha-clinica.json](examples/ficha-clinica.json).
 
 Detalhes em [docs/ddd/05-template-management.md](docs/ddd/05-template-management.md).
 
@@ -138,13 +130,9 @@ O [`.env.example`](.env.example) lista todas as variáveis. As principais:
 | Variável | Uso |
 | --- | --- |
 | `DOCUMENT_PARSER_RUNTIME_MODE` | `memory` (padrão, para testes: API e worker não se enxergam) ou `real` |
-| `OPENROUTER_API_KEY` + `OPENROUTER_MODEL` | LLM pelo OpenRouter |
-| `HUGGINGFACE_API_KEY` + `HUGGINGFACE_MODEL` | LLM pelo Hugging Face |
 | `ORIGINAL_CLEANUP_INTERVAL_MS` | De quanto em quanto tempo o worker apaga os originais vencidos (padrão: 1 hora) |
 | `OBSERVABILITY_MODE` | `local` ou `otlp` (com `OTEL_EXPORTER_OTLP_ENDPOINT`) |
 | `ENABLE_DEV_CONVENIENCE_ENDPOINTS` | `true` liga `POST /v1/dev/parsing/jobs/submit-and-wait`, que envia e espera o resultado |
-
-Sem chave de LLM, o worker usa uma heurística local.
 
 ## Testes
 

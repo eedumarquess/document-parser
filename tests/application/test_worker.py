@@ -15,7 +15,6 @@ from document_parser.processing.models import AttemptRecord, DeadLetterRecord, J
 from document_parser.worker.bootstrap import WorkerOptions, build_worker
 from document_parser.worker.context import ContextIntegrityError, ProcessingContext
 from document_parser.worker.extraction.pages import split_text_pages
-from document_parser.worker.template_stage import TemplateClassificationMode
 
 from ..support import (
     NOW,
@@ -27,17 +26,8 @@ from ..support import (
     build_message,
     build_outcome,
     in_memory_observability,
-    published_template,
     queued_job,
 )
-
-FICHA = {
-    "matchingRules": {"requiredAnchors": ["ficha clinica"], "optionalAnchors": [], "minScore": 0},
-    "fields": [
-        {"key": "patient_name", "label": "Paciente", "type": "TEXT", "required": True},
-        {"key": "birth_date", "label": "Nascimento", "type": "DATE", "required": True},
-    ],
-}
 
 
 class Scenario:
@@ -118,14 +108,14 @@ class Scenario:
         return [entry.message for entry in logging.entries]
 
 
-async def test_clean_document_completes_without_fallback() -> None:
+async def test_clean_document_completes() -> None:
     scenario = Scenario(b"conteudo extraido")
     await scenario.run()
 
     result = await scenario.result()
     assert (result.status, result.engine_used, result.payload) == ("COMPLETED", "OCR", "conteudo extraido")
     assert (result.confidence, result.warnings, result.total_latency_ms) == (0.96, [], 360)
-    assert (result.model_version, result.template_match) == (None, None)
+    assert result.template_match is None
     assert result.compatibility_key == "sha256:hash:STANDARD:dev-sha:2.1.0"
     assert (await scenario.job()).status == JobStatus.COMPLETED
     assert (await scenario.attempt()).status == AttemptStatus.COMPLETED
@@ -147,7 +137,6 @@ async def test_every_stage_is_observed() -> None:
         "worker.context_load",
         "worker.attempt_start",
         "worker.page_extraction",
-        "worker.fallback_resolution",
         "worker.outcome_assembly",
         "worker.extraction",
         "worker.success_persist",
@@ -155,54 +144,28 @@ async def test_every_stage_is_observed() -> None:
     ]
     assert scenario.metric_names == [
         "worker.page_extraction.duration_ms",
-        "worker.fallback_resolution.duration_ms",
         "worker.outcome_assembly.duration_ms",
         "worker.process_job_message.succeeded",
         "worker.process_job_message.duration_ms",
     ]
     assert scenario.log_messages == ["Processing completed successfully"]
     stored = await scenario.deps.telemetry.list_by_job_id("job-1")
-    assert len(stored) == 14
+    assert len(stored) == 12
     assert all("conteudo" not in str(event.to_document()) for event in stored)
 
 
-async def test_fallback_keeps_what_was_sent_to_the_llm() -> None:
-    scenario = Scenario(b"[[CRITICAL_MISSING:cpf:123.456.789-00]]")
-    await scenario.run()
-
-    result = await scenario.result()
-    assert (result.payload, result.engine_used) == ("cpf: 123.456.789-00", "OCR+LLM")
-    assert result.model_version == "local-heuristic-v1"
-    attempt = await scenario.attempt()
-    assert (attempt.fallback_used, attempt.fallback_reason) == (True, "CRITICAL_TARGET_MISSING")
-
-    artifacts = {item.artifact_type: item for item in await scenario.deps.artifacts.list_by_job_id("job-1")}
-    assert list(artifacts) == ["RENDERED_IMAGE", "OCR_JSON", "MASKED_TEXT", "LLM_PROMPT", "LLM_RESPONSE"]
-    assert artifacts["MASKED_TEXT"].metadata == {
-        "targetId": "field-1-1",
-        "maskedText": "cpf:[cpf_1]",
-        "fallbackReason": "CRITICAL_TARGET_MISSING",
-    }
-    assert artifacts["LLM_RESPONSE"].metadata == {
-        "targetId": "field-1-1",
-        "responseText": "[cpf_1]",
-        "resolvedText": "[cpf_1]",
-    }
-    assert "123.456.789-00" not in str(artifacts["LLM_PROMPT"].metadata)
-
-
-async def test_page_that_cannot_be_recovered_makes_the_result_partial() -> None:
-    scenario = Scenario(b"Primeira pagina valida[[PAGE_BREAK]][[OCR_EMPTY]] [[LLM_UNAVAILABLE]]")
+async def test_page_without_text_makes_the_result_partial() -> None:
+    scenario = Scenario(b"Primeira pagina valida[[PAGE_BREAK]][[OCR_EMPTY]]")
     await scenario.run()
     result = await scenario.result()
     assert (result.status, result.payload) == ("PARTIAL", "Primeira pagina valida\n\n[ilegivel]")
-    assert result.warnings == ["ILLEGIBLE_CONTENT", "LLM_FALLBACK_UNAVAILABLE"]
+    assert result.warnings == ["ILLEGIBLE_CONTENT"]
     assert (await scenario.job()).warnings == result.warnings
-    assert len(await scenario.deps.artifacts.list_by_job_id("job-1")) == 7
+    assert len(await scenario.deps.artifacts.list_by_job_id("job-1")) == 4
 
 
 async def test_document_without_usable_text_goes_to_the_dead_letters() -> None:
-    scenario = Scenario(b"[[OCR_EMPTY]] [[LLM_UNAVAILABLE]]")
+    scenario = Scenario(b"[[OCR_EMPTY]]")
     with pytest.raises(FatalFailureError, match="No usable payload after OCR"):
         await scenario.run()
     assert (await scenario.job()).status == JobStatus.FAILED
@@ -426,59 +389,3 @@ class TestBrokenContext:
             await scenario.process()
         [mismatch] = (await scenario.dead_letter()).payload_snapshot["mismatches"]
         assert mismatch["rule"] == "job.documentId === document.documentId"
-
-
-class TestTemplateClassification:
-    async def scenario(self, content: bytes, mode: TemplateClassificationMode) -> Scenario:
-        scenario = Scenario(content, WorkerOptions(template_mode=mode))
-        await scenario.deps.templates.insert(published_template("Ficha", FICHA))
-        await scenario.prepare()
-        return scenario
-
-    async def test_match_is_stored_and_missing_fields_make_it_partial(self) -> None:
-        scenario = await self.scenario(b"FICHA CLINICA\nPaciente: Ana Souza", "optional")
-        await scenario.process()
-        result = await scenario.result()
-        assert (result.status, result.warnings) == ("PARTIAL", ["TEMPLATE_REQUIRED_FIELD_MISSING"])
-        match = result.template_match
-        assert match is not None
-        assert (match.status, match.template_id) == ("MATCHED", "template-ficha")
-        assert match.fields is not None
-        assert match.fields[0].value == "Ana Souza"
-        assert match.missing_required == ["birth_date"]
-        assert "worker.template_classification.completed" in scenario.metric_names
-
-    async def test_optional_mode_accepts_unknown_documents(self) -> None:
-        scenario = await self.scenario(b"outro documento", "optional")
-        await scenario.process()
-        result = await scenario.result()
-        assert result.status == JobStatus.COMPLETED
-        assert result.template_match is not None
-        assert result.template_match.status == "UNKNOWN"
-
-    async def test_disabled_mode_does_not_classify(self) -> None:
-        scenario = await self.scenario(b"FICHA CLINICA", "disabled")
-        await scenario.process()
-        assert (await scenario.result()).template_match is None
-
-    async def test_required_mode_fails_unknown_documents(self) -> None:
-        scenario = await self.scenario(b"outro documento", "required")
-        with pytest.raises(FatalFailureError, match="did not match any published template") as error:
-            await scenario.process()
-        assert error.value.metadata is not None
-        assert error.value.metadata["templateReason"] == "NO_TEMPLATE_MATCHED"
-        assert (await scenario.dead_letter()).reason_code == "FATAL_FAILURE"
-
-    async def test_warning_is_not_duplicated(self) -> None:
-        outcome = build_outcome(
-            payload="ficha clinica", warnings=["TEMPLATE_REQUIRED_FIELD_MISSING"], status=JobStatus.PARTIAL
-        )
-
-        class StubPipeline:
-            async def extract(self, context: ProcessingContext, original: bytes) -> ProcessingOutcome:
-                return outcome
-
-        scenario = Scenario(b"x", WorkerOptions(template_mode="optional", extraction=StubPipeline()))
-        await scenario.deps.templates.insert(published_template("Ficha", FICHA))
-        await scenario.run()
-        assert (await scenario.result()).warnings == ["TEMPLATE_REQUIRED_FIELD_MISSING"]

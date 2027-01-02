@@ -35,7 +35,6 @@ export function templatesView({ root, signal, query }) {
       { class: "toolbar" },
       h("div", { class: "field" }, h("label", { for: "filter" }, "Situação"), filter),
       create,
-      h("a", { class: "button", href: "#/templates/testar" }, "Testar classificação"),
     ),
     list,
     count,

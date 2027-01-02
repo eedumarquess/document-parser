@@ -328,7 +328,6 @@ class TestOutbox:
 
 async def test_templates_use_unique_names_and_optimistic_concurrency(deps: Dependencies) -> None:
     definition = {
-        "matchingRules": {"requiredAnchors": ["ficha"], "optionalAnchors": [], "minScore": 0.5},
         "fields": [{"key": "name", "label": "Nome", "type": "TEXT", "required": True}],
         "questions": [
             {
@@ -356,7 +355,7 @@ async def test_templates_use_unique_names_and_optimistic_concurrency(deps: Depen
     with pytest.raises(ConflictError):
         await deps.templates.update(template.evolve(description="stale"))
     assert await deps.templates.find_by_id(template.template_id) == updated
-    assert await deps.templates.list_published() == [updated]
+    assert await deps.templates.list_by_status() == [updated]
     assert await deps.templates.list_by_status("ARCHIVED") == []
 
 

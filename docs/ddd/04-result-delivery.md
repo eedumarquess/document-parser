@@ -70,8 +70,6 @@ Campos relevantes ja existentes:
 - `payload`
 - `engineUsed`
 - `totalLatencyMs`
-- `promptVersion`
-- `modelVersion`
 - `normalizationVersion`
 - `sourceJobId`
 - `createdAt`
@@ -151,8 +149,6 @@ O contrato atual nao expoe por padrao:
 - `compatibilityKey`
 - `engineUsed`
 - `totalLatencyMs`
-- `promptVersion`
-- `modelVersion`
 - `normalizationVersion`
 - `sourceJobId`
 - `createdAt`

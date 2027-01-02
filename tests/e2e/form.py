@@ -97,7 +97,6 @@ async def publish(
 ) -> str:
     draft = {
         "stages": list(stages),
-        "matchingRules": {"requiredAnchors": ["ficha"]},
         "fields": list(fields),
         "questions": list(questions),
         "defaultRead": default_read,

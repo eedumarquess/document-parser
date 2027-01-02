@@ -166,7 +166,7 @@ O painel, em inglês, mostra tudo o que aconteceu com o documento. O motivo da f
 
 | Mensagem | O que fazer |
 | --- | --- |
-| `No usable payload after OCR and allowed fallbacks` | Nenhuma página tem texto legível. Escaneie de novo, com mais nitidez |
+| `No usable payload after OCR` | Nenhuma página tem texto legível. Escaneie de novo, com mais nitidez |
 | `Image is not a valid PNG or JPEG` | O arquivo está corrompido ou é de outro formato, como HEIC, com o nome trocado. Abra-o e salve como PNG ou JPEG |
 | `No page fits the chosen template...` | Os rótulos do template não foram achados no lugar esperado. Confira se escolheu o template certo ou envie uma imagem melhor |
 | `No point of the template could be read` | Nada do template foi achado no documento. Confira se escolheu o template certo |
@@ -191,11 +191,6 @@ Abra [Templates](http://localhost:3000/#/templates) e clique em **Criar template
 {
   "name": "Ficha de atendimento",
   "draft": {
-    "matchingRules": {
-      "requiredAnchors": ["ficha de atendimento"],
-      "optionalAnchors": [],
-      "minScore": 0
-    },
     "fields": [
       { "key": "paciente", "label": "Paciente", "type": "TEXT", "required": true },
       { "key": "nascimento", "label": "Nascimento", "aliases": ["Data de nascimento"], "type": "DATE", "required": true },
@@ -206,7 +201,6 @@ Abra [Templates](http://localhost:3000/#/templates) e clique em **Criar template
 }
 ```
 
-- **requiredAnchors:** trechos que identificam o documento, para quando o sistema [reconhece sozinho](#deixar-o-sistema-reconhecer-o-documento). Informe pelo menos um. Maiúsculas e acentos não fazem diferença.
 - **label** e **aliases:** o rótulo como está no papel e outras formas de escrevê-lo.
 - **type:** `TEXT`, `DATE` ou `NUMBER`. As datas saem como `1984-05-12`.
 - **required:** se o campo faltar, o resultado vira `PARTIAL`.
@@ -401,9 +395,6 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 | `status` do template | O que quer dizer |
 | --- | --- |
 | `SELECTED` | Usou o template que você escolheu no envio |
-| `MATCHED` | Reconheceu o documento sozinho |
-| `UNKNOWN` | Nenhum template serviu |
-| `AMBIGUOUS` | Dois templates serviram igualmente. Deixe as âncoras mais específicas |
 
 | `status` do ponto | O que quer dizer |
 | --- | --- |
@@ -458,27 +449,7 @@ Abra o template em [Templates](http://localhost:3000/#/templates).
 
 Mudanças não salvas continuam lá se você abrir outra tela do sistema, mas somem se você recarregar ou fechar a página. Se outra pessoa mudou o template nesse meio tempo, a tela avisa antes de salvar por cima.
 
-O papel **Operador** vê os templates e testa a classificação, mas não muda nada.
-
-### Deixar o sistema reconhecer o documento
-
-O sistema também pode escolher o template sozinho, pelos trechos de **requiredAnchors**. Isso vem desligado. Para ligar, crie na pasta do projeto um arquivo chamado `.env` com esta linha:
-
-```text
-TEMPLATE_CLASSIFICATION_MODE=optional
-```
-
-Pare com **Ctrl+C** e abra o sistema de novo.
-
-- `optional`: separa os campos quando reconhece o documento.
-- `required`: também faz falhar os documentos que nenhum template reconhece.
-- `disabled`: desliga.
-
-Um arquivo já lido precisa ser enviado com **forceReprocess** igual a `true`. Quando você preenche o **templateId**, vale a sua escolha.
-
-Por esse caminho, o resultado traz os campos em `fields`, com `status` `FOUND`, `MISSING`, `INVALID` ou `ILLEGIBLE`, as perguntas de marcar não são lidas, e os campos são procurados só pelo rótulo, mesmo os que têm posição.
-
-Para experimentar sem enviar documento, clique em **Testar classificação** na tela de templates e cole um texto. A tela mostra o template escolhido, as âncoras e os campos achados. O texto não é guardado.
+O papel **Operador** vê os templates, mas não muda nada.
 
 ## Medir a leitura com um gabarito
 
@@ -527,7 +498,7 @@ O fim do relatório lista o que não deu para comparar, como um documento sem ga
 
 ## Seus dados
 
-- **Tudo fica no seu computador**, a não ser que você configure uma chave do OpenRouter ou do Hugging Face.
+- **Tudo fica no seu computador.**
 - **O navegador não guarda o que foi lido:** textos, respostas e imagens somem quando você fecha a página. Feche-a em um computador compartilhado.
 - **Não há senha.** Quem conseguir abrir a página vê todos os documentos. Não coloque o sistema na internet.
 - **Prazo:** os resultados somem depois de 90 dias. As imagens das dúvidas e os arquivos enviados são apagados depois de 30. Enviar o mesmo arquivo de novo recomeça a contagem dele. **Guarde o documento original em outro lugar:** este sistema não pode ser a única cópia.

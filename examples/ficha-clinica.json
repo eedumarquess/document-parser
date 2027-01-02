@@ -1,7 +1,6 @@
 {
   "name": "Ficha clínica",
   "draft": {
-    "matchingRules": {"requiredAnchors": ["ficha clínica"]},
     "stages": [
       {
         "stage": "align",

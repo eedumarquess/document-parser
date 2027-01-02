@@ -1,11 +1,8 @@
 """Puts the worker together: from the environment, or from explicit dependencies in the tests."""
 
-import os
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
-from typing import Protocol, cast
-
-import httpx
+from typing import Protocol
 
 from ..infrastructure.dependencies import Dependencies, dependencies_from_env
 from ..infrastructure.native_tools import SparseTextOcr, TesseractPointOcr
@@ -17,22 +14,19 @@ from ..kernel.observability import Observability, fan_out
 from ..kernel.records import AuditActor, OutboxRecord
 from ..processing.original_retention import OriginalCleanup
 from ..processing.outbox import DispatcherIdentity, OutboxDispatcher
-from ..templates.use_cases import ChosenTemplates, DocumentClassifier
+from ..templates.use_cases import ChosenTemplates
 from .attempt import AttemptExecutor, AttemptStarter, SuccessPersister
 from .context import ContextLoader
-from .extraction.model import LlmExtraction, OcrEngine, PageRenderer
+from .extraction.model import OcrEngine, PageRenderer
 from .extraction.page_reader import PageReader
 from .extraction.pages import DocumentOcrEngine, DocumentPageRenderer
-from .extraction.pipeline import ExtractionPipeline, OcrLlmPipeline
+from .extraction.pipeline import ExtractionPipeline, OcrPipeline
 from .failure_recovery import WORKER_OWNER_SERVICE, FailureRecovery
-from .llm.local import LocalHeuristicLlm
-from .llm.remote import ExecutionLimits, RemoteLlm, provider_from_env
 from .process_job import ProcessJobMessage
 from .reading.crops import PointCrops
 from .reading.ink import InkEngine
 from .reading.template_reading import AlignmentRetryOcr, TemplateReading
 from .reading.tesseract import PointOcr, TesseractEngine
-from .template_stage import TemplateClassificationMode, TemplateClassificationStage
 
 _WORKER_ACTOR = AuditActor(actor_id=WORKER_OWNER_SERVICE, role=Role.OWNER)
 
@@ -41,8 +35,6 @@ _WORKER_ACTOR = AuditActor(actor_id=WORKER_OWNER_SERVICE, role=Role.OWNER)
 class WorkerOptions:
     renderer: PageRenderer = field(default_factory=DocumentPageRenderer)
     ocr: OcrEngine = field(default_factory=DocumentOcrEngine)
-    llm: LlmExtraction = field(default_factory=LocalHeuristicLlm)
-    template_mode: TemplateClassificationMode = "disabled"
     extraction: ExtractionPipeline | None = None
     """Replaces the reading of jobs without a chosen template."""
     alignment_retry_ocr: AlignmentRetryOcr | None = field(default_factory=SparseTextOcr)
@@ -102,10 +94,7 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
     observability = fan_out(deps.service_name, deps.observability, deps.telemetry)
     audit = AuditRecorder(deps.audit, deps.ids, default_actor=_WORKER_ACTOR)
     pages = _page_reader(options, observability)
-    extraction = options.extraction or OcrLlmPipeline(pages, options.llm, observability)
-    classification = TemplateClassificationStage(
-        DocumentClassifier(deps.templates, deps.clock), options.template_mode, observability.metrics
-    )
+    extraction = options.extraction or OcrPipeline(pages, observability)
     template_reading = replace(
         build_template_reading(deps, options, observability),
         crops=PointCrops(deps.storage, deps.clock, observability),
@@ -134,7 +123,6 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
             executor=AttemptExecutor(
                 storage=deps.storage,
                 extraction=extraction,
-                classification=classification,
                 template_reading=template_reading,
             ),
             persister=SuccessPersister(
@@ -189,8 +177,7 @@ def worker_from_env() -> Worker:
     mode = resolve_runtime_mode("WORKER_RUNTIME_MODE", "worker")
     resources = RuntimeResources()
     deps = dependencies_from_env(mode, "document-parser-worker", resources)
-    options = WorkerOptions(llm=_llm_from_env(resources), template_mode=template_mode_from_env())
-    worker = build_worker(deps, options)
+    worker = build_worker(deps)
     worker.resources = resources
     if mode == "real":
         worker.listener = RabbitMqJobListener(
@@ -199,21 +186,3 @@ def worker_from_env() -> Worker:
             worker.process_job.execute,
         )
     return worker
-
-
-def template_mode_from_env() -> TemplateClassificationMode:
-    raw = os.environ.get("TEMPLATE_CLASSIFICATION_MODE", "").strip().lower() or "disabled"
-    if raw not in ("disabled", "optional", "required"):
-        raise ValueError(
-            f'Invalid TEMPLATE_CLASSIFICATION_MODE "{raw}". Expected one of: disabled, optional, required'
-        )
-    return cast(TemplateClassificationMode, raw)
-
-
-def _llm_from_env(resources: RuntimeResources) -> LlmExtraction:
-    provider = provider_from_env()
-    if provider is None:
-        return LocalHeuristicLlm()
-    client = httpx.AsyncClient(timeout=None)  # RemoteLlm limits the time of each request
-    resources.on_close(client.aclose)
-    return RemoteLlm(provider, client, ExecutionLimits.from_env())

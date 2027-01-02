@@ -7,7 +7,6 @@ from document_parser.kernel.constants import (
     AttemptStatus,
     ErrorCode,
     ExtractionWarning,
-    FallbackReason,
     JobStatus,
 )
 from document_parser.kernel.errors import ValidationError
@@ -138,17 +137,11 @@ def test_attempt_completes_as_partial_with_version_stamps() -> None:
     outcome = build_outcome(
         status=JobStatus.PARTIAL,
         warnings=[ExtractionWarning.ILLEGIBLE_CONTENT],
-        fallback_used=True,
-        fallback_reason=FallbackReason.CHECKBOX_AMBIGUOUS,
-        prompt_version="git:prompt",
-        model_version="git:model",
     )
     job, attempt = complete_attempt(job, attempt, outcome, NOW)
     assert job.status == JobStatus.PARTIAL
     assert attempt.status == AttemptStatus.PARTIAL
-    assert (attempt.prompt_version, attempt.model_version) == ("git:prompt", "git:model")
     assert attempt.normalization_version == "git:norm"
-    assert attempt.fallback_reason == FallbackReason.CHECKBOX_AMBIGUOUS
 
 
 def test_timeout_marks_the_attempt_as_timed_out() -> None:

@@ -40,15 +40,6 @@ _LOWEST_MIN_ANCHORS = 4  # two labels always fit perfectly, and three still fit 
 _KEY_PATTERN = "^[a-z][a-z0-9_]{0,63}$"
 
 
-class MatchingRules(Record):
-    required_anchors: list[str]
-    """Every anchor must appear in the document text."""
-    optional_anchors: list[str]
-    """Each anchor found adds to the score (found / total)."""
-    min_score: float
-    """Minimum score (0..1) for the template to be eligible."""
-
-
 class Position(Record):
     page: int
     box: tuple[float, float, float, float]
@@ -103,7 +94,6 @@ type PointDefinition = FieldDefinition | QuestionDefinition
 
 
 class TemplateDefinition(Record):
-    matching_rules: MatchingRules
     stages: list[StageCall] = Field(default_factory=list)
     default_read: list[EngineCall] = Field(default_factory=list)
     """For the points without an engine of their own, when it can read them."""
@@ -164,7 +154,7 @@ class TemplateRecord(Record):
 
     @property
     def published(self) -> TemplateVersion | None:
-        """Version used for classification; archived templates have none."""
+        """Version used by new submissions; archived templates have none."""
         if self.status != "ACTIVE":
             return None
         return next((version for version in self.versions if version.status == "PUBLISHED"), None)
@@ -204,7 +194,6 @@ def parse_template_definition(raw: object) -> TemplateDefinition:
     raw_questions = source.get("questions") or []
     if source.get("checkboxes"):
         raise ValidationError("checkboxes were replaced by questions", {"field": "checkboxes"})
-    matching_rules = _parse_matching_rules(_mapping(source.get("matchingRules")))
     if (
         not isinstance(raw_fields, list)
         or not isinstance(raw_questions, list)
@@ -219,7 +208,6 @@ def parse_template_definition(raw: object) -> TemplateDefinition:
     ]
     stages = _parse_stages(source.get("stages") or [])
     definition = TemplateDefinition(
-        matching_rules=matching_rules,
         stages=stages,
         default_read=_parse_read(source, "defaultRead", ("tesseract", "ink")) or [],
         fields=fields,
@@ -323,21 +311,6 @@ def _assert_anchors_cover_the_pages(definition: TemplateDefinition) -> None:
                 f"Page {page} has {anchored.count(page)} anchors and needs at least {alignment.min_anchors}",
                 {"field": path, "page": page},
             )
-
-
-def _parse_matching_rules(raw: Mapping[str, Any]) -> MatchingRules:
-    min_score = raw.get("minScore")
-    if min_score is None:
-        min_score = 0
-    if isinstance(min_score, bool) or not isinstance(min_score, (int, float)) or not 0 <= min_score <= 1:
-        raise ValidationError(
-            "matchingRules.minScore must be a number between 0 and 1", {"field": "matchingRules.minScore"}
-        )
-    return MatchingRules(
-        required_anchors=_text_list(raw.get("requiredAnchors", []), "matchingRules.requiredAnchors"),
-        optional_anchors=_text_list(raw.get("optionalAnchors", []), "matchingRules.optionalAnchors"),
-        min_score=min_score,
-    )
 
 
 def _parse_field_type(raw: object, path: str) -> TemplateFieldType:
@@ -515,10 +488,6 @@ def publish_template_version(template: TemplateRecord, version_number: int, now:
                     "currentStatus": None if target is None else target.status,
                 }
             ),
-        )
-    if not target.matching_rules.required_anchors:
-        raise ValidationError(
-            "A published version needs at least one required anchor", {"version": version_number}
         )
     if not target.has_points:
         raise ValidationError(

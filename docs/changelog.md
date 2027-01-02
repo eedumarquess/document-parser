@@ -4,6 +4,25 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-02] - Sem fallback de LLM e sem classificacao por ancoras
+
+### Removed
+
+- Fallback de LLM: provedores (Ollama, OpenRouter, Hugging Face e heuristica local), mascaramento, artefatos `MASKED_TEXT`, `LLM_PROMPT` e `LLM_RESPONSE`, os avisos ligados a ele e os campos `fallbackUsed`, `fallbackReason`, `promptVersion` e `modelVersion`.
+- Classificacao por ancoras: `matchingRules`, `POST /v1/templates/classify`, a tela "Testar classificacao" e `TEMPLATE_CLASSIFICATION_MODE`.
+- Variaveis `LLM_*`, `OPENROUTER_*`, `HUGGINGFACE_*` e `TEMPLATE_CLASSIFICATION_MODE` dos `.env.example` e dos `docker-compose.yml`.
+
+### Changed
+
+- Publicar um template nao exige mais ancoras. `matchingRules` enviado ou ja gravado e ignorado.
+- A mensagem de documento sem texto passa a ser "No usable payload after OCR".
+
+### Technical Notes
+
+- Documentos reais sao lidos como antes: o fallback so era acionado por marcadores de teste.
+- Resultados antigos com `templateMatch` classificado continuam abrindo.
+- Decisao no ADR 0005.
+
 ## [2027-01-02] - Originais apagados depois do prazo
 
 ### Added

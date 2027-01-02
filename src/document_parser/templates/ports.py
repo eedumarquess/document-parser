@@ -11,10 +11,6 @@ class TemplateRepository(Protocol):
 
     async def list_by_status(self, status: TemplateStatus | None = None) -> list[TemplateRecord]: ...
 
-    async def list_published(self) -> list[TemplateRecord]:
-        """ACTIVE templates that have a PUBLISHED version (classification candidates)."""
-        ...
-
     async def insert(self, template: TemplateRecord) -> TemplateRecord:
         """Stores a new template with revision 1. ConflictError on duplicate id or name."""
         ...

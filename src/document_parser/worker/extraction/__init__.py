@@ -1,1 +1,1 @@
-"""OCR pipeline: pages, OCR, heuristics, LLM fallback and the consolidated outcome."""
+"""OCR pipeline: pages, OCR, quality checks and the consolidated outcome."""

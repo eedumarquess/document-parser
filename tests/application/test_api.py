@@ -13,7 +13,7 @@ from document_parser.api.submission import Submission, UploadedFile, ensure_acce
 from document_parser.infrastructure.dependencies import Dependencies
 from document_parser.infrastructure.memory_adapters import InMemoryBinaryStorage
 from document_parser.kernel.constants import MAX_FILE_SIZE_BYTES, ErrorCode, JobStatus, OutboxStatus
-from document_parser.kernel.errors import ApplicationError, AuthorizationError, NotFoundError, ValidationError
+from document_parser.kernel.errors import AuthorizationError, NotFoundError, ValidationError
 from document_parser.kernel.observability import InMemoryLogging, InMemoryMetrics, InMemoryTracing
 from document_parser.kernel.records import AuditActor, AuditEventRecord, TemplateMatchSnapshot
 from document_parser.kernel.serialization import to_json
@@ -214,10 +214,10 @@ class TestReuse:
     async def test_compatible_result_finishes_the_new_job(self) -> None:
         scenario = Scenario()
         original = await scenario.submit()
-        match = TemplateMatchSnapshot(
-            status="UNKNOWN", fields=[], missing_required=[], classified_at="2026-03-25"
+        match = TemplateMatchSnapshot(status="SELECTED", missing_required=[], classified_at="2026-03-25")
+        source = await scenario.complete(
+            original.job_id, normalization_version="norm-1", template_match=match
         )
-        source = await scenario.complete(original.job_id, prompt_version="prompt-1", template_match=match)
         scenario.clock.advance(days=1)
         response = await scenario.submit()
 
@@ -227,9 +227,9 @@ class TestReuse:
         copy = await scenario.deps.results.find_by_job_id(response.job_id)
         assert copy is not None
         assert copy.result_id != source.result_id
-        assert (copy.payload, copy.prompt_version, copy.template_match, copy.source_job_id) == (
+        assert (copy.payload, copy.normalization_version, copy.template_match, copy.source_job_id) == (
             source.payload,
-            "prompt-1",
+            "norm-1",
             match,
             original.job_id,
         )
@@ -549,7 +549,6 @@ class TestArtifactPreview:
     @pytest.mark.parametrize(
         ("artifact_type", "key", "text"),
         [
-            ("LLM_PROMPT", "promptText", "Explique o stream de sinais vitais desta pagina."),
             ("OCR_JSON", "rawText", "Paciente segue em stream de sinais vitais."),
             ("OCR_JSON", "rawText", "Paciente relata termo endstream no texto reconhecido."),
         ],
@@ -567,11 +566,3 @@ class TestArtifactPreview:
     def test_type_without_text_has_no_preview(self) -> None:
         artifact = self.describe("RENDERED_IMAGE", {})
         assert (artifact.preview_text, artifact.metadata) == (None, None)
-
-
-async def test_classify_text_limits() -> None:
-    classify = Scenario().api.classify_text
-    for text in (None, 10, "  ", "a" * 200_001):
-        with pytest.raises(ApplicationError, match="text is"):
-            await classify.execute(text, OPERATOR)
-    assert (await classify.execute("a" * 200_000, OPERATOR)).reason == "NO_PUBLISHED_TEMPLATES"

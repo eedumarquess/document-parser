@@ -305,7 +305,7 @@ function versionDetails(version) {
 }
 
 function versionContent(version) {
-  const { matchingRules: rules, stages } = version;
+  const { stages } = version;
   const json = formatJson(definitionOf(version));
   const dates = [
     `Criada em ${formatDateTime(version.createdAt)}`,
@@ -315,8 +315,6 @@ function versionContent(version) {
   const text = h("details", {}, h("summary", {}, "JSON desta versão"), copyButton("Copiar JSON", json), h("pre", { class: "json", tabindex: "0" }, json));
   return [
     h("p", { class: "fine" }, `${dates.filter(Boolean).join(", ")}.`),
-    h("p", {}, "Âncoras obrigatórias: ", rules.requiredAnchors.join("; ") || "nenhuma"),
-    rules.optionalAnchors.length > 0 && h("p", {}, `Âncoras opcionais: ${rules.optionalAnchors.join("; ")} (nota mínima ${String(rules.minScore).replace(".", ",")})`),
     h("p", {}, "Etapas: ", stages.length ? stages.map(describeStage).join(", ") : "ordem padrão, sem alinhar a página"),
     version.fields.length > 0 && h("h3", {}, "Campos"),
     version.fields.length > 0 && h("ul", { class: "rows" }, version.fields.map(fieldRow)),

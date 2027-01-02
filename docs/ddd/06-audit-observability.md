@@ -173,22 +173,6 @@ Fluxo terminal atual:
 - quando a decisao e terminal, persiste `dead_letter_events` e audita `PROCESSING_FAILED`
 - em seguida a mensagem e rejeitada pelo listener com `nack(requeue = false)`, permitindo o roteamento para a DLQ do broker
 
-### Retry intra-provider no fallback LLM remoto
-
-Os adapters remotos de LLM aplicam um hardening proprio, independente do retry de job:
-
-- timeout por request com `AbortController`
-- concorrencia limitada por `LLM_MAX_CONCURRENCY`
-- retry com backoff exponencial para falhas transitorias e timeout
-- resposta degradada por target via `LLM_FALLBACK_UNAVAILABLE`, sem derrubar o job inteiro
-
-Configuracao suportada:
-
-- `LLM_REQUEST_TIMEOUT_MS`
-- `LLM_MAX_CONCURRENCY`
-- `LLM_MAX_RETRIES`
-- `LLM_RETRY_BASE_DELAY_MS`
-
 ## Painel operacional por job
 
 O read model operacional atual e montado pela `orchestrator-api` por `jobId`.
@@ -226,8 +210,8 @@ As previas operacionais de artefatos sao geradas no momento da leitura, sem alte
 
 Regras efetivas:
 
-- `OCR_JSON`, `MASKED_TEXT`, `LLM_PROMPT` e `LLM_RESPONSE` geram `previewText` truncado e semanticamente mascarado
-- `rawText`, `rawPayload`, `promptText` e `responseText` nao saem no JSON nem no HTML
+- `OCR_JSON` gera `previewText` truncado e semanticamente mascarado
+- `rawText` e `rawPayload` nao saem no JSON nem no HTML
 - artefatos binarios como `RENDERED_IMAGE` ficam restritos a metadados
 
 ## Fronteira do contexto hoje
@@ -257,14 +241,13 @@ Responsabilidades implementadas:
 - persistir DLQ de aplicacao
 - auditar falha terminal
 - emitir spans de stage para `context_load`, `attempt_start`, `extraction`, `success_persist` e `failure_recovery`
-- emitir spans e metricas para `page_extraction`, `fallback_resolution` e `outcome_assembly`
+- emitir spans e metricas para `page_extraction` e `outcome_assembly`
 
 ## Dados sensiveis no estado atual
 
 ### O que o contexto ja protege
 
 - `AuditEventRecord` grava `metadata` sanitizado e `redactedPayload`
-- `SensitiveDataMaskingService` mascara texto antes de enviar fallback para `LLM` externo
 - `kernel/redaction.py` redige por contexto (`audit`, `log`, `dead_letter`, `artifact`)
 - a redacao tambem cobre deteccao semantica para `email`, `phone`, `cpf`, `cnpj`, `cep` e tokens longos
 - chaves tecnicamente sensiveis como `payload`, `rawText`, `rawPayload`, `promptText`, `responseText`, `buffer` e equivalentes sao sempre colapsadas
@@ -278,7 +261,7 @@ Responsabilidades implementadas:
 
 ### O que ainda exige cuidado arquitetural
 
-- `page_artifacts` podem carregar `rawText`, `rawPayload`, `promptText` e `responseText` em `metadata`
+- `page_artifacts` podem carregar `rawText` e `rawPayload` em `metadata`
 - a exportacao `OTLP/HTTP` atual e simples e nao faz batching, persistencia local ou health-check do collector
 - dashboards, alertas e SLOs ainda nao fazem parte do repositorio
 
@@ -378,6 +361,5 @@ Este documento estara coerente com o codigo enquanto todos os itens abaixo forem
 - a telemetria consultavel continuar persistida em `TelemetryEventRecord`
 - o runtime aceitar `local` e `otlp` com fallback automatico para local
 - retry continuar governado por `processing/retry_policy.py`
-- os adapters remotos de LLM continuarem com timeout, concorrencia controlada e retry proprio
 - falha terminal continuar produzindo `dead_letter_events` e rejeicao para a DLQ do broker
 - a retencao continuar centralizada em `kernel/retention.py`

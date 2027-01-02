@@ -1,7 +1,6 @@
 // Shell of the interface: the role and which view the address (#/...) shows.
 
 import { changeRole, currentRole } from "./api.js";
-import { classifyView } from "./classify.js";
 import { h, notice } from "./dom.js";
 import { historyView } from "./history.js";
 import { jobView } from "./job.js";
@@ -17,7 +16,6 @@ const ROUTES = [
   [/^\/jobs\/([^/]+)$/, jobView],
   [/^\/templates$/, templatesView],
   [/^\/templates\/novo$/, newTemplateView],
-  [/^\/templates\/testar$/, classifyView],
   [/^\/templates\/([^/]+)$/, templateView],
 ];
 

@@ -12,13 +12,6 @@ export const JOB_STATUS = {
 export const POINT_STATUS = { CERTAIN: "Certo", DOUBTFUL: "Dúvida", UNREAD: "Não lido" };
 
 /** Fields of a template the system recognized by itself. */
-export const FIELD_STATUS = {
-  FOUND: "Encontrado",
-  MISSING: "Não encontrado",
-  ILLEGIBLE: "Ilegível",
-  INVALID: "Valor inválido",
-};
-
 export const REASONS = {
   MULTIPLE_MARKS: "Há mais de uma opção marcada, e esta pergunta aceita só uma. Veja na imagem qual delas vale.",
   UNCLEAR_MARK:
@@ -37,31 +30,12 @@ export const REASONS = {
 
 export const WARNINGS = {
   ILLEGIBLE_CONTENT: "Há um trecho sem texto legível, marcado como [ilegivel]. Veja no original o que está escrito ali.",
-  HANDWRITING_LOW_CONFIDENCE: "Há letra de mão lida com pouca certeza. Compare esses trechos com o original.",
-  AMBIGUOUS_CHECKBOX: "Não ficou claro se um quadrado está marcado. Confira as marcas no original.",
-  LLM_FALLBACK_UNAVAILABLE:
-    "A segunda leitura dos trechos difíceis não estava disponível. Compare o texto com o original.",
-  PARTIAL_TARGET_RECOVERY: "Só uma parte dos trechos difíceis foi recuperada. Compare o texto com o original.",
   TEMPLATE_REQUIRED_FIELD_MISSING: "Há ponto obrigatório sem resposta. Confira se está vazio no papel ou se não foi lido.",
   TEMPLATE_MOSTLY_UNREAD: "Menos da metade do que o template pede foi lida. Confira se o template é o certo.",
   OCR_LOW_CONFIDENCE: "Muitas palavras foram lidas com dúvida. Compare o texto com o original ou envie um arquivo mais nítido.",
   OCR_UNREAD_CONTENT:
     "Há algo escrito ou desenhado que não virou texto. Procure no original o que ficou de fora; pode ser só uma assinatura ou um carimbo.",
   REQUIRED_BLANK: "Está em branco no papel, mas é obrigatório. Confira se faltou preencher.",
-};
-
-/** Why no template was used, when the system tried to recognize the document by itself. */
-export const MATCH_REASONS = {
-  NO_PUBLISHED_TEMPLATES: "Não há template publicado.",
-  NO_TEMPLATE_MATCHED: "Nenhum template combina com este documento. O texto foi lido, mas sem separar os campos.",
-  TIED_TEMPLATES: "Mais de um template combina com este documento, e o sistema não escolheu. Envie de novo escolhendo o template.",
-};
-
-/** The same, in the test of the classification: there is only a text, without a document. */
-export const TEST_REASONS = {
-  NO_PUBLISHED_TEMPLATES: "Não há template publicado. Publique um para testar.",
-  NO_TEMPLATE_MATCHED: "Nenhum template publicado tem todas as âncoras obrigatórias neste texto, ou a nota ficou abaixo da mínima.",
-  TIED_TEMPLATES: "Dois ou mais templates empataram, e o sistema não escolheria nenhum. Deixe as âncoras mais específicas.",
 };
 
 export const VERSION_STATUS = {
@@ -87,12 +61,8 @@ export const ERRORS = {
     "Já existe um template com este nome, talvez arquivado. Maiúsculas e acentos não fazem diferença. Use outro nome.",
   "Template was modified concurrently; reload and retry": "Outra pessoa mudou o template agora mesmo. Recarregue a página e tente de novo.",
   "Only an existing DRAFT version can be published": "Esta versão já foi publicada ou não existe mais. Recarregue a página.",
-  "A published version needs at least one required anchor":
-    "Para publicar, o template precisa de pelo menos um texto em matchingRules.requiredAnchors.",
   "A published version needs at least one field or question": "Para publicar, o template precisa de pelo menos um campo ou uma pergunta.",
   "checkboxes were replaced by questions": "checkboxes não existe mais. Use questions, com as opções de cada pergunta.",
-  "text is required": "Cole um texto para testar.",
-  "text is too long": "O texto é longo demais. O limite é de 200 mil caracteres.",
   "Invalid job list cursor": "A lista mudou. Atualize para ver do começo.",
   "Only OWNER can request reprocessing": "O papel Operador só lê. Para repetir a leitura, troque o papel para Dono.",
   "Original document is no longer available": "O arquivo original já foi apagado, porque o prazo de guarda venceu. Envie o documento de novo.",
@@ -151,7 +121,7 @@ export const TEMPLATE_RULES = {
 
 /** Why a document could not be read, and what to do about it. */
 export const FAILURES = {
-  "No usable payload after OCR and allowed fallbacks":
+  "No usable payload after OCR":
     "Nenhuma página tem texto legível. Escaneie de novo, com mais nitidez, e envie como um documento novo.",
   "Image is not a valid PNG or JPEG":
     "A imagem está corrompida ou é de outro formato, como HEIC, com o nome trocado. Abra-a, salve como PNG ou JPEG e envie de novo.",
@@ -161,8 +131,6 @@ export const FAILURES = {
     "Nenhuma página encaixou no template. Confira se ele é o certo para este documento, ou envie uma imagem melhor.",
   "No point of the template could be read":
     "Nada do que o template pede foi achado no documento. Confira se ele é o certo.",
-  "Document did not match any published template":
-    "Nenhum template publicado reconheceu o documento. Publique o template certo e repita a leitura.",
   "Chosen template version no longer exists":
     "A versão do template usada no envio não existe mais. Envie o documento de novo, escolhendo o template.",
   "Stored binary not found": "O arquivo original não foi encontrado. Envie o documento de novo.",
