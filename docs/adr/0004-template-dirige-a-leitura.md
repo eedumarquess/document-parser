@@ -41,6 +41,17 @@ Medição de 2026-12-30 (issue #16), com `document_parser.measurement`, as 49 pe
 - As não lidas são de páginas que não encaixam, porque o OCR acha poucos rótulos: as fichas 06 e 07 inteiras e a página 3 das fichas 03 e 04. Por isso a meta de 80% de certas ainda não foi atingida (57%). O caminho é a issue #14.
 - Os limites de tinta foram escolhidos nas mesmas fichas em que foram medidos.
 
+Medição de 2027-01-01 (issue #14): a causa das páginas que não encaixavam não era falta de rótulos impressos, e sim o modo automático de segmentação de página do Tesseract, que falha em scans ruidosos. Uma segunda tentativa de OCR com `--psm 11` (texto esparso), só quando a primeira falha, resolveu a maior parte sem tocar no alinhamento por rótulos nem precisar das linhas do formulário.
+
+| Perguntas | Certas | Em dúvida | Erradas sem aviso | Não lidas |
+| --- | --- | --- | --- | --- |
+| Antes (issue #16) | 194 | 2 | 0 | 146 |
+| Com a segunda tentativa de OCR | 249 | 11 | 1 | 81 |
+
+- A meta de 80% certas segue sem ser atingida (73%). A ficha 06 continua sem encaixar em nenhuma página; nela, nenhum modo de `--psm` testado (3, 4, 6, 11, 12) encontra rótulos suficientes.
+- A errada sem aviso nova é `srq20` (pergunta de 20 opções) na ficha 07, cuja página 2 só alinha pela segunda tentativa, numa ficha com ruído visual forte. Decisão do dono: aceitar o resultado e não investigar mais a fundo por agora.
+- Tempo médio por documento: 16,5 s, dentro do limite de 30 s mesmo com a segunda tentativa de OCR.
+
 ## Alternativas descartadas
 
 - **Ordem fixa das etapas, no código:** mais simples, mas o projeto foi pensado para trocar etapas por documento.

@@ -74,6 +74,18 @@ class PrintedOcr:
         return OcrText(self.text, 0.9, {}, self.pages[page.page_number - 1])
 
 
+class RetryOcr:
+    """What the second OCR pass finds, regardless of the image: counts how many times it is tried."""
+
+    def __init__(self, words: tuple[RecognizedWord, ...] = ()) -> None:
+        self.words = words
+        self.calls = 0
+
+    async def recognize(self, image: bytes) -> tuple[RecognizedWord, ...]:
+        self.calls += 1
+        return self.words
+
+
 def reading(result: dict[str, Any]) -> list[tuple[Any, ...]]:
     return [
         (point["key"], point["status"], point["blank"], point.get("value"))
@@ -93,7 +105,9 @@ def reading(result: dict[str, Any]) -> list[tuple[Any, ...]]:
 async def test_page_out_of_place_has_the_answers_of_the_straight_one(
     start: StartServer, tilt: float, shift: tuple[int, int], without_labels: str
 ) -> None:
-    server: Server = await start(worker=WorkerOptions(ocr=PrintedOcr(printed(tilt, shift))))
+    server: Server = await start(
+        worker=WorkerOptions(ocr=PrintedOcr(printed(tilt, shift)), alignment_retry_ocr=None)
+    )
     page = scanned(draw_page(MARKS), tilt, shift)
     template_id = await publish(server, *ANSWERS, stages=[align(1)])
     result = await send(server, template_id, page, "COMPLETED")
@@ -137,7 +151,7 @@ async def test_points_of_a_page_that_does_not_fit_are_not_read(
 ) -> None:
     ocr = PrintedOcr(printed(), printed(labels=found))
     pages = DrawnPages(draw_page(MARKS), draw_page(MARKS))
-    server: Server = await start(worker=WorkerOptions(renderer=pages, ocr=ocr))
+    server: Server = await start(worker=WorkerOptions(renderer=pages, ocr=ocr, alignment_retry_ocr=None))
     stage = align(1)
     stage["params"]["anchors"] += align(2, labels=template_labels)["params"]["anchors"]
     template_id = await publish(server, question("fuma"), question("dor", page=2), stages=[stage])
@@ -149,10 +163,45 @@ async def test_points_of_a_page_that_does_not_fit_are_not_read(
     assert "value" not in read["dor"]
 
 
+async def test_second_ocr_pass_aligns_a_page_the_first_one_could_not(start: StartServer) -> None:
+    retry = RetryOcr(printed())
+    server: Server = await start(
+        worker=WorkerOptions(ocr=PrintedOcr(printed(labels={})), alignment_retry_ocr=retry)
+    )
+    template_id = await publish(server, *ANSWERS, stages=[align(1)])
+    result = await send(server, template_id, draw_page(MARKS), "COMPLETED")
+    assert reading(result) == [
+        ("fuma", "CERTAIN", False, "Parei"),
+        ("sono", "CERTAIN", True, None),
+        ("dor", "CERTAIN", False, ["Nunca", "Sim"]),
+    ]
+    assert retry.calls == 1
+
+
+async def test_second_ocr_pass_is_not_tried_when_the_first_one_already_fits(start: StartServer) -> None:
+    retry = RetryOcr()
+    server: Server = await start(worker=WorkerOptions(ocr=PrintedOcr(printed()), alignment_retry_ocr=retry))
+    template_id = await publish(server, *ANSWERS, stages=[align(1)])
+    await send(server, template_id, draw_page(MARKS), "COMPLETED")
+    assert retry.calls == 0
+
+
+async def test_page_stays_not_aligned_when_the_second_ocr_pass_also_fails(start: StartServer) -> None:
+    retry = RetryOcr(printed(labels={}))
+    ocr = PrintedOcr(printed(), printed(labels={}))
+    pages = DrawnPages(draw_page(MARKS), draw_page(MARKS))
+    server: Server = await start(worker=WorkerOptions(renderer=pages, ocr=ocr, alignment_retry_ocr=retry))
+    template_id = await publish(server, question("fuma"), question("dor", page=2), stages=[align(1, 2)])
+    read = points(await send(server, template_id, PDF + PDF_PAGE * 2, "PARTIAL"))
+    assert (read["fuma"]["status"], read["fuma"]["value"]) == ("CERTAIN", "Parei")
+    assert (read["dor"]["status"], read["dor"]["reason"]) == ("UNREAD", "PAGE_NOT_ALIGNED")
+    assert retry.calls == 1
+
+
 async def test_job_fails_without_retry_when_no_page_fits(start: StartServer) -> None:
     """Not even the fields of the text are used: the document is not of this template."""
     ocr = PrintedOcr(printed(labels=ELSEWHERE), text="Paciente: Ana Souza")
-    server: Server = await start(worker=WorkerOptions(ocr=ocr))
+    server: Server = await start(worker=WorkerOptions(ocr=ocr, alignment_retry_ocr=None))
     fields = [{"key": "nome", "label": "Paciente", "type": "TEXT"}]
     template_id = await publish(server, question("fuma"), fields=fields, stages=[align(1)])
     response = await server.http.post(
@@ -181,7 +230,7 @@ async def test_field_is_not_taken_from_a_page_that_does_not_fit(start: StartServ
 
     ocr.extract = extract  # type: ignore[method-assign]
     pages = DrawnPages(draw_page(MARKS), draw_page(MARKS))
-    server: Server = await start(worker=WorkerOptions(renderer=pages, ocr=ocr))
+    server: Server = await start(worker=WorkerOptions(renderer=pages, ocr=ocr, alignment_retry_ocr=None))
     fields = [
         {"key": "nome", "label": "Paciente", "type": "TEXT"},
         {"key": "peso", "label": "Peso", "type": "NUMBER"},
@@ -194,7 +243,7 @@ async def test_field_is_not_taken_from_a_page_that_does_not_fit(start: StartServ
 
 
 async def test_page_the_document_does_not_have(start: StartServer) -> None:
-    server: Server = await start(worker=WorkerOptions(ocr=PrintedOcr(printed())))
+    server: Server = await start(worker=WorkerOptions(ocr=PrintedOcr(printed()), alignment_retry_ocr=None))
     template_id = await publish(server, question("fuma"), question("dor", page=2), stages=[align(1, 2)])
     read = points(await send(server, template_id, draw_page(MARKS), "PARTIAL"))
     assert read["fuma"]["value"] == "Parei"
@@ -203,7 +252,9 @@ async def test_page_the_document_does_not_have(start: StartServer) -> None:
 
 async def test_option_left_out_of_the_scan_is_not_taken_for_blank(start: StartServer) -> None:
     shift = (-230, 0)
-    server: Server = await start(worker=WorkerOptions(ocr=PrintedOcr(printed(shift=shift))))
+    server: Server = await start(
+        worker=WorkerOptions(ocr=PrintedOcr(printed(shift=shift)), alignment_retry_ocr=None)
+    )
     options = question("sono")["options"]
     template_id = await publish(
         server,

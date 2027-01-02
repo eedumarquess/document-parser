@@ -4,13 +4,15 @@ import asyncio
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 from ...infrastructure.images import open_gray_page
+from ...infrastructure.native_tools import RecognizedWord
 from ...kernel.constants import DEFAULT_NORMALIZATION_VERSION, ExtractionWarning, JobStatus, PointReason
 from ...kernel.errors import FatalFailureError
 from ...kernel.observability import Observability
 from ...kernel.records import PointReading, PointSummary, ProcessingOutcome, TemplateChoice
-from ...templates.engines import AlignParams
+from ...templates.engines import AlignParams, AnchorDefinition
 from ...templates.points import PageText, answer_question, read_labelled_fields, unread_question
 from ...templates.template import QuestionDefinition, TemplateDefinition
 from ...templates.use_cases import ChosenTemplates
@@ -20,7 +22,7 @@ from ..extraction.heuristics import assess_quality, has_doubtful_words
 from ..extraction.model import PageExtraction
 from ..extraction.page_reader import PageReader, estimated_latency_ms, observed_stage, page_artifacts
 from ..extraction.text import consolidate
-from .alignment import find_placement
+from .alignment import Placement, find_placement
 from .crops import PointCrops
 from .engine import PointImage, ReadingEngine
 from .sheet import Sheet
@@ -35,6 +37,12 @@ def _ignore_time(key: str, engine: str, milliseconds: float) -> None:
     pass
 
 
+class AlignmentRetryOcr(Protocol):
+    """Reads the labels again, a different way, when the first pass did not find enough of them."""
+
+    async def recognize(self, image: bytes) -> tuple[RecognizedWord, ...]: ...
+
+
 @dataclass(frozen=True, slots=True)
 class TemplateReading:
     pages: PageReader
@@ -44,6 +52,8 @@ class TemplateReading:
     on_engine_read: EngineTimer = _ignore_time
     crops: PointCrops | None = None
     """Without it, no image is kept."""
+    retry_ocr: AlignmentRetryOcr | None = None
+    """Without it, a page that does not align on the first OCR pass is not tried again."""
 
     async def read(
         self, choice: TemplateChoice, context: ProcessingContext, original: bytes
@@ -57,7 +67,7 @@ class TemplateReading:
             **choice.to_document(),
         }
         async with observed_stage(self.observability, context, "page_alignment"):
-            sheets = await open_sheets(chosen.definition, pages)
+            sheets = await open_sheets(chosen.definition, pages, self.retry_ocr)
         alignment = chosen.definition.alignment
         if alignment is not None and not any(sheets.get(anchor.page) for anchor in alignment.anchors):
             raise FatalFailureError(
@@ -127,7 +137,9 @@ class TemplateReading:
 
 
 async def open_sheets(
-    definition: TemplateDefinition, pages: Sequence[PageExtraction]
+    definition: TemplateDefinition,
+    pages: Sequence[PageExtraction],
+    retry_ocr: AlignmentRetryOcr | None = None,
 ) -> dict[int, Sheet | None]:
     """Pages with something to look at. The ones that do not fit the template are None.
 
@@ -142,29 +154,39 @@ async def open_sheets(
             positions.setdefault(option.position.page, []).append(center)
     anchored = set() if alignment is None else {anchor.page for anchor in alignment.anchors}
     return {
-        page.number: await _open_sheet(page, alignment, positions.get(page.number, []))
+        page.number: await _open_sheet(page, alignment, positions.get(page.number, []), retry_ocr)
         for page in pages
         if page.number in anchored or (page.number in positions and page.page.image is not None)
     }
 
 
 async def _open_sheet(
-    page: PageExtraction, alignment: AlignParams | None, positions: Sequence[tuple[float, float]]
+    page: PageExtraction,
+    alignment: AlignParams | None,
+    positions: Sequence[tuple[float, float]],
+    retry_ocr: AlignmentRetryOcr | None,
 ) -> Sheet | None:
     if page.page.image is None:
         return None
     image = await open_gray_page(page.page.image)
     if alignment is None:
         return Sheet(image)
-    placement = await asyncio.to_thread(
-        find_placement,
-        [anchor for anchor in alignment.anchors if anchor.page == page.number],
-        page.ocr.words or (),
-        image.size,
-        alignment.min_anchors,
-        positions,
-    )
+    anchors = [anchor for anchor in alignment.anchors if anchor.page == page.number]
+    placement = await _find_placement(anchors, page.ocr.words or (), image.size, alignment, positions)
+    if placement is None and retry_ocr is not None:
+        retried_words = await retry_ocr.recognize(page.page.image)
+        placement = await _find_placement(anchors, retried_words, image.size, alignment, positions)
     return None if placement is None else Sheet(image, placement)
+
+
+async def _find_placement(
+    anchors: Sequence[AnchorDefinition],
+    words: Sequence[RecognizedWord],
+    size: tuple[int, int],
+    alignment: AlignParams,
+    positions: Sequence[tuple[float, float]],
+) -> Placement | None:
+    return await asyncio.to_thread(find_placement, anchors, words, size, alignment.min_anchors, positions)
 
 
 def _page_texts(

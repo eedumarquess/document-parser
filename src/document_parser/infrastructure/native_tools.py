@@ -111,10 +111,11 @@ class RecognizedText:
 
 
 class TesseractOcrTools:
-    def __init__(self, runner: CommandRunner = run_native_command) -> None:
+    def __init__(self, runner: CommandRunner = run_native_command, psm: str | None = None) -> None:
         self._run = runner
         self._binary = _setting("TESSERACT_BINARY", "tesseract")
         self._language = _setting("TESSERACT_LANGUAGE", "por")
+        self._psm = psm
 
     async def recognize(self, image: bytes) -> RecognizedText:
         def recognize(path: Path) -> RecognizedText:
@@ -126,6 +127,7 @@ class TesseractOcrTools:
                     str(result),
                     "-l",
                     self._language,
+                    *(["--psm", self._psm] if self._psm else []),
                     # One run writes the text and, per word, its confidence and position.
                     "-c",
                     "tessedit_create_txt=1",
@@ -154,6 +156,20 @@ class TesseractOcrTools:
             )
 
         return await _with_temporary_file(image, ".png", recognize)
+
+
+class SparseTextOcr:
+    """A second OCR pass, for when the usual one finds too few labels to align a noisy page.
+
+    `--psm 11` treats the page as scattered text instead of the usual blocks of layout, which the
+    automatic mode misjudges on some scans (measured in issue #14 of document-parser).
+    """
+
+    def __init__(self, tools: TesseractOcrTools | None = None) -> None:
+        self._tools = tools or TesseractOcrTools(psm="11")
+
+    async def recognize(self, image: bytes) -> tuple[RecognizedWord, ...]:
+        return (await self._tools.recognize(image)).words
 
 
 def _read_words(tsv: Path) -> tuple[RecognizedWord, ...]:

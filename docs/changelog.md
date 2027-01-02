@@ -4,6 +4,20 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-01] - Segunda tentativa de OCR no alinhamento
+
+### Added
+
+- Quando a pagina nao encaixa na primeira leitura de OCR, o alinhamento tenta de novo com o Tesseract em modo de texto esparso (`--psm 11`), antes de desistir da pagina. So roda quando a primeira tentativa falha, sem custo nas paginas que ja encaixam.
+
+### Technical Notes
+
+- A causa das paginas que nao encaixavam (issue #14) nao era falta de rotulos impressos: era o modo automatico de segmentacao do Tesseract, que falha em paginas com ruido de scan. `--psm 11` recupera a maioria sem piorar nenhuma ficha boa.
+- As linhas e bordas do formulario, a ideia original da issue, nao foram necessarias: o ajuste de OCR resolveu a maior parte sozinho.
+- Medido com `document_parser.measurement` nas sete fichas: 249 certas (antes 194), 11 em duvida (antes 2), 81 nao lidas (antes 146) e **1 errada sem aviso** (antes nenhuma), em `srq20` da ficha 07, pergunta de 20 opcoes numa ficha com ruido visual forte. A meta de 80% certas nao foi atingida (73%). Ficha 06 continua sem encaixar em nenhuma pagina.
+- Decisao do dono: aceitar o resultado como esta e registrar na issue #14, sem investigar mais a fundo o erro novo.
+- Tempo medio por documento: 16,5 s, dentro do limite de 30 s mesmo com a segunda tentativa.
+
 ## [2026-12-30] - As 49 perguntas da ficha clinica
 
 ### Added
