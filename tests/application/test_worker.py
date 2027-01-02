@@ -8,13 +8,12 @@ import pytest
 from document_parser.infrastructure.dependencies import Dependencies
 from document_parser.kernel.constants import AttemptStatus, JobStatus
 from document_parser.kernel.errors import FatalFailureError, TransientFailureError
-from document_parser.kernel.observability import InMemoryLogging, InMemoryMetrics, InMemoryTracing
+from document_parser.kernel.observability import InMemoryLogging
 from document_parser.kernel.records import OutboxRecord, ProcessingOutcome
 from document_parser.processing.lifecycle import start_attempt
 from document_parser.processing.models import AttemptRecord, DeadLetterRecord, JobRecord, ResultRecord
 from document_parser.worker.bootstrap import WorkerOptions, build_worker
 from document_parser.worker.context import ContextIntegrityError, ProcessingContext
-from document_parser.worker.extraction.pages import split_text_pages
 
 from ..support import (
     NOW,
@@ -25,8 +24,9 @@ from ..support import (
     build_document,
     build_message,
     build_outcome,
-    in_memory_observability,
     queued_job,
+    split_text_pages,
+    text_worker_options,
 )
 
 
@@ -41,9 +41,9 @@ class Scenario:
             clock=self.clock,
             ids=IncrementalIds(100),
             publisher=self.publisher,
-            observability=in_memory_observability(),
+            logging=InMemoryLogging(),
         )
-        self.worker = build_worker(self.deps, options)
+        self.worker = build_worker(self.deps, options or text_worker_options())
 
     async def prepare(self, *, without: str = "", attempt_number: int = 1) -> None:
         reference = await self.deps.storage.store_original(
@@ -90,20 +90,8 @@ class Scenario:
         return record
 
     @property
-    def metric_names(self) -> list[str]:
-        metrics = self.deps.observability.metrics
-        assert isinstance(metrics, InMemoryMetrics)
-        return [record.name for record in metrics.records]
-
-    @property
-    def span_names(self) -> list[str]:
-        tracing = self.deps.observability.tracing
-        assert isinstance(tracing, InMemoryTracing)
-        return [span.span_name for span in tracing.spans]
-
-    @property
     def log_messages(self) -> list[str]:
-        logging = self.deps.observability.logging
+        logging = self.deps.logging
         assert isinstance(logging, InMemoryLogging)
         return [entry.message for entry in logging.entries]
 
@@ -114,7 +102,7 @@ async def test_clean_document_completes() -> None:
 
     result = await scenario.result()
     assert (result.status, result.engine_used, result.payload) == ("COMPLETED", "OCR", "conteudo extraido")
-    assert (result.confidence, result.warnings, result.total_latency_ms) == (0.96, [], 360)
+    assert (result.confidence, result.warnings) == (0.96, [])
     assert result.template_match is None
     assert result.compatibility_key == "sha256:hash:STANDARD:dev-sha:2.1.0"
     assert (await scenario.job()).status == JobStatus.COMPLETED
@@ -130,28 +118,15 @@ async def test_clean_document_completes() -> None:
     assert event.actor.to_document() == {"actorId": "document-processing-worker", "role": "OWNER"}
 
 
-async def test_every_stage_is_observed() -> None:
+async def test_the_log_has_the_duration_and_not_the_text() -> None:
     scenario = Scenario(b"conteudo")
     await scenario.run()
-    assert scenario.span_names == [
-        "worker.context_load",
-        "worker.attempt_start",
-        "worker.page_extraction",
-        "worker.outcome_assembly",
-        "worker.extraction",
-        "worker.success_persist",
-        "worker.process_job_message",
-    ]
-    assert scenario.metric_names == [
-        "worker.page_extraction.duration_ms",
-        "worker.outcome_assembly.duration_ms",
-        "worker.process_job_message.succeeded",
-        "worker.process_job_message.duration_ms",
-    ]
-    assert scenario.log_messages == ["Processing completed successfully"]
-    stored = await scenario.deps.telemetry.list_by_job_id("job-1")
-    assert len(stored) == 12
-    assert all("conteudo" not in str(event.to_document()) for event in stored)
+    assert isinstance(scenario.deps.logging, InMemoryLogging)
+    [entry] = scenario.deps.logging.entries
+    assert entry.message == "Processing completed successfully"
+    assert entry.data is not None
+    assert entry.data["durationMs"] >= 0
+    assert "conteudo" not in str(entry.to_document())
 
 
 async def test_page_without_text_makes_the_result_partial() -> None:
@@ -189,11 +164,6 @@ class TestRetry:
         following = await scenario.attempt(record.attempt_id)
         assert (following.attempt_number, following.status) == (2, "PENDING")
         assert await scenario.deps.audit.list_all() == []
-        assert scenario.metric_names[-3:] == [
-            "worker.queue_publication_outbox.enqueued",
-            "worker.process_job_message.retry_scheduled",
-            "worker.process_job_message.duration_ms",
-        ]
 
     async def test_dispatcher_publishes_it_and_registers_the_audit(self) -> None:
         scenario = Scenario(b"[[TRANSIENT_FAILURE]]")
@@ -248,7 +218,6 @@ class TestDuplicateDelivery:
         scenario = Scenario(b"conteudo")
         await scenario.run()
         await scenario.process()
-        assert "worker.queue_publication_outbox.duplicate_skipped" in scenario.metric_names
         assert await scenario.deps.dead_letters.list_all() == []
 
     async def test_job_is_restored_when_another_delivery_took_the_attempt(
@@ -327,14 +296,13 @@ class TestInterruptedWorker:
                 raise error
 
         pipeline = HookedPipeline(lose_the_attempt)
-        scenario = Scenario(b"conteudo extraido", WorkerOptions(extraction=pipeline))
+        scenario = Scenario(b"conteudo extraido", text_worker_options(extraction=pipeline))
         await scenario.run()
 
         assert (await scenario.job()).status == JobStatus.PUBLISH_PENDING
         assert await scenario.deps.results.find_by_job_id("job-1") is None
         assert len(await scenario.deps.attempts.list_by_job_id("job-1")) == 2
         assert len(await scenario.deps.outbox.list_all()) == 1
-        assert "worker.queue_publication_outbox.duplicate_skipped" in scenario.metric_names
 
 
 class TestBrokenContext:

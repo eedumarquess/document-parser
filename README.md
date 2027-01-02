@@ -80,7 +80,7 @@ flowchart LR
 
 ```text
 src/document_parser/
-  kernel/          erros, auditoria, observabilidade, redação e retenção
+  kernel/          erros, auditoria, logs, redação e retenção
   processing/      job, tentativa, resultado, retry, chave de compatibilidade e portas
   templates/       templates versionados, campos, perguntas e placar
   infrastructure/  MongoDB, RabbitMQ, MinIO, Poppler, Tesseract, imagens e versões em memória
@@ -92,7 +92,7 @@ examples/          template pronto da ficha clínica, para cadastrar pela interf
 tests/             domain, application, contracts e e2e
 ```
 
-As decisões estão em [docs/adr](docs/adr), e os contextos do domínio em [docs/ddd](docs/ddd/00-context-map.md).
+As decisões estão em [docs/adr](docs/adr), e os termos no [glossário](GLOSSARY.md).
 
 ## API
 
@@ -100,13 +100,11 @@ As decisões estão em [docs/adr](docs/adr), e os contextos do domínio em [docs
 | --- | --- |
 | `POST /v1/parsing/jobs` | Envia o documento (`multipart/form-data`: `file` e, se quiser, `templateId`) |
 | `GET /v1/parsing/jobs` | Lista os jobs, do mais novo para o mais antigo (`status`, `limit` e `cursor`) |
-| `GET /v1/parsing/jobs/{jobId}` | Status do job |
+| `GET /v1/parsing/jobs/{jobId}` | Status do job, com as tentativas e as falhas que podem ser repetidas |
 | `GET /v1/parsing/jobs/{jobId}/result` | Texto consolidado, confiança e avisos |
 | `GET /v1/parsing/jobs/{jobId}/points/{pointKey}/crop` | Imagem de um ponto em dúvida ou não lido, por 30 dias |
 | `POST /v1/parsing/jobs/{jobId}/reprocess` | Processa de novo o mesmo documento |
 | `POST /v1/parsing/dead-letters/{dlqEventId}/replay` | Reprocessa uma falha definitiva |
-| `GET /v1/ops/jobs/{jobId}/context` | Histórico completo do job, com dados sensíveis redigidos |
-| `GET /ops/jobs/{jobId}` | O mesmo histórico em um painel HTML |
 | `/v1/templates` | Cadastro, publicação e teste de templates |
 
 Headers opcionais: `x-role` (`OWNER`, o padrão, ou `OPERATOR`, que só lê), `x-actor-id` e `x-trace-id`.
@@ -115,7 +113,7 @@ Headers opcionais: `x-role` (`OWNER`, o padrão, ou `OPERATOR`, que só lê), `x
 
 Um template diz quais pontos ler. Para usar, mande o `templateId` no envio: o documento é lido com a versão publicada naquele momento. Lê os campos pelo rótulo ou pela posição na página, responde perguntas de marcar pela posição de cada opção, corrige folhas tortas ou deslocadas pelos rótulos impressos, e diz o que saiu em dúvida. O template também pode mudar a ordem das etapas, limpar a imagem e escolher a resolução. Publicar outra versão provoca uma leitura nova no próximo envio. Há um exemplo pronto, com seis campos impressos e as 49 perguntas de uma ficha clínica, em [examples/ficha-clinica.json](examples/ficha-clinica.json).
 
-Detalhes em [docs/ddd/05-template-management.md](docs/ddd/05-template-management.md).
+Detalhes no [manual](docs/manual-do-usuario.md#separar-os-campos-com-um-template).
 
 ### Interface web
 
@@ -131,8 +129,6 @@ O [`.env.example`](.env.example) lista todas as variáveis. As principais:
 | --- | --- |
 | `DOCUMENT_PARSER_RUNTIME_MODE` | `memory` (padrão, para testes: API e worker não se enxergam) ou `real` |
 | `ORIGINAL_CLEANUP_INTERVAL_MS` | De quanto em quanto tempo o worker apaga os originais vencidos (padrão: 1 hora) |
-| `OBSERVABILITY_MODE` | `local` ou `otlp` (com `OTEL_EXPORTER_OTLP_ENDPOINT`) |
-| `ENABLE_DEV_CONVENIENCE_ENDPOINTS` | `true` liga `POST /v1/dev/parsing/jobs/submit-and-wait`, que envia e espera o resultado |
 
 ## Testes
 

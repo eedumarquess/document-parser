@@ -11,6 +11,7 @@ from document_parser.api.bootstrap import Api, ApiOptions, build_api
 from document_parser.api.http.app import create_app
 from document_parser.infrastructure.dependencies import Dependencies
 from document_parser.infrastructure.memory_adapters import InMemoryJobPublisher
+from document_parser.kernel.observability import InMemoryLogging
 from document_parser.processing.outbox import DispatcherSettings
 from document_parser.worker.bootstrap import WorkerOptions, build_worker
 
@@ -18,9 +19,9 @@ from ..support import (
     FixedClock,
     IncrementalIds,
     count_fake_pages,
-    in_memory_observability,
+    text_worker_options,
 )
-from .server import EchoExtraction, Server, StartServer, TextRenderer
+from .server import EchoExtraction, Server, StartServer
 
 
 @pytest.fixture
@@ -36,10 +37,10 @@ async def start() -> AsyncIterator[StartServer]:
                 clock=clock,
                 ids=IncrementalIds(),
                 publisher=publisher or queue,
-                observability=in_memory_observability(),
+                logging=InMemoryLogging(),
                 dispatcher=DispatcherSettings(poll_interval_ms=5),
             )
-            worker_options = worker or WorkerOptions(extraction=EchoExtraction(), renderer=TextRenderer())
+            worker_options = worker or text_worker_options(extraction=EchoExtraction())
             built_worker = build_worker(deps, worker_options)
             queue.subscribe(built_worker.process_job.execute)
             api: Api = build_api(deps, ApiOptions(**({"count_pdf_pages": count_fake_pages} | options)))

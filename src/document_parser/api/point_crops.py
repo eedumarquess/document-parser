@@ -12,7 +12,6 @@ from .queries import load_job
 
 _OPERATION = Operation(
     name="get_point_crop",
-    metric="orchestrator.point_crop",
     component="GetPointCrop",
     failure_message="Point crop query failed",
 )
@@ -36,7 +35,7 @@ class GetPointCrop:
 
     async def execute(self, job_id: str, point_key: str, context: RequestContext) -> PointCropImage:
         details = {"jobId": job_id, "pointKey": point_key}
-        async with self.operations.track(_OPERATION, context, details, job_id=job_id):
+        async with self.operations.track(_OPERATION, context, details):
             ensure_can_read(context.actor)
             job = await load_job(self.jobs, job_id)
             result = await self.results.find_by_job_id(job_id)
@@ -56,7 +55,6 @@ class GetPointCrop:
             await self.operations.succeeded(
                 _OPERATION,
                 context,
-                outcome="queried",
                 message="Point crop queried",
                 job_id=job_id,
                 document_id=job.document_id,

@@ -5,10 +5,10 @@ import asyncio
 import pytest
 
 from document_parser.processing.models import DeadLetterRecord
-from document_parser.worker.bootstrap import WorkerOptions
 
 from ..support import (
     NOW,
+    text_worker_options,
 )
 from .server import (
     DRAFT,
@@ -16,7 +16,6 @@ from .server import (
     FailsOnce,
     Server,
     StartServer,
-    TextRenderer,
 )
 
 
@@ -48,7 +47,7 @@ class TestChosenTemplate:
         return match["templateVersion"], match["points"][0]["value"]
 
     async def test_job_and_result_show_the_template_that_read_the_fields(self, start: StartServer) -> None:
-        server: Server = await start(worker=WorkerOptions(renderer=TextRenderer()))
+        server: Server = await start(worker=text_worker_options())
         template_id = await self.publish(server)
         response = await server.submit_with(template_id, self.TEXT)
         job = response.json()
@@ -136,7 +135,7 @@ class TestChosenTemplate:
         assert stored.compatibility_key == f"{document.hash}:STANDARD:dev-sha:2.1.0"
 
     async def test_automatic_retry_keeps_the_version_of_the_submission(self, start: StartServer) -> None:
-        server: Server = await start(worker=WorkerOptions(renderer=FailsOnce()))
+        server: Server = await start(worker=text_worker_options(renderer=FailsOnce()))
         template_id = await self.publish(server)
         job = (await server.submit_with(template_id, self.TEXT)).json()
         async with asyncio.timeout(5):
@@ -194,13 +193,11 @@ class TestChosenTemplate:
         )
         assert (response.status_code, response.json()["message"]) == (409, "Template is archived")
 
-    async def test_operations_show_the_template(self, server: Server) -> None:
+    async def test_audit_shows_the_template(self, server: Server) -> None:
         template_id = await self.publish(server)
         job = (await server.submit_with(template_id, self.TEXT)).json()
         await server.wait_for(job["jobId"], "COMPLETED")
-        context = (await server.http.get(f"/v1/ops/jobs/{job['jobId']}/context")).json()
-        assert context["summary"]["template"] == job["template"]
-        [accepted] = [event for event in context["auditEvents"] if event["eventType"] == "DOCUMENT_ACCEPTED"]
-        assert accepted["metadata"]["template"] == job["template"]
-        panel = await server.http.get(f"/ops/jobs/{job['jobId']}")
-        assert f"{template_id} v1" in panel.text
+        events = await server.deps.audit.list_all()
+        [accepted] = [event for event in events if event.event_type == "DOCUMENT_ACCEPTED"]
+        assert accepted.metadata is not None
+        assert accepted.metadata["template"] == job["template"]

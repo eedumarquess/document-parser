@@ -1,11 +1,11 @@
 """HTTP contract, with the API and the worker connected by the in-memory queue."""
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from document_parser.api.submit_and_wait import WaitSettings
 from document_parser.infrastructure.memory_adapters import InMemoryJobPublisher
 from document_parser.kernel.observability import InMemoryLogging
 from document_parser.kernel.records import TemplateMatchSnapshot
@@ -49,7 +49,6 @@ async def test_openapi_documents_every_public_route(server: Server) -> None:
         "/v1/parsing/jobs/{jobId}/points/{pointKey}/crop",
         "/v1/parsing/jobs/{jobId}/reprocess",
         "/v1/parsing/dead-letters/{dlqEventId}/replay",
-        "/v1/ops/jobs/{jobId}/context",
         "/v1/templates",
         "/v1/templates/{templateId}",
         "/v1/templates/{templateId}/draft",
@@ -59,7 +58,6 @@ async def test_openapi_documents_every_public_route(server: Server) -> None:
     assert {tag["name"] for tag in document["tags"]} == {
         "Jobs",
         "Results",
-        "Operations",
         "Dead Letters",
         "Templates",
         "System",
@@ -88,7 +86,11 @@ class TestJobs:
 
         await server.wait_for(job["jobId"], "COMPLETED")
         status = await server.http.get(f"/v1/parsing/jobs/{job['jobId']}", headers=OPERATOR)
-        assert set(status.json()) == JOB_FIELDS
+        assert set(status.json()) == JOB_FIELDS | {"attempts", "deadLetters"}
+        [attempt] = status.json()["attempts"]
+        assert (attempt["attemptNumber"], attempt["status"]) == (1, "COMPLETED")
+        assert attempt["startedAt"] and attempt["finishedAt"]
+        assert status.json()["deadLetters"] == []
         assert status.headers["x-trace-id"]
         assert isinstance(server.deps.publisher, InMemoryJobPublisher)
         assert [message.trace_id for message in server.deps.publisher.messages] == ["trace-submit"]
@@ -229,7 +231,6 @@ class TestErrors:
             ("POST", "/v1/parsing/jobs"),
             ("GET", "/v1/parsing/jobs/job-1"),
             ("POST", "/v1/parsing/dead-letters/dlq-1/replay"),
-            ("GET", "/v1/ops/jobs/job-1/context"),
             ("GET", "/v1/templates"),
         ],
     )
@@ -273,7 +274,7 @@ class TestErrors:
         assert response.headers["x-trace-id"] == "trace-500"
         assert response.json() == {"errorCode": "FATAL_FAILURE", "message": "Internal server error"}
 
-        logging = server.deps.observability.logging
+        logging = server.deps.logging
         assert isinstance(logging, InMemoryLogging)
         entry = logging.entries[-1]
         assert (entry.level, entry.trace_id) == ("error", "trace-500")
@@ -281,76 +282,12 @@ class TestErrors:
         assert (entry.data["request"], entry.data["errorType"]) == ("GET /v1/templates", "RuntimeError")
         assert entry.data["errorMessage"].endswith("refused [email]")
         assert "in broken" in entry.data["stack"]
-        # The operational context reads the telemetry, so the stack must not reach it.
-        assert await server.deps.telemetry.list_by_trace_id("trace-500") == []
 
     async def test_default_actor(self, server: Server) -> None:
         await server.completed_job()
         events = await server.deps.audit.list_all()
         actors = {event.actor.actor_id for event in events if event.event_type == "JOB_STATUS_QUERIED"}
         assert actors == {"local-owner"}
-
-
-class TestSubmitAndWait:
-    PATH = "/v1/dev/parsing/jobs/submit-and-wait"
-
-    async def test_disabled_by_default(self, server: Server) -> None:
-        assert (await server.http.post(self.PATH, files=pdf_upload("x"))).status_code == 404
-
-    async def test_returns_the_job_and_its_result(self, start: StartServer) -> None:
-        server: Server = await start(submit_and_wait=WaitSettings(5, 2000))
-        response = await server.http.post(self.PATH, files=pdf_upload("submit and wait"))
-        assert response.status_code == 200
-        assert response.json()["job"]["status"] == "COMPLETED"
-        assert "submit and wait" in response.json()["result"]["payload"]
-
-    async def test_timeout(self, start: StartServer) -> None:
-        server: Server = await start(
-            publisher=RecordingPublisher(), submit_and_wait=WaitSettings(poll_interval_ms=5, timeout_ms=25)
-        )
-        response = await server.http.post(self.PATH, files=pdf_upload("x"))
-        assert (response.status_code, response.json()["errorCode"]) == (504, "TIMEOUT")
-        assert response.json()["metadata"]["jobId"]
-
-    async def test_failed_job(self, start: StartServer) -> None:
-        publisher = RecordingPublisher()
-        publisher.error = RuntimeError("offline")
-        server: Server = await start(publisher=publisher, submit_and_wait=WaitSettings(5, 2000))
-        response = await server.http.post(self.PATH, files=pdf_upload("x"))
-        assert (response.status_code, response.json()["errorCode"]) == (409, "TRANSIENT_FAILURE")
-        assert response.json()["metadata"]["status"] == "FAILED"
-
-
-class TestOperations:
-    async def test_context_and_panel_hide_personal_data(self, server: Server) -> None:
-        job = await server.completed_job("<script>alert(1)</script>", **{"x-trace-id": "trace-ops"})
-        response = await server.http.get(f"/v1/ops/jobs/{job['jobId']}/context", headers=OPERATOR)
-        assert response.status_code == 200
-        context = response.json()
-        assert context["summary"]["status"] == "COMPLETED"
-        assert context["queuePublication"]["flowType"] == "submission"
-        assert "trace-ops" in context["traceIds"]
-        assert {artifact["artifactType"]: artifact["previewText"] for artifact in context["artifacts"]} == {
-            "OCR_JSON": "cpf [cpf] email [email] [token]",
-        }
-        assert {event["kind"] for event in context["telemetryEvents"]} == {"log", "metric", "span"}
-
-        panel = await server.http.get(f"/ops/jobs/{job['jobId']}", headers=OPERATOR)
-        assert panel.status_code == 200
-        assert panel.headers["content-type"] == "text/html; charset=utf-8"
-        for expected in ("Operational Context", job["jobId"], "Queue Publication", "cpf [cpf] email [email]"):
-            assert expected in panel.text
-        assert "<script>" not in panel.text
-        for page in (response.text, panel.text):
-            for secret in ("123.456.789-00", "paciente@example.com", "sk_live_secret"):
-                assert secret not in page
-
-    async def test_panel_of_a_job_with_nothing_yet(self, server: Server) -> None:
-        await server.deps.jobs.save(queued_job())
-        panel = await server.http.get("/ops/jobs/job-1")
-        assert "No result persisted yet." in panel.text
-        assert "No queue publication outbox record" in panel.text
-        assert (await server.http.get("/ops/jobs/job-404")).status_code == 404
 
 
 class TestTemplates:
@@ -436,12 +373,15 @@ async def test_real_pdf_goes_through_the_whole_pipeline(start: StartServer) -> N
     server: Server = await start(
         worker=WorkerOptions(),
         count_pdf_pages=PopplerPdfTools().count_pages,
-        submit_and_wait=WaitSettings(50, 30_000),
     )
     upload = {"file": ("clinical.pdf", PDF_FIXTURE.read_bytes(), "application/pdf")}
-    response = await server.http.post("/v1/dev/parsing/jobs/submit-and-wait", files=upload)
-    assert response.status_code == 200
-    result = response.json()["result"]
+    response = await server.http.post("/v1/parsing/jobs", files=upload)
+    assert response.status_code == 202
+    job_id = response.json()["jobId"]
+    async with asyncio.timeout(30):
+        while (await server.http.get(f"/v1/parsing/jobs/{job_id}")).json()["status"] != "COMPLETED":  # noqa: ASYNC110
+            await asyncio.sleep(0.05)
+    result = await server.result(job_id)
     assert result["payload"].strip()
     assert "%PDF" not in result["payload"]
     broken = {"file": ("broken.pdf", b"not a pdf", "application/pdf")}

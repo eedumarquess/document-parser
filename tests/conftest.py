@@ -50,6 +50,6 @@ def real_env(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 async def real_deps(real_env: None) -> AsyncIterator[Dependencies]:
     resources = RuntimeResources()
-    yield dependencies_from_env("real", "document-parser-test", resources)
+    yield dependencies_from_env("real", resources)
     await remove_real_data()
     await resources.close_all()

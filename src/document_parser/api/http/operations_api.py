@@ -1,14 +1,11 @@
-"""Health check and the operational view of a job, as JSON and as an HTML panel."""
+"""Health check."""
 
 from fastapi import APIRouter
-from starlette.responses import HTMLResponse
 
 from ...kernel.serialization import utc_now
 from ..bootstrap import Api
-from ..responses import HealthResponse, OperationalContext
-from .panel import render_operational_panel
+from ..responses import HealthResponse
 from .rendering import JsonResponse
-from .request_context import Context
 
 
 def operations_router(api: Api) -> APIRouter:
@@ -22,18 +19,5 @@ def operations_router(api: Api) -> APIRouter:
             timestamp=utc_now(),
         )
         return JsonResponse(body)
-
-    @router.get(
-        "/v1/ops/jobs/{jobId}/context",
-        tags=["Operations"],
-        summary="Get the aggregated operational context for a job",
-        response_model=OperationalContext,
-    )
-    async def get_context(jobId: str, context: Context) -> JsonResponse:
-        return JsonResponse(await api.get_context.execute(jobId, context))
-
-    @router.get("/ops/jobs/{jobId}", include_in_schema=False)
-    async def get_panel(jobId: str, context: Context) -> HTMLResponse:
-        return HTMLResponse(render_operational_panel(await api.get_context.execute(jobId, context)))
 
     return router

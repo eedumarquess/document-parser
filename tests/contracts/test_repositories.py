@@ -8,7 +8,7 @@ import pytest
 from document_parser.infrastructure.dependencies import Dependencies
 from document_parser.kernel.constants import JobStatus, OutboxStatus
 from document_parser.kernel.errors import ConflictError, NotFoundError
-from document_parser.kernel.observability import TelemetryLogEvent, TelemetryMetricEvent, TelemetrySpanEvent
+from document_parser.kernel.observability import InMemoryLogging
 from document_parser.kernel.records import AuditEventRecord, JobMessageBase, OutboxRecord
 from document_parser.processing.models import ArtifactRecord, DeadLetterRecord, DocumentRecord, JobRecord
 from document_parser.processing.outbox import PublicationFinalization, build_outbox_record
@@ -21,7 +21,6 @@ from ..support import (
     build_document,
     build_message,
     build_result,
-    in_memory_observability,
     published_template,
     queued_job,
 )
@@ -30,7 +29,7 @@ from ..support import (
 @pytest.fixture(params=["memory", pytest.param("real", marks=pytest.mark.real_infra)])
 def deps(request: pytest.FixtureRequest) -> Dependencies:
     if request.param == "memory":
-        return Dependencies(observability=in_memory_observability())
+        return Dependencies(logging=InMemoryLogging())
     result: Dependencies = request.getfixturevalue("real_deps")
     return result
 
@@ -217,12 +216,11 @@ async def test_dead_letters_by_job_and_trace(deps: Dependencies) -> None:
     for found in (
         await deps.dead_letters.list_all(),
         await deps.dead_letters.list_by_job_id("job-1"),
-        await deps.dead_letters.list_by_trace_id("trace-1"),
     ):
         assert found == [replayed]
 
 
-async def test_audit_events_by_job_and_trace(deps: Dependencies) -> None:
+async def test_audit_events_by_job(deps: Dependencies) -> None:
     def event(event_id: str, **changes: Any) -> AuditEventRecord:
         return AuditEventRecord(
             event_id=event_id,
@@ -239,34 +237,7 @@ async def test_audit_events_by_job_and_trace(deps: Dependencies) -> None:
     for item in (by_aggregate, by_metadata, unrelated):
         await deps.audit.record(item)
     assert await deps.audit.list_by_job_id("job-1") == [by_aggregate, by_metadata]
-    assert await deps.audit.list_by_trace_id("trace-1") == [by_aggregate, unrelated]
     assert len(await deps.audit.list_all()) == 3
-
-
-async def test_telemetry_of_every_kind(deps: Dependencies) -> None:
-    common: dict[str, Any] = {
-        "service_name": "document-parser-worker",
-        "job_id": "job-1",
-        "trace_id": "trace-1",
-        "attempt_id": "attempt-1",
-        "occurred_at": NOW,
-        "retention_until": NOW + timedelta(days=30),
-    }
-    events = [
-        TelemetryLogEvent(telemetry_event_id="1", level="info", message="m", context="c", **common),
-        TelemetryMetricEvent(
-            telemetry_event_id="2", metric_kind="counter", name="n", value=1, tags={"a": "b"}, **common
-        ),
-        TelemetrySpanEvent(
-            telemetry_event_id="3", span_name="s", started_at=NOW, ended_at=NOW, status="ok", **common
-        ),
-    ]
-    for event in events:
-        await deps.telemetry.save(event)
-    assert await deps.telemetry.list_by_job_id("job-1") == events
-    assert await deps.telemetry.list_by_trace_id("trace-1") == events
-    assert await deps.telemetry.list_by_attempt_id("attempt-1") == events
-    assert await deps.telemetry.list_by_job_id("job-2") == []
 
 
 class TestOutbox:
@@ -317,13 +288,6 @@ class TestOutbox:
         assert claimed is not None
         await deps.outbox.save(claimed.evolve(lease_owner=None, lease_expires_at=None))
         assert await self.claim(deps) == ["outbox-1"]
-
-    async def test_latest_of_a_job(self, deps: Dependencies) -> None:
-        latest = self.record("outbox-2", created_at=NOW + timedelta(seconds=1))
-        for record in (self.record("outbox-1"), latest):
-            await deps.outbox.save(record)
-        assert await deps.outbox.find_latest_by_job_id("job-1") == latest
-        assert await deps.outbox.find_latest_by_job_id("job-2") is None
 
 
 async def test_templates_use_unique_names_and_optimistic_concurrency(deps: Dependencies) -> None:

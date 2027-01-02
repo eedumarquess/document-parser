@@ -64,14 +64,8 @@ export function jobView({ root, signal }, jobId) {
   function repeatSection() {
     return h(
       "section",
-      { class: "panel", "aria-label": "Repetir e investigar" },
+      { class: "panel", "aria-label": "Repetir" },
       reprocessForm(jobId, signal, openRepeated),
-      h(
-        "p",
-        {},
-        h("a", { href: `/ops/jobs/${encodeURIComponent(jobId)}`, target: "_blank", rel: "noopener" }, "Abrir o painel técnico"),
-        " (em inglês, com tudo o que aconteceu com este documento).",
-      ),
     );
   }
 

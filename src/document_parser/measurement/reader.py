@@ -14,7 +14,6 @@ from ..kernel.constants import (
     Role,
 )
 from ..kernel.errors import ApplicationError, ValidationError, error_message
-from ..kernel.observability import InMemoryLogging, InMemoryMetrics, InMemoryTracing, Observability
 from ..kernel.records import AuditActor, JobRequestedMessage, PointReading, TemplateChoice
 from ..kernel.serialization import iso, utc_now
 from ..processing.lifecycle import create_pending_attempt, create_submission_job
@@ -89,7 +88,6 @@ class DocumentReader:
         self.definition = definition
         self._deps = deps
         self._options = options
-        self._observability = Observability(InMemoryLogging(), InMemoryMetrics(), InMemoryTracing())
 
     @classmethod
     async def create(cls, raw_definition: object, options: WorkerOptions) -> "DocumentReader":
@@ -107,9 +105,7 @@ class DocumentReader:
         timing = Timing()
         ocr = _TimedOcr(self._options.ocr, timing)
         options = replace(self._options, renderer=_TimedRenderer(self._options.renderer, timing), ocr=ocr)
-        reading = replace(
-            build_template_reading(self._deps, options, self._observability), on_engine_read=timing.add
-        )
+        reading = replace(build_template_reading(self._deps, options), on_engine_read=timing.add)
         started = time.perf_counter()
         try:
             await _ensure_the_api_would_accept(mime_type, content)

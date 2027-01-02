@@ -17,7 +17,7 @@ _OPERATIONAL_KEYS = (
     "reprocessOfJobId outboxId ownerService flowType dispatchKind queueName status eventType aggregateType "
     "aggregateId requestedMode priority pipelineVersion outputVersion promptVersion modelVersion "
     "normalizationVersion fallbackReason artifactType pageNumber retryCount retryDelayMs retryAttempt "
-    "attemptNumber confidence latencyMs totalLatencyMs fileSizeBytes pageCount mimeType forceReprocess "
+    "attemptNumber confidence durationMs fileSizeBytes pageCount mimeType forceReprocess "
     "reusedResult retrySourceAttemptId reasonCode errorCode hash warnings missingResources contextIssue "
     "mismatches rule expected actual publishAttempts availableAt leaseOwner leaseExpiresAt publishedAt "
     "createdAt updatedAt retentionUntil acceptedAt queuedAt startedAt finishedAt "

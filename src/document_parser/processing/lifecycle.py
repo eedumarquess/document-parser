@@ -268,7 +268,6 @@ def complete_attempt(
         attempt.evolve(
             status=AttemptStatus.PARTIAL if partial else AttemptStatus.COMPLETED,
             normalization_version=outcome.normalization_version,
-            latency_ms=outcome.total_latency_ms,
             finished_at=now,
         ),
     )

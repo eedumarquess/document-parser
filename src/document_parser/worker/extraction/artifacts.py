@@ -40,7 +40,6 @@ def render_artifact(job_id: str, page: PageExtraction) -> ArtifactReference:
         page_number=page.number,
         metadata={
             "renderedFrom": page.page.rendered_from,
-            "pageSourceLength": len(page.page.source_text),
             "imageByteLength": len(page.page.image or b""),
         },
     )

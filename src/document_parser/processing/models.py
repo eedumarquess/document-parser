@@ -82,7 +82,6 @@ class AttemptRecord(Record):
     status: AttemptStatus
     started_at: datetime | None = None
     finished_at: datetime | None = None
-    latency_ms: int | None = None
     normalization_version: str | None = None
     error_code: str | None = None
     error_details: Metadata | None = None
@@ -102,7 +101,6 @@ class ResultRecord(Record):
     warnings: list[str]
     payload: str
     engine_used: str
-    total_latency_ms: int
     normalization_version: str | None = None
     source_job_id: str | None = None
     template_match: TemplateMatchSnapshot | None = None

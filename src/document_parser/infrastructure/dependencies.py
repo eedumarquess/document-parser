@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from ..kernel.observability import Observability
+from ..kernel.observability import JsonConsoleLogging, LoggingPort
 from ..processing.outbox import DispatcherSettings
 from ..processing.ports import (
     ArtifactRepository,
@@ -17,7 +17,6 @@ from ..processing.ports import (
     JobRepository,
     OutboxRepository,
     ResultRepository,
-    TelemetryRepository,
     UnitOfWork,
 )
 from ..templates.ports import TemplateRepository
@@ -33,11 +32,8 @@ from .runtime import (
     RuntimeMode,
     RuntimeResources,
     bool_env,
-    build_observability,
-    console_observability,
     int_env,
     required_env,
-    service_name,
 )
 
 _HOUR_MS = 60 * 60 * 1000
@@ -45,7 +41,6 @@ _HOUR_MS = 60 * 60 * 1000
 
 @dataclass(slots=True, kw_only=True)
 class Dependencies:
-    service_name: str = "document-parser"
     clock: Clock = field(default_factory=SystemClock)
     ids: IdGenerator = field(default_factory=RandomIdGenerator)
     storage: BinaryStorage = field(default_factory=InMemoryBinaryStorage)
@@ -57,24 +52,18 @@ class Dependencies:
     dead_letters: DeadLetterRepository = field(default_factory=memory.InMemoryDeadLetterRepository)
     outbox: OutboxRepository = field(default_factory=memory.InMemoryOutboxRepository)
     audit: AuditRepository = field(default_factory=memory.InMemoryAuditRepository)
-    telemetry: TelemetryRepository = field(default_factory=memory.InMemoryTelemetryRepository)
     templates: TemplateRepository = field(default_factory=InMemoryTemplateRepository)
     publisher: JobPublisher = field(default_factory=InMemoryJobPublisher)
     unit_of_work: UnitOfWork = field(default_factory=memory.InMemoryUnitOfWork)
-    observability: Observability = field(default_factory=console_observability)
+    logging: LoggingPort = field(default_factory=JsonConsoleLogging)
     dispatcher: DispatcherSettings = field(default_factory=DispatcherSettings)
     cleanup_interval_ms: int = _HOUR_MS
     """How often the worker looks for originals past their deadline."""
 
 
-def dependencies_from_env(
-    mode: RuntimeMode, default_service_name: str, resources: RuntimeResources
-) -> Dependencies:
+def dependencies_from_env(mode: RuntimeMode, resources: RuntimeResources) -> Dependencies:
     """Nothing connects here: MongoDB, RabbitMQ and MinIO are only contacted on first use."""
-    name = service_name(default_service_name)
     deps = Dependencies(
-        service_name=name,
-        observability=build_observability(name, resources),
         dispatcher=_dispatcher_settings_from_env(),
         cleanup_interval_ms=int_env("ORIGINAL_CLEANUP_INTERVAL_MS", _HOUR_MS),
     )
@@ -105,7 +94,6 @@ def dependencies_from_env(
     deps.dead_letters = mongodb.MongoDeadLetterRepository(mongo)
     deps.outbox = mongodb.MongoOutboxRepository(mongo)
     deps.audit = mongodb.MongoAuditRepository(mongo)
-    deps.telemetry = mongodb.MongoTelemetryRepository(mongo)
     deps.templates = MongoTemplateRepository(mongo)
     deps.unit_of_work = MongoUnitOfWork(mongo)
     return deps

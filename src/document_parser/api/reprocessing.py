@@ -31,13 +31,11 @@ from .responses import JobResponse
 
 _REPROCESS = Operation(
     name="reprocess_document",
-    metric="orchestrator.reprocess_document",
     component="ReprocessDocument",
     failure_message="Reprocessing job failed",
 )
 _REPLAY = Operation(
     name="replay_dead_letter",
-    metric="orchestrator.dead_letter_replay",
     component="ReplayDeadLetter",
     failure_message="Dead letter replay failed",
 )
@@ -117,7 +115,6 @@ class DerivedJobs:
             )
 
         await self.unit_of_work.run_in_transaction(save)
-        await self.queue.count_enqueued(flow_type, context)
         return job
 
 
@@ -129,7 +126,7 @@ class ReprocessDocument:
     operations: OperationRecorder
 
     async def execute(self, job_id: str, reason: str, context: RequestContext) -> JobResponse:
-        async with self.operations.track(_REPROCESS, context, {"jobId": job_id}, job_id=job_id):
+        async with self.operations.track(_REPROCESS, context, {"jobId": job_id}):
             ensure_can_reprocess(context.actor)
             if not reason.strip():
                 raise ValidationError("Reprocess reason is required")
@@ -146,7 +143,6 @@ class ReprocessDocument:
             await self.operations.succeeded(
                 _REPROCESS,
                 context,
-                outcome="accepted",
                 message="Reprocessing job accepted for asynchronous queue publication",
                 job_id=job.job_id,
                 document_id=job.document_id,
@@ -191,11 +187,9 @@ class ReplayDeadLetter:
             await self.operations.succeeded(
                 _REPLAY,
                 context,
-                outcome="accepted",
                 message="Dead letter replay accepted for asynchronous queue publication",
                 job_id=job.job_id,
                 document_id=job.document_id,
-                attempt_id=dead_letter.attempt_id,
                 details={**source, "status": job.status},
             )
             return JobResponse.of(job)

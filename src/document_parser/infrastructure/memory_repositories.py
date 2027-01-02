@@ -4,7 +4,6 @@ from collections.abc import Awaitable, Callable, Collection, Sequence
 from datetime import datetime, timedelta
 
 from ..kernel.constants import FINISHED_JOB_STATUSES, AttemptStatus, JobStatus, OutboxStatus
-from ..kernel.observability import TelemetryEvent
 from ..kernel.records import AuditEventRecord, OutboxRecord
 from ..processing.models import (
     ArtifactRecord,
@@ -160,9 +159,6 @@ class InMemoryDeadLetterRepository:
     async def list_by_job_id(self, job_id: str) -> list[DeadLetterRecord]:
         return [record for record in self._records.values() if record.job_id == job_id]
 
-    async def list_by_trace_id(self, trace_id: str) -> list[DeadLetterRecord]:
-        return [record for record in self._records.values() if record.trace_id == trace_id]
-
     async def list_all(self) -> list[DeadLetterRecord]:
         return list(self._records.values())
 
@@ -181,28 +177,8 @@ class InMemoryAuditRepository:
             if event.aggregate_id == job_id or (event.metadata or {}).get("jobId") == job_id
         ]
 
-    async def list_by_trace_id(self, trace_id: str) -> list[AuditEventRecord]:
-        return [event for event in self._events.values() if event.trace_id == trace_id]
-
     async def list_all(self) -> list[AuditEventRecord]:
         return list(self._events.values())
-
-
-class InMemoryTelemetryRepository:
-    def __init__(self) -> None:
-        self._events: dict[str, TelemetryEvent] = {}
-
-    async def save(self, event: TelemetryEvent) -> None:
-        self._events[event.telemetry_event_id] = event
-
-    async def list_by_job_id(self, job_id: str) -> list[TelemetryEvent]:
-        return [event for event in self._events.values() if event.job_id == job_id]
-
-    async def list_by_trace_id(self, trace_id: str) -> list[TelemetryEvent]:
-        return [event for event in self._events.values() if event.trace_id == trace_id]
-
-    async def list_by_attempt_id(self, attempt_id: str) -> list[TelemetryEvent]:
-        return [event for event in self._events.values() if event.attempt_id == attempt_id]
 
 
 class InMemoryOutboxRepository:
@@ -214,10 +190,6 @@ class InMemoryOutboxRepository:
 
     async def find_by_id(self, outbox_id: str) -> OutboxRecord | None:
         return self._records.get(outbox_id)
-
-    async def find_latest_by_job_id(self, job_id: str) -> OutboxRecord | None:
-        matching = (record for record in self._records.values() if record.job_id == job_id)
-        return max(matching, key=lambda record: record.created_at, default=None)
 
     async def claim_available(
         self, *, owner_service: str, now: datetime, limit: int, lease_ms: int, lease_owner: str

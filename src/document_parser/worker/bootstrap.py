@@ -10,7 +10,6 @@ from ..infrastructure.rabbitmq import RabbitMqJobListener
 from ..infrastructure.runtime import RuntimeResources, required_env, resolve_runtime_mode
 from ..kernel.audit import AuditRecorder
 from ..kernel.constants import Role
-from ..kernel.observability import Observability, fan_out
 from ..kernel.records import AuditActor, OutboxRecord
 from ..processing.original_retention import OriginalCleanup
 from ..processing.outbox import DispatcherIdentity, OutboxDispatcher
@@ -72,32 +71,28 @@ class Worker:
         await self.resources.close_all()
 
 
-def _page_reader(options: WorkerOptions, observability: Observability) -> PageReader:
-    return PageReader(options.renderer, options.ocr, observability)
+def _page_reader(options: WorkerOptions) -> PageReader:
+    return PageReader(options.renderer, options.ocr)
 
 
-def build_template_reading(
-    deps: Dependencies, options: WorkerOptions, observability: Observability
-) -> TemplateReading:
+def build_template_reading(deps: Dependencies, options: WorkerOptions) -> TemplateReading:
     """Also used by the measurement, which has to read exactly like the worker, but keeps no image."""
     return TemplateReading(
-        _page_reader(options, observability),
+        _page_reader(options),
         ChosenTemplates(deps.templates, deps.clock),
         {"ink": InkEngine(), "tesseract": TesseractEngine(options.point_ocr)},
-        observability,
         retry_ocr=options.alignment_retry_ocr,
     )
 
 
 def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Worker:
     options = options or WorkerOptions()
-    observability = fan_out(deps.service_name, deps.observability, deps.telemetry)
     audit = AuditRecorder(deps.audit, deps.ids, default_actor=_WORKER_ACTOR)
-    pages = _page_reader(options, observability)
-    extraction = options.extraction or OcrPipeline(pages, observability)
+    pages = _page_reader(options)
+    extraction = options.extraction or OcrPipeline(pages)
     template_reading = replace(
-        build_template_reading(deps, options, observability),
-        crops=PointCrops(deps.storage, deps.clock, observability),
+        build_template_reading(deps, options),
+        crops=PointCrops(deps.storage, deps.clock, deps.logging),
     )
 
     async def postpone_publication(record: OutboxRecord, message: str) -> None:
@@ -117,7 +112,7 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
     return Worker(
         process_job=ProcessJobMessage(
             clock=deps.clock,
-            observability=observability,
+            logging=deps.logging,
             loader=ContextLoader(jobs=deps.jobs, documents=deps.documents, attempts=deps.attempts),
             starter=AttemptStarter(jobs=deps.jobs, attempts=deps.attempts, unit_of_work=deps.unit_of_work),
             executor=AttemptExecutor(
@@ -153,10 +148,10 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
             jobs=deps.jobs,
             unit_of_work=deps.unit_of_work,
             audit=audit,
-            logging=observability.logging,
+            logging=deps.logging,
         ),
         dispatcher=OutboxDispatcher(
-            identity=DispatcherIdentity(WORKER_OWNER_SERVICE, "worker", "Worker"),
+            identity=DispatcherIdentity(WORKER_OWNER_SERVICE, "Worker"),
             settings=deps.dispatcher,
             clock=deps.clock,
             jobs=deps.jobs,
@@ -166,7 +161,7 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
             publisher=deps.publisher,
             unit_of_work=deps.unit_of_work,
             audit=audit,
-            observability=observability,
+            logging=deps.logging,
             on_publish_failed=postpone_publication,
         ),
     )
@@ -176,7 +171,7 @@ def worker_from_env() -> Worker:
     """In `memory` mode nothing is shared with the API, so the worker runs but stays idle."""
     mode = resolve_runtime_mode("WORKER_RUNTIME_MODE", "worker")
     resources = RuntimeResources()
-    deps = dependencies_from_env(mode, "document-parser-worker", resources)
+    deps = dependencies_from_env(mode, resources)
     worker = build_worker(deps)
     worker.resources = resources
     if mode == "real":

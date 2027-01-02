@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 from ..kernel.audit import AuditRecorder, IdGenerator
 from ..kernel.constants import ErrorCode, JobStatus, OutboxStatus
-from ..kernel.observability import MetricsPort
 from ..kernel.records import JobMessageBase, Metadata, OutboxFlowType, OutboxRecord
 from ..kernel.retention import outbox_retention_until
 from ..processing.lifecycle import fail_attempt_publication, record_job_error
@@ -27,7 +26,6 @@ class PublicationQueue:
     jobs: JobRepository
     attempts: AttemptRepository
     outbox: OutboxRepository
-    metrics: MetricsPort
 
     async def enqueue(
         self,
@@ -71,17 +69,6 @@ class PublicationQueue:
                 ),
                 now=job.created_at,
             )
-        )
-
-    async def count_enqueued(self, flow_type: OutboxFlowType, context: RequestContext) -> None:
-        await self.metrics.increment(
-            "orchestrator.queue_publication_outbox.enqueued",
-            trace_id=context.trace_id,
-            tags={
-                "ownerService": ORCHESTRATOR_OWNER_SERVICE,
-                "flowType": flow_type,
-                "dispatchKind": "publish_requested",
-            },
         )
 
 
