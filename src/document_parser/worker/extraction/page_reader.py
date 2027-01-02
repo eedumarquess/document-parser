@@ -1,17 +1,21 @@
 """First step of every reading: render the pages and run the OCR. Each stage has a span and a metric."""
 
 import time
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from ...kernel.constants import DEFAULT_PAGE_DPI
 from ...kernel.observability import Observability, elapsed_ms
 from ...kernel.records import ArtifactReference
 from ..context import ProcessingContext
 from .artifacts import ocr_artifact, render_artifact
 from .heuristics import detect_findings
-from .model import OcrEngine, PageExtraction, PageRenderer
+from .model import OcrEngine, PageExtraction, PageRenderer, RenderedPage
 from .text import normalize_ocr_text
+
+type PageCleaner = Callable[[bytes], Awaitable[bytes]]
+"""Receives and returns the PNG of a page."""
 
 
 @asynccontextmanager
@@ -38,15 +42,29 @@ class PageReader:
     ocr: OcrEngine
     observability: Observability
 
-    async def read(self, context: ProcessingContext, original: bytes) -> list[PageExtraction]:
+    async def read(
+        self,
+        context: ProcessingContext,
+        original: bytes,
+        *,
+        dpi: int = DEFAULT_PAGE_DPI,
+        clean: PageCleaner | None = None,
+    ) -> list[PageExtraction]:
         document = context.document
         pages: list[PageExtraction] = []
         async with observed_stage(self.observability, context, "page_extraction"):
-            for page in await self.renderer.render(document.mime_type, original, document.page_count):
-                ocr = await self.ocr.extract(page)
-                text = normalize_ocr_text(ocr.text)
-                pages.append(PageExtraction(page, ocr, text, detect_findings(page.page_number, text)))
+            for page in await self.renderer.render(document.mime_type, original, document.page_count, dpi):
+                pages.append(await extract_page(page, self.ocr, clean))
         return pages
+
+
+async def extract_page(
+    page: RenderedPage, engine: OcrEngine, clean: PageCleaner | None = None
+) -> PageExtraction:
+    cleaned = None if clean is None or page.image is None else await clean(page.image)
+    ocr = await engine.extract(page if cleaned is None else replace(page, image=cleaned))
+    text = normalize_ocr_text(ocr.text)
+    return PageExtraction(page, ocr, text, detect_findings(page.page_number, text), cleaned)
 
 
 def page_artifacts(job_id: str, pages: Sequence[PageExtraction]) -> list[ArtifactReference]:

@@ -3,7 +3,7 @@
 import asyncio
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 from ...infrastructure.images import open_gray_page
@@ -14,6 +14,7 @@ from ...kernel.observability import Observability
 from ...kernel.records import PointReading, PointSummary, ProcessingOutcome, TemplateChoice
 from ...templates.engines import AlignParams, AnchorDefinition
 from ...templates.points import PageText, answer_question, read_labelled_fields, unread_question
+from ...templates.stages import PagePreparation
 from ...templates.template import QuestionDefinition, TemplateDefinition
 from ...templates.use_cases import ChosenTemplates
 from ..context import ProcessingContext
@@ -23,6 +24,7 @@ from ..extraction.model import PageExtraction
 from ..extraction.page_reader import PageReader, estimated_latency_ms, observed_stage, page_artifacts
 from ..extraction.text import consolidate
 from .alignment import Placement, find_placement
+from .cleaning import clean_image, doubt_erased_marks, page_cleaner
 from .crops import PointCrops
 from .engine import PointImage, ReadingEngine
 from .sheet import Sheet
@@ -59,7 +61,10 @@ class TemplateReading:
         self, choice: TemplateChoice, context: ProcessingContext, original: bytes
     ) -> ProcessingOutcome:
         chosen = await self.templates.load(choice)
-        pages = await self.pages.read(context, original)
+        preparation = chosen.definition.preparation
+        pages = await self.pages.read(
+            context, original, dpi=preparation.dpi, clean=page_cleaner(preparation.clean_before_ocr)
+        )
         texts = [text_without_fallback(page) for page in pages]
         details = {
             "jobId": context.job.job_id,
@@ -68,17 +73,23 @@ class TemplateReading:
         }
         async with observed_stage(self.observability, context, "page_alignment"):
             sheets = await open_sheets(chosen.definition, pages, self.retry_ocr)
-        alignment = chosen.definition.alignment
+        alignment = preparation.alignment
         if alignment is not None and not any(sheets.get(anchor.page) for anchor in alignment.anchors):
             raise FatalFailureError(
                 "No page fits the chosen template: the document does not seem to be of this template", details
             )
         async with observed_stage(self.observability, context, "point_reading"):
             fields = read_labelled_fields(_page_texts(pages, texts, sheets), chosen.definition)
-            points = [
-                *(point for point, _ in fields),
-                *[await self._answer(question, sheets) for question in chosen.definition.questions],
-            ]
+            questions = chosen.definition.questions
+            answers = [await self._answer(question, sheets) for question in questions]
+            scanned = sheets
+            if preparation.cleans:
+                scanned = await _as_scanned(pages, sheets)
+                answers = [
+                    doubt_erased_marks(question, answer, await self._answer(question, scanned))
+                    for question, answer in zip(questions, answers, strict=True)
+                ]
+            points = [*(point for point, _ in fields), *answers]
         match = chosen.snapshot(points)
         summary = match.summary
         if summary is None or summary.unread == summary.total:
@@ -100,7 +111,7 @@ class TemplateReading:
                     chosen.definition.questions,
                     {point.key: page.number for point, page in fields if page is not None},
                     pages,
-                    sheets,
+                    scanned,
                 )
             match = match.evolve(points=points)
             artifacts += crops
@@ -145,7 +156,8 @@ async def open_sheets(
 
     Also used to draw the points, which have to be where they are read.
     """
-    alignment = definition.alignment
+    preparation = definition.preparation
+    alignment = preparation.alignment
     positions: dict[int, list[tuple[float, float]]] = {}
     for question in definition.questions:
         for option in question.options:
@@ -154,7 +166,7 @@ async def open_sheets(
             positions.setdefault(option.position.page, []).append(center)
     anchored = set() if alignment is None else {anchor.page for anchor in alignment.anchors}
     return {
-        page.number: await _open_sheet(page, alignment, positions.get(page.number, []), retry_ocr)
+        page.number: await _open_sheet(page, preparation, positions.get(page.number, []), retry_ocr)
         for page in pages
         if page.number in anchored or (page.number in positions and page.page.image is not None)
     }
@@ -162,21 +174,36 @@ async def open_sheets(
 
 async def _open_sheet(
     page: PageExtraction,
-    alignment: AlignParams | None,
+    preparation: PagePreparation,
     positions: Sequence[tuple[float, float]],
     retry_ocr: AlignmentRetryOcr | None,
 ) -> Sheet | None:
-    if page.page.image is None:
+    if page.image_read is None:
         return None
-    image = await open_gray_page(page.page.image)
+    image = await open_gray_page(page.image_read)
+    alignment = preparation.alignment
     if alignment is None:
         return Sheet(image)
     anchors = [anchor for anchor in alignment.anchors if anchor.page == page.number]
     placement = await _find_placement(anchors, page.ocr.words or (), image.size, alignment, positions)
     if placement is None and retry_ocr is not None:
-        retried_words = await retry_ocr.recognize(page.page.image)
+        retried_words = await retry_ocr.recognize(page.image_read)
         placement = await _find_placement(anchors, retried_words, image.size, alignment, positions)
-    return None if placement is None else Sheet(image, placement)
+    if placement is None:
+        return None
+    return Sheet(await clean_image(image, preparation.clean_after_ocr), placement)
+
+
+async def _as_scanned(
+    pages: Sequence[PageExtraction], sheets: Mapping[int, Sheet | None]
+) -> dict[int, Sheet | None]:
+    """The same places on the pages as they came. Who checks a doubt also has to see what was cleaned."""
+    scanned = dict(sheets)
+    for page in pages:
+        sheet = sheets.get(page.number)
+        if sheet is not None and page.page.image is not None:
+            scanned[page.number] = replace(sheet, image=await open_gray_page(page.page.image))
+    return scanned
 
 
 async def _find_placement(

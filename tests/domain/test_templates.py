@@ -10,6 +10,7 @@ from document_parser.templates.field_extractor import ExtractedValues, extract_t
 from document_parser.templates.template import (
     MatchingRules,
     TemplateRecord,
+    TemplateVersion,
     archive_template,
     create_template,
     parse_template_definition,
@@ -176,6 +177,24 @@ def test_invalid_questions_name_the_question_and_the_field(changes: dict[str, An
     with pytest.raises(ValidationError, match="Question 'smokes'") as error:
         parse_template_definition(definition(questions=[question(**changes)]))
     assert error.value.metadata == {"field": f"questions[0].{field}", "key": "smokes"}
+
+
+@pytest.mark.parametrize("stages", [None, [], "align"])
+def test_version_stored_before_the_list_of_stages_is_still_read(stages: object) -> None:
+    """Published versions do not change: these documents are in MongoDB as they are here."""
+    align = {
+        "stage": "align",
+        "engine": "anchor-alignment",
+        "params": {"minAnchors": 5, "anchors": [{"text": "FICHA", "page": 1, "at": [0.5, 0.05]}]},
+    }
+    stored = with_draft().versions[0].to_document() | {"stages": [align] if stages == "align" else stages}
+    if stages is None:
+        del stored["stages"]
+    version = TemplateVersion.model_validate(stored)
+    preparation = version.preparation
+    assert (preparation.dpi, preparation.cleans) == (150, False)
+    assert (version.alignment is not None) == (stages == "align")
+    assert version.to_document() == stored | {"stages": stored.get("stages", [])}
 
 
 def test_question_defaults() -> None:

@@ -4,6 +4,7 @@ import re
 
 from ...infrastructure.images import to_upright_png
 from ...infrastructure.native_tools import PopplerPdfTools, TesseractOcrTools
+from ...kernel.constants import DEFAULT_PAGE_DPI
 from .model import OcrText, RenderedPage
 
 PDF_MIME_TYPE = "application/pdf"
@@ -14,9 +15,11 @@ class DocumentPageRenderer:
     def __init__(self, pdf_tools: PopplerPdfTools | None = None) -> None:
         self._pdf_tools = pdf_tools or PopplerPdfTools()
 
-    async def render(self, mime_type: str, original: bytes, page_count: int) -> list[RenderedPage]:
+    async def render(
+        self, mime_type: str, original: bytes, page_count: int, dpi: int = DEFAULT_PAGE_DPI
+    ) -> list[RenderedPage]:
         if mime_type == PDF_MIME_TYPE:
-            images = await self._pdf_tools.render_pages(original)
+            images = await self._pdf_tools.render_pages(original, dpi)
             return [
                 RenderedPage(number, image=image, rendered_from="native-pdf-page-renderer")
                 for number, image in enumerate(images, start=1)

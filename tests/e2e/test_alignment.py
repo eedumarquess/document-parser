@@ -277,9 +277,7 @@ def broken(**anchor: Any) -> dict[str, Any]:
 @pytest.mark.parametrize(
     ("stages", "message"),
     [
-        ([{"stage": "clean"}], "stages[0].stage must be align"),
         ([align(1) | {"engine": "magic"}], "stages[0].engine must be anchor-alignment"),
-        ([align(1), align(1)], "stages must be a list with at most the align stage"),
         ([align(1, tolerance=2)], "stages[0].params.tolerance is not a parameter of anchor-alignment"),
         ([align(1, minAnchors=3)], "stages[0].params.minAnchors must be between 4 and 100"),
         ([align(1, minAnchors=8)], "Page 1 has 7 anchors and needs at least 8"),

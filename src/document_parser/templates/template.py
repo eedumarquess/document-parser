@@ -10,7 +10,15 @@ from pydantic import Field
 from ..kernel.constants import MAX_PAGES
 from ..kernel.errors import ConflictError, ValidationError
 from ..kernel.serialization import Record, without_none
-from .engines import AlignParams, AnchorDefinition, EngineCall, InkParams, StageCall
+from .engines import AlignParams, AlignStage, AnchorDefinition, EngineCall, InkParams, StageCall
+from .stages import (
+    MAX_STAGES,
+    PagePreparation,
+    assert_possible_order,
+    check_stage_call,
+    parse_simple_stage,
+    prepare_pages,
+)
 from .text_folding import only_letters
 
 type TemplateStatus = Literal["ACTIVE", "ARCHIVED"]
@@ -86,8 +94,12 @@ class TemplateDefinition(Record):
         return bool(self.fields or self.questions)
 
     @property
+    def preparation(self) -> PagePreparation:
+        return prepare_pages(self.stages)
+
+    @property
     def alignment(self) -> AlignParams | None:
-        return self.stages[0].params if self.stages else None
+        return self.preparation.alignment
 
 
 class TemplateVersion(TemplateDefinition):
@@ -187,18 +199,22 @@ def parse_template_definition(raw: object) -> TemplateDefinition:
 
 
 def _parse_stages(raw: object) -> list[StageCall]:
-    if not isinstance(raw, list) or len(raw) > 1:
-        raise ValidationError("stages must be a list with at most the align stage", {"field": "stages"})
-    return [_parse_align_stage(item, f"stages[{index}]") for index, item in enumerate(raw)]
+    """The ones left out stay out of the template: the default order is not written in it."""
+    if not isinstance(raw, list) or len(raw) > MAX_STAGES:
+        raise ValidationError(f"stages must be a list with at most {MAX_STAGES} stages", {"field": "stages"})
+    stages: list[StageCall] = []
+    for index, item in enumerate(raw):
+        stage, path = _mapping(item), f"stages[{index}]"
+        name = check_stage_call(stage, path)
+        if name == "align":
+            stages.append(_parse_align_stage(stage.get("params"), f"{path}.params"))
+        else:
+            stages.append(parse_simple_stage(name, stage.get("params"), f"{path}.params"))
+    assert_possible_order([stage.stage for stage in stages])
+    return stages
 
 
-def _parse_align_stage(raw: object, path: str) -> StageCall:
-    stage = _mapping(raw)
-    for name, expected in (("stage", "align"), ("engine", "anchor-alignment")):
-        if stage.get(name) != expected:
-            raise ValidationError(f"{path}.{name} must be {expected}", {"field": f"{path}.{name}"})
-    params = stage.get("params")
-    path = f"{path}.params"
+def _parse_align_stage(params: object, path: str) -> AlignStage:
     if not isinstance(params, Mapping):
         raise ValidationError(f"{path} must be an object with the anchors", {"field": path})
     if unknown := [name for name in params if name not in ("minAnchors", "anchors")]:
@@ -207,7 +223,7 @@ def _parse_align_stage(raw: object, path: str) -> StageCall:
         )
     anchors = _parse_anchors(params.get("anchors"), f"{path}.anchors")
     if "minAnchors" not in params:
-        return StageCall(params=AlignParams(anchors=anchors))
+        return AlignStage(params=AlignParams(anchors=anchors))
     minimum = params["minAnchors"]
     if (
         isinstance(minimum, bool)
@@ -218,7 +234,7 @@ def _parse_align_stage(raw: object, path: str) -> StageCall:
             f"{path}.minAnchors must be between {_LOWEST_MIN_ANCHORS} and {_MAX_ITEMS}",
             {"field": f"{path}.minAnchors"},
         )
-    return StageCall(params=AlignParams(min_anchors=minimum, anchors=anchors))
+    return AlignStage(params=AlignParams(min_anchors=minimum, anchors=anchors))
 
 
 def _parse_anchors(raw: object, path: str) -> list[AnchorDefinition]:
@@ -261,18 +277,20 @@ def _assert_anchors_cover_the_pages(definition: TemplateDefinition) -> None:
     alignment = definition.alignment
     if alignment is None:
         return
+    index = next(index for index, stage in enumerate(definition.stages) if stage.stage == "align")
+    path = f"stages[{index}].params.anchors"
     anchored = [anchor.page for anchor in alignment.anchors]
     read = [option.position.page for question in definition.questions for option in question.options]
     for page in sorted({*anchored, *read}):
         if anchored.count(page) > _MAX_ITEMS:
             raise ValidationError(
                 f"Page {page} has more than {_MAX_ITEMS} anchors",
-                {"field": "stages[0].params.anchors", "page": page},
+                {"field": path, "page": page},
             )
         if anchored.count(page) < alignment.min_anchors:
             raise ValidationError(
                 f"Page {page} has {anchored.count(page)} anchors and needs at least {alignment.min_anchors}",
-                {"field": "stages[0].params.anchors", "page": page},
+                {"field": path, "page": page},
             )
 
 

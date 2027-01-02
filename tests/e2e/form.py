@@ -7,6 +7,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from document_parser.infrastructure.native_tools import RecognizedWord
+from document_parser.kernel.constants import DEFAULT_PAGE_DPI
 from document_parser.worker.extraction.model import OcrText, RenderedPage
 from document_parser.worker.extraction.pages import DocumentPageRenderer
 
@@ -65,16 +66,24 @@ class FixedOcr:
 
 
 class DrawnPages(DocumentPageRenderer):
-    """Pages of a PDF, without Poppler. Images go through the real renderer."""
+    """Pages of a PDF without Poppler, drawn at the default resolution. Images use the real renderer."""
 
     def __init__(self, *pages: Image.Image) -> None:
         super().__init__()
         self.pages = pages
 
-    async def render(self, mime_type: str, original: bytes, page_count: int) -> list[RenderedPage]:
+    async def render(
+        self, mime_type: str, original: bytes, page_count: int, dpi: int = DEFAULT_PAGE_DPI
+    ) -> list[RenderedPage]:
         if mime_type != "application/pdf":
-            return await super().render(mime_type, original, page_count)
-        return [RenderedPage(number, image=png(page)) for number, page in enumerate(self.pages, start=1)]
+            return await super().render(mime_type, original, page_count, dpi)
+        pages = [
+            page
+            if dpi == DEFAULT_PAGE_DPI
+            else page.resize((page.width * dpi // DEFAULT_PAGE_DPI, page.height * dpi // DEFAULT_PAGE_DPI))
+            for page in self.pages
+        ]
+        return [RenderedPage(number, image=png(page)) for number, page in enumerate(pages, start=1)]
 
 
 async def publish(

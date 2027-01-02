@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from ...infrastructure.native_tools import RecognizedWord
-from ...kernel.constants import ExtractionWarning, FallbackReason
+from ...kernel.constants import DEFAULT_PAGE_DPI, ExtractionWarning, FallbackReason
 from ...kernel.records import Metadata
 from ...kernel.serialization import Record
 
@@ -53,6 +53,12 @@ class PageExtraction:
     ocr: OcrText
     normalized_text: str
     findings: list[Finding]
+    cleaned: bytes | None = None
+    """What the OCR read, when the template cleans the page before it. The page stays as it came."""
+
+    @property
+    def image_read(self) -> bytes | None:
+        return self.cleaned or self.page.image
 
     @property
     def number(self) -> int:
@@ -105,7 +111,11 @@ class LlmResponse:
 
 
 class PageRenderer(Protocol):
-    async def render(self, mime_type: str, original: bytes, page_count: int) -> list[RenderedPage]: ...
+    async def render(
+        self, mime_type: str, original: bytes, page_count: int, dpi: int = DEFAULT_PAGE_DPI
+    ) -> list[RenderedPage]:
+        """dpi is for the formats without a resolution of their own."""
+        ...
 
 
 class OcrEngine(Protocol):
