@@ -1,12 +1,53 @@
-"""The measurement as text, for the terminal."""
+"""The measurement as text: a short summary for the terminal and the full report for a file."""
 
 from collections.abc import Callable, Mapping, Sequence
 
+from .baseline import LABELS, Changes
 from .comparison import ComparedPoint, Outcome
 from .measure import Measurement
 
 _HEADER = ("certos", "em dúvida", "não lidos", "errados sem aviso", "tempo/doc")
 _COLUMNS = (Outcome.RIGHT, Outcome.DOUBTFUL, Outcome.UNREAD, Outcome.WRONG_WITHOUT_WARNING)
+_SHOWN = 20  # lines of each list of the summary
+
+
+def summarize(result: Measurement, changes: Changes | None) -> str:
+    """Shows no value read, so that it can be pasted in a pull request."""
+    documents = max(1, len(result.timings))
+    average = sum(timing.total for timing in result.timings.values()) / documents
+    counts = _counts(result.points)
+    totals = [f"{count} {title}" for count, title in zip(counts, _HEADER, strict=False)]
+    if changes is not None:
+        before = list(changes.before.values())
+        totals = [
+            f"{total} ({count - before.count(outcome):+d})"
+            for total, count, outcome in zip(totals, counts, _COLUMNS, strict=True)
+        ]
+    lines = [
+        f"{len(result.timings)} documentos, {len(result.points)} pontos, {_duration(average)} por documento",
+        ", ".join(totals),
+    ]
+    if changes is None:
+        wrong = [point for point in result.points if point.outcome is Outcome.WRONG_WITHOUT_WARNING]
+        lines += _listed("Errados sem aviso", [f"{point.document} {point.key}" for point in wrong])
+    else:
+        lines += _listed("Piorou", changes.worse)
+        lines += _listed("Melhorou", changes.better)
+        lines += _listed("Outras mudanças", changes.other)
+    return "\n".join([*lines, *_listed("Atenção", result.problems)])
+
+
+def _listed(title: str, items: Sequence[str]) -> list[str]:
+    if not items:
+        return []
+    hidden = len(items) - _SHOWN
+    more = [f"  ... e mais {hidden}"] if hidden > 0 else []
+    return [f"{title} ({len(items)})", *(f"  {item}" for item in items[:_SHOWN]), *more]
+
+
+def describe_points(points: Sequence[ComparedPoint]) -> str:
+    """What was read and what the document says, for who is looking into a single point."""
+    return "\n".join(f"{_describe(point)}: {LABELS[point.outcome]}" for point in points)
 
 
 def render(result: Measurement) -> str:

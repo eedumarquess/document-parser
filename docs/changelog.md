@@ -4,6 +4,24 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-01] - Linha de base da medicao
+
+### Added
+
+- `document_parser.measurement` grava uma linha de base (`--salvar-base`) e compara com ela (`--base`). Reprova, com codigo de saida 3, se um ponto certo se perder ou surgir um errado sem aviso, mesmo que o total suba.
+- Errado sem aviso so entra na base com `--aceitar "DOCUMENTO PONTO"`. Com `--base` e `--salvar-base` juntos, a base so e gravada se nada piorou.
+- `--so` le um documento e `--ponto` mostra um ponto. Nenhum dos dois aprova nem grava a base.
+- `docs/medicao/base-fichas.json`: base das sete fichas ficticias, com o Tesseract do Windows. Um aceito: `srq20` da ficha 07.
+
+### Changed
+
+- A tela mostra so um resumo, sem valores lidos. O relatorio completo, que antes saia na tela, vai para o arquivo de `--relatorio`.
+
+### Technical Notes
+
+- A base guarda o hash dos documentos e do gabarito, as versoes do Tesseract e do Poppler e o hash dos dados do idioma. Se algo diferir, a comparacao e recusada antes de ler. O template e o codigo podem mudar.
+- A leitura nao mudou.
+
 ## [2027-01-01] - Segunda tentativa de OCR no alinhamento
 
 ### Added

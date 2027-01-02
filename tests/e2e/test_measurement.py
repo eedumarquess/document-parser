@@ -27,7 +27,7 @@ type Measure = Callable[..., tuple[int, str]]
 
 @pytest.fixture
 def measure(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Measure:
-    """Writes the files, runs the command and returns its exit code and what it printed."""
+    """Writes the files, runs the command and returns its exit code and the full report, or the error."""
 
     def run(
         pages: dict[str, bytes],
@@ -49,9 +49,9 @@ def measure(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Measure:
         if names is not None:
             (tmp_path / "nomes.json").write_text(json.dumps(names), encoding="utf-8")
             args += ["--nomes", str(tmp_path / "nomes.json")]
-        code = main(args, WorkerOptions(ocr=ocr or FixedOcr()))
-        printed = capsys.readouterr()
-        return code, printed.out + printed.err
+        report = tmp_path / "relatorio.txt"
+        code = main([*args, "--relatorio", str(report)], WorkerOptions(ocr=ocr or FixedOcr()))
+        return code, report.read_text(encoding="utf-8") if report.exists() else capsys.readouterr().err
 
     return run
 

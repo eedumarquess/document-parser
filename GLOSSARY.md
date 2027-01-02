@@ -55,6 +55,10 @@ _Avoid_: em branco, faltando
 
 ## Medição
 
+**Linha de base**:
+Como cada ponto saiu na última medição aprovada pelo dono. Serve para reprovar uma leitura que piorou, mesmo quando o total de certos sobe.
+_Avoid_: gabarito, referência
+
 **Gabarito**:
 O que cada documento de teste realmente diz, usado para conferir a leitura.
 _Avoid_: resultado esperado

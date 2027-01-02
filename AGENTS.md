@@ -17,7 +17,7 @@ Modo padrao local: `memory`.
 - `templates`: contexto Template Management (ADR 0001): templates versionados, classificacao por ancoras, campos por rotulo, perguntas e placar dos pontos.
 - `infrastructure`: adapters de `Mongo`, `RabbitMQ`, `MinIO`, `pdfinfo`, `pdftoppm` e `tesseract`, mais as versoes em memoria.
 - `api`: casos de uso da API; `api/http` so traduz HTTP.
-- `measurement`: comando que compara a leitura com um gabarito, sem API, fila ou banco. Usa a leitura do worker (`build_template_reading`) e os limites de envio da API, e nenhum outro modulo o importa.
+- `measurement`: comando que compara a leitura com um gabarito, sem API, fila ou banco. Usa a leitura do worker (`build_template_reading`) e os limites de envio da API, e nenhum outro modulo o importa. `baseline.py` compara com a linha de base.
 - `drawing`: comando que desenha os pontos de um template sobre as paginas, sem API, fila ou banco. Usa as posicoes do worker (`open_sheets`), e nenhum outro modulo o importa.
 - `worker`: casos de uso do worker; `extraction` e a pipeline de OCR/fallback, `reading` a leitura com template escolhido e os motores, `llm` os provedores.
 
@@ -37,6 +37,7 @@ Modo padrao local: `memory`.
 - O template escolhido fica fixo no job (`JobRecord.template`): o retry le com a versao do envio; reprocessamento e replay usam a publicada no momento. Com ele, a leitura e a de `worker/reading` (`TemplateReading`): a classificacao e o fallback de LLM nao rodam, e so os pontos decidem o status.
 - Uma duvida nunca sai como certa: qualquer aviso de motor deixa o ponto `DOUBTFUL`, com `reason`. Pergunta sem marca so e "em branco" quando o miolo de todas as opcoes esta limpo e nenhuma parece circulada. Os limites de `worker/reading/ink.py` foram medidos nas fichas: nao afrouxe sem medir de novo.
 - Com a etapa `align`, pagina que nao encaixa nao e lida (`PAGE_NOT_ALIGNED`), nem os campos por rotulo. Os limites de `worker/reading/alignment.py` foram medidos nas fichas: nao afrouxe sem medir o erro nas posicoes lidas.
+- Mudou OCR, alinhamento, motor ou o template da ficha: siga a skill `medir-fichas` (`.agents/skills/medir-fichas/SKILL.md`). Regravar `docs/medicao/base-fichas.json` com ponto pior ou aceitar errado sem aviso e decisao do dono.
 - Motores implementam `ReadingEngine` (`worker/reading/engine.py`). Nomes e parametros aceitos ficam em `templates/engines.py` e sao validados ao salvar o template.
 - `examples/ficha-clinica.json` e o corpo pronto de `POST /v1/templates` para a ficha clinica. So pode ter o texto impresso do formulario, nunca dados de uma ficha preenchida.
 - Imagem de ponto (`POINT_CROP`, `worker/reading/crops.py`) mostra dado de saude e nao pode ser mascarada: so sai pela rota da API, que audita cada abertura. Nunca exponha bucket, chave ou conteudo em erro, log ou contexto operacional. Falha ao guardar nao derruba a leitura.
