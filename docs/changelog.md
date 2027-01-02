@@ -22,6 +22,16 @@ O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de con
 - O JSON nao salvo fica na memoria da pagina, nunca no navegador. O texto do teste de classificacao some ao sair da tela.
 - Um teste tira do codigo todas as mensagens de validacao de template e exige uma traducao para cada uma.
 
+## [2027-01-02] - Comparacao de modelos de visao locais
+
+### Added
+
+- `scripts/compare_models.py`: compara modelos de visao do Ollama com o Tesseract nos campos a mao das fichas (issue #22). E uma medicao, nao muda o produto, e nenhuma imagem sai do computador.
+
+### Technical Notes
+
+- Nenhum modelo cumpriu o criterio (`qwen3-vl:4b`, `qwen3-vl:8b` e `glm-ocr` inventaram de 10% a 12% dos recortes, acima dos 5%). A letra de mao continua como nao lida, e o motor do Ollama (issue #23) nao sera feito.
+
 ## [2027-01-02] - Interface web: historico e falhas
 
 ### Added

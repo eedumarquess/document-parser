@@ -1,0 +1,73 @@
+{
+  "campos": [
+    {"chave": "data_ficha", "pagina": 1, "posicao": [0.5847, 0.2052, 0.7726, 0.2349], "tipo": "data", "impresso": ["Data Ficha"], "linhas": "uma"},
+    {"chave": "medico", "pagina": 1, "posicao": [0.0484, 0.2246, 0.5806, 0.2469], "tipo": "texto", "impresso": ["Médico(a)/"], "linhas": "uma"},
+    {"chave": "parecer_aso", "pagina": 1, "posicao": [0.0484, 0.2662, 0.7726, 0.2873], "tipo": "texto", "impresso": ["Parecer do ASO"], "linhas": "uma"},
+    {"chave": "anamnese", "pagina": 1, "posicao": [0.0484, 0.2862, 0.9532, 0.3079], "tipo": "texto", "impresso": ["Anamnese"], "linhas": "uma"},
+    {"chave": "temperatura", "pagina": 1, "posicao": [0.0484, 0.3216, 0.2734, 0.3518], "tipo": "numero", "impresso": ["Temperatura", "Altura"], "linhas": "uma", "faixa": [34, 43]},
+    {"chave": "freq_respiratoria", "pagina": 1, "posicao": [0.2734, 0.3216, 0.5, 0.3518], "tipo": "numero", "impresso": ["Frequência Respiratória (IPM)", "Biotipo"], "linhas": "uma", "faixa": [8, 60]},
+    {"chave": "pressao_arterial", "pagina": 1, "posicao": [0.5, 0.3216, 0.7266, 0.3518], "tipo": "pressao", "impresso": ["Pressão Arterial (mmHg)", "Peso (Kg)"], "linhas": "uma"},
+    {"chave": "pulso", "pagina": 1, "posicao": [0.7266, 0.3216, 0.9532, 0.3529], "tipo": "numero", "impresso": ["Frequência de Pulso (BPM)", "Índice de Massa Corpórea"], "linhas": "uma", "faixa": [30, 220]},
+    {"chave": "altura", "pagina": 1, "posicao": [0.0484, 0.3495, 0.2734, 0.3729], "tipo": "numero", "impresso": ["Perímetro Cintura (cm)"], "linhas": "uma", "faixa": [1, 2.3]},
+    {"chave": "biotipo", "pagina": 1, "posicao": [0.2734, 0.3495, 0.5, 0.3786], "tipo": "texto", "impresso": [], "linhas": "uma"},
+    {"chave": "peso", "pagina": 1, "posicao": [0.5, 0.3495, 0.7266, 0.3729], "tipo": "numero", "impresso": ["Perímetro Quadril (cm)"], "linhas": "uma", "faixa": [30, 250]},
+    {"chave": "imc", "pagina": 1, "posicao": [0.7266, 0.3512, 0.9532, 0.3734], "tipo": "numero", "impresso": [], "linhas": "uma", "faixa": [12, 70]},
+    {"chave": "cintura", "pagina": 1, "posicao": [0.0484, 0.3694, 0.3468, 0.3934], "tipo": "numero", "impresso": ["Texto Livre"], "linhas": "uma", "faixa": [40, 200]},
+    {"chave": "quadril", "pagina": 1, "posicao": [0.5, 0.3694, 0.8226, 0.3934], "tipo": "numero", "impresso": [], "linhas": "uma", "faixa": [40, 200]},
+    {"chave": "texto_livre_pagina_1", "pagina": 1, "posicao": [0.3226, 0.3831, 0.6774, 0.4025], "tipo": "texto", "impresso": [], "linhas": "uma"},
+    {"chave": "quais_atividades", "pagina": 1, "posicao": [0.0565, 0.4823, 0.371, 0.5063], "tipo": "texto", "impresso": ["Quais atividades:"], "linhas": "uma"},
+    {"chave": "quais_exames", "pagina": 1, "posicao": [0.0565, 0.642, 0.371, 0.6653], "tipo": "texto", "impresso": [], "linhas": "uma"},
+    {"chave": "familia_outras", "pagina": 1, "posicao": [0.0565, 0.7811, 0.371, 0.8016], "tipo": "texto", "impresso": [], "linhas": "uma"},
+    {"chave": "cid10_descricao", "pagina": 2, "posicao": [0.5056, 0.081, 0.8226, 0.1323], "tipo": "texto", "impresso": ["Descreva:"], "linhas": "varias"},
+    {"chave": "tratamento_descricao", "pagina": 2, "posicao": [0.0565, 0.171, 0.371, 0.1967], "tipo": "texto", "impresso": ["Qual tratamento, quando e por quanto tempo?"], "linhas": "uma"},
+    {"chave": "cirurgia_descricao", "pagina": 2, "posicao": [0.5056, 0.1847, 0.8226, 0.2127], "tipo": "texto", "impresso": ["Qual cirurgia e quando?"], "linhas": "uma"},
+    {"chave": "profissional_descricao", "pagina": 2, "posicao": [0.5056, 0.3233, 0.8427, 0.3501], "tipo": "texto", "impresso": [], "linhas": "uma"},
+    {"chave": "deficiencia_descricao", "pagina": 2, "posicao": [0.5056, 0.6226, 0.8226, 0.6528], "tipo": "texto", "impresso": [], "linhas": "uma"},
+    {"chave": "srq_descricao", "pagina": 2, "posicao": [0.5056, 0.7303, 0.8226, 0.7811], "tipo": "texto", "impresso": ["Descreva:"], "linhas": "varias"},
+    {"chave": "fisico_descricao", "pagina": 3, "posicao": [0.5056, 0.2292, 0.8226, 0.2594], "tipo": "texto", "impresso": [], "linhas": "uma"},
+    {"chave": "exames_descricao", "pagina": 3, "posicao": [0.0565, 0.5428, 0.371, 0.573], "tipo": "texto", "impresso": [], "linhas": "uma"},
+    {"chave": "higido_descricao", "pagina": 3, "posicao": [0.0565, 0.6288, 0.371, 0.6796], "tipo": "texto", "impresso": ["Se não, descreva:"], "linhas": "varias"},
+    {"chave": "condutas_descricao", "pagina": 3, "posicao": [0.5056, 0.7377, 0.8226, 0.7879], "tipo": "texto", "impresso": ["Descreva:"], "linhas": "varias"},
+    {"chave": "aptidao_descricao", "pagina": 3, "posicao": [0.0565, 0.8404, 0.371, 0.9418], "tipo": "texto", "impresso": ["Se inapto, apto com restrição ou pendente, descreva:"], "linhas": "varias"},
+    {"chave": "crm", "pagina": 4, "posicao": [0.5056, 0.041, 0.8226, 0.0696], "tipo": "crm", "impresso": ["CRM:"], "linhas": "uma"},
+    {"chave": "medicamentos", "pagina": 4, "posicao": [0.05, 0.0844, 0.9516, 0.1288], "tipo": "texto", "impresso": [], "linhas": "varias"},
+    {"chave": "cid", "pagina": 4, "posicao": [0.0484, 0.1368, 0.4516, 0.1631], "tipo": "cid", "impresso": ["CID"], "linhas": "uma"},
+    {"chave": "texto_livre_pagina_4", "pagina": 4, "posicao": [0.0484, 0.171, 0.9532, 0.1961], "tipo": "texto", "impresso": ["Texto Livre"], "linhas": "varias"}
+  ],
+  "rotulosPagina4": [
+    {"text": "Assinatura", "page": 4, "at": [0.0839, 0.0473]},
+    {"text": "carimbo", "page": 4, "at": [0.1419, 0.0473]},
+    {"text": "Medicamentos", "page": 4, "at": [0.5012, 0.0775]},
+    {"text": "CID", "page": 4, "at": [0.5008, 0.1368]},
+    {"text": "CID", "page": 4, "at": [0.0597, 0.1499]},
+    {"text": "Texto", "page": 4, "at": [0.4823, 0.1636]},
+    {"text": "Livre", "page": 4, "at": [0.5214, 0.1636]},
+    {"text": "Texto", "page": 4, "at": [0.0681, 0.1756]},
+    {"text": "Livre", "page": 4, "at": [0.1012, 0.1756]}
+  ],
+  "marcosDoFormulario": {
+    "1": [[0.0484, 0.0473], [0.9532, 0.0473], [0.0532, 0.667], [0.9484, 0.6231]],
+    "2": [[0.0524, 0.1345], [0.9484, 0.2081], [0.0532, 0.9162], [0.9484, 0.9162]],
+    "3": [[0.0524, 0.0342], [0.9484, 0.0342], [0.0532, 0.9436], [0.9484, 0.7896]],
+    "4": [[0.0532, 0.0342], [0.9484, 0.0342], [0.0484, 0.1956], [0.9532, 0.1956]]
+  },
+  "marcosNaFicha": {
+    "ficha_03": {
+      "4": [[0.046, 0.0376], [0.9411, 0.0314], [0.0435, 0.199], [0.9484, 0.1927]]
+    },
+    "ficha_05": {
+      "4": [[0.0565, 0.0325], [0.9516, 0.0359], [0.0508, 0.1938], [0.9556, 0.1973]]
+    },
+    "ficha_06": {
+      "1": [[0.0169, 0.061], [0.9427, 0.0353], [0.0605, 0.6722], [0.9645, 0.6083]],
+      "2": [[0.0677, 0.1209], [0.9669, 0.2132], [0.0492, 0.9019], [0.9508, 0.9139]],
+      "3": [[0.054, 0.0285], [0.9339, 0.0376], [0.0694, 0.9595], [0.9532, 0.7965]],
+      "4": [[0.0347, 0.0371], [0.9355, 0.0234], [0.0363, 0.199], [0.9427, 0.1864]]
+    },
+    "ficha_07": {
+      "1": [[0.0468, 0.0513], [0.9637, 0.0547], [0.0395, 0.6699], [0.9444, 0.6243]],
+      "3": [[0.0653, 0.0388], [0.9589, 0.0376], [0.0613, 0.939], [0.9403, 0.7896]],
+      "4": [[0.0677, 0.0165], [0.9702, 0.0507], [0.0556, 0.1773], [0.9653, 0.2092]]
+    }
+  }
+}
