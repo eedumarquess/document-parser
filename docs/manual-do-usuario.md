@@ -64,7 +64,13 @@ Na [tela de envio](http://localhost:3000), escolha o arquivo ou arraste-o para a
 - **Template:** diz quais campos e perguntas ler. Só aparecem os [publicados](#2-publicar). Sem template, o sistema só lê o texto.
 - **Ler de novo:** marque para ler um arquivo que já foi lido. Sem marcar, volta o resultado guardado, e a página avisa.
 
-Cada leitura tem um endereço próprio. Guarde-o, ou guarde o **código** da leitura (`jobId`), para abrir o resultado depois: cole o código em **Abrir uma leitura**, na tela de envio. Ainda não há uma lista das leituras já feitas.
+Cada leitura tem um endereço próprio. Guarde-o, ou guarde o **código** da leitura (`jobId`), para abrir o resultado depois: cole o código em **Abrir uma leitura**, na tela de envio.
+
+O **Histórico**, no alto da página, lista todas as leituras, da mais nova para a mais antiga. Use **Situação** para ver só as que falharam ou as que têm algo a conferir.
+
+![Histórico com as leituras e a situação de cada uma](manual/historico.png)
+
+Se você enviar o mesmo arquivo com outro nome, o histórico mostra o nome do primeiro envio. A lista não se atualiza sozinha: clique em **Atualizar**.
 
 O **Papel**, no alto da página, muda o que você pode fazer: **Dono** faz tudo, e **Operador** só lê. Ele evita um envio por engano, mas não protege nada: qualquer pessoa pode trocar.
 
@@ -81,6 +87,8 @@ Com o segundo jeito, copie o `jobId` da resposta e use:
 
 1. `GET /v1/parsing/jobs/{jobId}` para ver o andamento;
 2. `GET /v1/parsing/jobs/{jobId}/result` para pegar o texto. Antes de terminar, ele responde `Processing result not available yet`.
+
+Para listar as leituras, use `GET /v1/parsing/jobs`. Cada página tem até 20 (`limit`, no máximo 100). Se vier `nextCursor`, envie-o em `cursor` para pegar a página seguinte. Repita `status` para aceitar mais de um, como em `?status=FAILED&status=PARTIAL`.
 
 As opções:
 
@@ -135,9 +143,20 @@ Enquanto o documento não termina, o andamento é `PUBLISH_PENDING` ou `QUEUED` 
 
 ## Quando um documento falha
 
-A página da leitura mostra **Falhou**. Clique em **Ver o motivo no painel técnico**, ou abra `http://localhost:3000/ops/jobs/` seguido do código da leitura.
+A página da leitura mostra **Falhou**. Clique em **Ver o motivo** para saber o que aconteceu e o que fazer.
 
-Pela API, o `submit-and-wait` responde `Processing job failed before a result became available`, com o `jobId` ao lado.
+![Falha com o motivo e as opções para repetir](manual/falha.png)
+
+Falhas passageiras são repetidas sozinhas, até 3 tentativas. Para repetir você mesmo, escreva por que e escolha:
+
+- **Repetir esta falha:** aparece junto do motivo e só funciona uma vez por falha.
+- **Ler de novo:** está em toda leitura terminada, mesmo nas que deram certo, e pode ser usado quantas vezes você quiser.
+
+As duas criam uma leitura nova do mesmo arquivo, com a versão do template publicada agora, e guardam a antiga. Se você tem um arquivo melhor, envie-o como um documento novo.
+
+### Pelo painel técnico e pela API
+
+Na página da leitura, clique em **Abrir o painel técnico**, ou abra `http://localhost:3000/ops/jobs/` seguido do código. Pela API, o `submit-and-wait` responde `Processing job failed before a result became available`, com o `jobId` ao lado.
 
 O painel, em inglês, mostra tudo o que aconteceu com o documento. O motivo da falha fica no quadro **Summary**, em **Error**.
 
@@ -151,12 +170,12 @@ O painel, em inglês, mostra tudo o que aconteceu com o documento. O motivo da f
 | `No point of the template could be read` | Nada do template foi achado no documento. Confira se escolheu o template certo |
 | `Document did not match any published template` | O modo `required` está ligado e nenhum template serviu. Cadastre o template e repita |
 
-Falhas passageiras são repetidas sozinhas, até 3 tentativas. Para repetir você mesmo:
+Para repetir pela API:
 
 - **Qualquer documento:** use `POST /v1/parsing/jobs/{jobId}/reprocess`.
 - **Um que falhou:** use `POST /v1/parsing/dead-letters/{dlqEventId}/replay`. O `dlqEventId` está no painel, na tabela **Dead Letters**, coluna **DLQ Event**. Cada falha só pode ser repetida uma vez por aqui.
 
-As duas pedem um motivo no corpo, como `{"reason": "escaneado de novo"}`, e criam um `jobId` novo com o mesmo arquivo. Se você tem um arquivo melhor, envie-o como um documento novo.
+As duas pedem um motivo no corpo, como `{"reason": "escaneado de novo"}`, e criam um `jobId` novo com o mesmo arquivo.
 
 ## Separar os campos com um template
 

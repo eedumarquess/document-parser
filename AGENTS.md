@@ -43,6 +43,7 @@ Modo padrao local: `memory`.
 - Motores implementam `ReadingEngine` (`worker/reading/engine.py`). Nomes e parametros aceitos ficam em `templates/engines.py` e sao validados ao salvar o template.
 - `examples/ficha-clinica.json` e o corpo pronto de `POST /v1/templates` para a ficha clinica. So pode ter o texto impresso do formulario, nunca dados de uma ficha preenchida.
 - Imagem de ponto (`POINT_CROP`, `worker/reading/crops.py`) mostra dado de saude e nao pode ser mascarada: so sai pela rota da API, que audita cada abertura. Nunca exponha bucket, chave ou conteudo em erro, log ou contexto operacional. Falha ao guardar nao derruba a leitura.
+- A lista de jobs pagina no repositorio (`JobRepository.list_page`) por cursor, na ordem `acceptedAt` + `jobId`. Nao use `list_all` em rota. O nome do arquivo pode identificar o paciente: nunca vai para log nem auditoria.
 - A interface web nao carrega nada de fora, nao guarda o que foi lido (localStorage, cache) e so poe texto no DOM como texto (`h()` em `dom.js`, nunca `innerHTML`). Ponto `DOUBTFUL` aparece como sugestao a conferir. Codigo novo em `PointReason` ou `ExtractionWarning` precisa de traducao em `messages.js` (ha teste).
 - Regra de template fica em `templates`; API e worker so ligam (`/v1/templates` e `templateId` na API, `TemplateReading` e `TemplateClassificationStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
 - `ProcessingResult` persistido e terminal so para `COMPLETED` ou `PARTIAL`.

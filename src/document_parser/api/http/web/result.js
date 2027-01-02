@@ -1,7 +1,7 @@
 // The result of a reading. A doubt is never shown as an answer: it is a suggestion to check.
 
 import { getCrop } from "./api.js";
-import { copyButton, h, notice, spinner } from "./dom.js";
+import { copyButton, h, notice, spinner, tag } from "./dom.js";
 import { errorNotice } from "./errors.js";
 import {
   FIELD_STATUS,
@@ -107,8 +107,8 @@ function section(status, title, hint, items, style) {
   );
 }
 
-function tag(status, text) {
-  return h("span", { class: `tag ${status.toLowerCase()}` }, h("span", { "aria-hidden": "true" }, ICONS[status]), text);
+function pointTag(status, text) {
+  return tag(status.toLowerCase(), ICONS[status], text);
 }
 
 function kindOf(point) {
@@ -129,7 +129,7 @@ function certainPoint(point) {
       point.blank ? h("span", { class: "blank" }, "Em branco") : valueOf(point.value),
       otherWarnings(point),
     ),
-    tag("CERTAIN", POINT_STATUS.CERTAIN),
+    pointTag("CERTAIN", POINT_STATUS.CERTAIN),
   );
 }
 
@@ -141,7 +141,7 @@ function pointToCheck(point, signal) {
       "div",
       { class: "card-head" },
       h("div", {}, h("h3", {}, point.label), h("small", {}, kindOf(point))),
-      tag(point.status, translate(POINT_STATUS, point.status)),
+      pointTag(point.status, translate(POINT_STATUS, point.status)),
     ),
     point.status === "DOUBTFUL" && suggestion(point),
     point.rawValue && ![String(point.value), formatValue(point.value)].includes(point.rawValue) &&
@@ -264,7 +264,7 @@ function recognizedField(field) {
       hints[field.status] && h("p", { class: "point-warning" }, hints[field.status]),
       field.handwritten && h("p", { class: "point-warning" }, "Escrito à mão. Compare com o original."),
     ),
-    tag(field.status, translate(FIELD_STATUS, field.status)),
+    pointTag(field.status, translate(FIELD_STATUS, field.status)),
   );
 }
 

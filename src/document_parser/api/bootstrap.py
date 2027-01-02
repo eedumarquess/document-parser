@@ -14,7 +14,7 @@ from .operational_context import GetOperationalContext
 from .operations import OperationRecorder, UnexpectedErrorLog
 from .point_crops import GetPointCrop
 from .publication import ORCHESTRATOR_OWNER_SERVICE, PublicationFailure, PublicationQueue
-from .queries import GetJobStatus, GetProcessingResult
+from .queries import GetJobStatus, GetProcessingResult, ListJobs
 from .reprocessing import DerivedJobs, ReplayDeadLetter, ReprocessDocument
 from .submission import PdfPageCounter, SubmitDocument
 from .submit_and_wait import SubmitDocumentAndWait, WaitSettings
@@ -34,6 +34,7 @@ class Api:
     runtime_mode: RuntimeMode
     submit: SubmitDocument
     submit_and_wait: SubmitDocumentAndWait | None
+    list_jobs: ListJobs
     get_status: GetJobStatus
     get_result: GetProcessingResult
     get_point_crop: GetPointCrop
@@ -87,6 +88,7 @@ def build_api(deps: Dependencies, options: ApiOptions | None = None) -> Api:
         runtime_mode=options.runtime_mode,
         submit=submit,
         submit_and_wait=submit_and_wait,
+        list_jobs=ListJobs(deps.clock, deps.jobs, deps.documents, audit, operations),
         get_status=get_status,
         get_result=get_result,
         get_point_crop=GetPointCrop(

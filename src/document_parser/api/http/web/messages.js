@@ -67,14 +67,45 @@ export const ERRORS = {
     "Não foi possível abrir o PDF: ele pode estar corrompido ou ter senha. Abra-o e salve uma cópia sem senha.",
   "Only OWNER can submit new documents": "O papel Operador só lê. Para enviar, troque o papel para Dono.",
   "Template not found": "O template escolhido não existe mais. Recarregue a página e escolha outro.",
-  "Template is archived": "O template escolhido foi arquivado. Recarregue a página e escolha outro.",
-  "Template has no published version": "O template escolhido não tem versão publicada. Recarregue a página e escolha outro.",
+  "Template is archived": "O template foi arquivado e não pode mais ser usado. Envie o documento com outro.",
+  "Template has no published version": "O template não tem versão publicada. Publique uma, ou envie o documento com outro.",
+  "Invalid job list cursor": "A lista mudou. Atualize para ver do começo.",
+  "Only OWNER can request reprocessing": "O papel Operador só lê. Para repetir a leitura, troque o papel para Dono.",
+  "Reprocess reason is required": "Escreva o motivo.",
+  "Replay reason is required": "Escreva o motivo.",
+  "Dead letter event not found": "Esta falha não está mais guardada. Use “Ler de novo”.",
+  "Dead letter event has already been replayed": "Esta falha já foi repetida, e isso só pode ser feito uma vez. Use “Ler de novo”.",
   "Processing job not found": "Não há leitura com este código. Confira se ele foi copiado inteiro.",
   "Processing result not available yet": "O resultado não está disponível. Ele fica guardado por 90 dias.",
   "This point has no image to check": "Este ponto não tem imagem. Confira no documento original.",
   "The image of this point no longer exists: it is kept for 30 days":
     "A imagem não existe mais: ela fica guardada por 30 dias. Para ter outra, envie o documento com “Ler de novo” marcado.",
   "The image of this point could not be opened": "Não foi possível abrir a imagem agora. Tente de novo em instantes.",
+};
+
+/** Why a document could not be read, and what to do about it. */
+export const FAILURES = {
+  "No usable payload after OCR and allowed fallbacks":
+    "Nenhuma página tem texto legível. Escaneie de novo, com mais nitidez, e envie como um documento novo.",
+  "Image is not a valid PNG or JPEG":
+    "A imagem está corrompida ou é de outro formato, como HEIC, com o nome trocado. Abra-a, salve como PNG ou JPEG e envie de novo.",
+  "Native PDF/OCR command failed":
+    "O arquivo não pôde ser aberto ou lido. Ele pode estar corrompido: abra-o, salve uma cópia e envie de novo.",
+  "No page fits the chosen template: the document does not seem to be of this template":
+    "Nenhuma página encaixou no template. Confira se ele é o certo para este documento, ou envie uma imagem melhor.",
+  "No point of the template could be read":
+    "Nada do que o template pede foi achado no documento. Confira se ele é o certo.",
+  "Document did not match any published template":
+    "Nenhum template publicado reconheceu o documento. Publique o template certo e repita a leitura.",
+  "Chosen template version no longer exists":
+    "A versão do template usada no envio não existe mais. Envie o documento de novo, escolhendo o template.",
+  "Stored binary not found": "O arquivo original não foi encontrado. Envie o documento de novo.",
+  "The worker stopped before finishing the attempt": "O sistema foi interrompido durante a leitura. Repita a leitura.",
+};
+
+const FAILURE_CODES = {
+  TRANSIENT_FAILURE: "Um serviço do sistema falhou, e as tentativas acabaram. Repita a leitura mais tarde.",
+  TIMEOUT: "A leitura demorou demais. Repita a leitura mais tarde.",
 };
 
 const ERROR_CODES = {
@@ -95,6 +126,11 @@ export function explainError(error) {
   if (Object.hasOwn(ERRORS, error.message)) return { text: ERRORS[error.message] };
   const text = ERROR_CODES[error.code] ?? `O sistema respondeu com um erro (${error.status}).`;
   return { text, original: error.message || undefined };
+}
+
+export function explainFailure({ errorCode, errorMessage }) {
+  if (Object.hasOwn(FAILURES, errorMessage ?? "")) return { text: FAILURES[errorMessage] };
+  return { text: FAILURE_CODES[errorCode] ?? "O sistema teve um erro ao ler o documento.", original: errorMessage };
 }
 
 /** A code created after this page still shows up, instead of disappearing. */

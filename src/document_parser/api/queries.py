@@ -1,15 +1,23 @@
-"""Job status and result. Every read is audited."""
+"""List of jobs, job status and result. Every read is audited."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ..kernel.audit import AuditRecorder
-from ..kernel.errors import NotFoundError
+from ..kernel.constants import JobStatus
+from ..kernel.errors import NotFoundError, ValidationError
 from ..processing.models import JobRecord
-from ..processing.ports import Clock, JobRepository, ResultRepository
+from ..processing.ports import Clock, DocumentRepository, JobRepository, ResultRepository
 from .authorization import ensure_can_read
 from .operations import Operation, OperationRecorder, RequestContext
-from .responses import JobResponse, ResultResponse
+from .responses import JobListItem, JobPage, JobResponse, ResultResponse
 
+_LIST = Operation(
+    name="list_jobs",
+    metric="orchestrator.job_list",
+    component="ListJobs",
+    failure_message="Job list query failed",
+)
 _STATUS = Operation(
     name="get_job_status",
     metric="orchestrator.job_status",
@@ -29,6 +37,53 @@ async def load_job(jobs: JobRepository, job_id: str) -> JobRecord:
     if job is None:
         raise NotFoundError("Processing job not found", {"jobId": job_id})
     return job
+
+
+@dataclass(frozen=True, slots=True)
+class ListJobs:
+    """Newest first. The cursor is the last job of the page, so new jobs never move the next one."""
+
+    clock: Clock
+    jobs: JobRepository
+    documents: DocumentRepository
+    audit: AuditRecorder
+    operations: OperationRecorder
+
+    async def execute(
+        self, context: RequestContext, *, statuses: Sequence[JobStatus], cursor: str | None, limit: int
+    ) -> JobPage:
+        details = {"status": [status.value for status in statuses], "limit": limit}
+        async with self.operations.track(_LIST, context, details):
+            ensure_can_read(context.actor)
+            after = None if cursor is None else await self.jobs.find_by_id(cursor)
+            if cursor is not None and after is None:
+                raise ValidationError("Invalid job list cursor", {"field": "cursor", "receivedValue": cursor})
+
+            # One more than asked, only to know if there is a next page.
+            found = await self.jobs.list_page(statuses=statuses, after=after, limit=limit + 1)
+            jobs = found[:limit]
+            documents = await self.documents.list_by_ids({job.document_id for job in jobs})
+            names = {document.document_id: document.original_file_name for document in documents}
+
+            # The names of the files may identify patients: the audit has only the ids.
+            await self.audit.record(
+                "JOBS_LISTED",
+                trace_id=context.trace_id,
+                actor=context.actor,
+                metadata={"status": details["status"], "jobIds": [job.job_id for job in jobs]},
+                created_at=self.clock.now(),
+            )
+            await self.operations.succeeded(
+                _LIST,
+                context,
+                outcome="queried",
+                message="Jobs listed",
+                details={**details, "count": len(jobs)},
+            )
+            return JobPage(
+                jobs=[JobListItem.of(job).evolve(file_name=names.get(job.document_id)) for job in jobs],
+                next_cursor=jobs[-1].job_id if len(found) > limit else None,
+            )
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,15 +2,18 @@
 
 import { changeRole, currentRole } from "./api.js";
 import { h, notice } from "./dom.js";
+import { historyView } from "./history.js";
 import { jobView } from "./job.js";
 import { submitView } from "./submit.js";
 
 // After the #, so the API does not need a route for each view.
 const ROUTES = [
   [/^\/$/, submitView],
+  [/^\/historico$/, historyView],
   [/^\/jobs\/([^/]+)$/, jobView],
 ];
 
+const links = [...document.querySelectorAll("nav a")];
 const main = document.getElementById("view");
 const roleSelect = document.getElementById("role");
 let leaving = new AbortController();
@@ -40,10 +43,15 @@ async function show(firstTime = false) {
   leaving.abort();
   leaving = new AbortController();
   const { signal } = leaving;
-  const [view, params] = findView(location.hash.slice(1) || "/");
+  const [path, query = ""] = (location.hash.slice(1) || "/").split("?");
+  const [view, params] = findView(path);
+  for (const link of links) {
+    if (link.hash === `#${path}`) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
   const root = h("div", { class: "view" });
   main.replaceChildren(root);
-  const finished = view({ root, signal }, ...params);
+  const finished = view({ root, signal, query: new URLSearchParams(query) }, ...params);
   const title = root.querySelector("h1");
   document.title = title ? `${title.textContent} · Document Parser` : "Document Parser";
   if (!firstTime) {

@@ -79,8 +79,9 @@ class MongoCollection:
     async def find_one(self, query: Mapping[str, Any], sort: Sort | None = None) -> Document | None:
         return await (await self.raw()).find_one(query, sort=sort, session=self.session)
 
-    async def find(self, query: Mapping[str, Any], sort: Sort) -> list[Document]:
-        cursor = (await self.raw()).find(query, session=self.session).sort(sort)
+    async def find(self, query: Mapping[str, Any], sort: Sort, limit: int = 0) -> list[Document]:
+        """A limit of 0 brings everything."""
+        cursor = (await self.raw()).find(query, session=self.session).sort(sort).limit(limit)
         return await cursor.to_list()
 
     async def upsert(self, key: Mapping[str, Any], document: Document) -> None:

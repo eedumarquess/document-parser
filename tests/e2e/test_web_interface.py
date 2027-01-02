@@ -79,8 +79,9 @@ def test_every_code_of_the_contract_has_a_translation() -> None:
     assert table("JOB_STATUS") == set(JobStatus) - INTERNAL_STATUSES
 
 
-def test_every_translated_error_still_exists_in_the_code() -> None:
+@pytest.mark.parametrize("name", ["ERRORS", "FAILURES"])
+def test_every_translated_error_still_exists_in_the_code(name: str) -> None:
     source = "\n".join(path.read_text(encoding="utf-8") for path in SOURCE.rglob("*.py"))
-    errors = table("ERRORS")
+    errors = table(name)
     assert errors
     assert [message for message in sorted(errors) if f'"{message}"' not in source] == []

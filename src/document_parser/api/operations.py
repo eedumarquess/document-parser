@@ -10,6 +10,7 @@ from ..kernel.errors import error_message
 from ..kernel.observability import LoggingPort, LogLevel, LogRecord, Observability, elapsed_ms
 from ..kernel.records import AuditActor, Metadata
 from ..kernel.redaction import mask_text, redact
+from ..kernel.serialization import without_none
 from ..processing.ports import Clock
 
 
@@ -79,13 +80,16 @@ class OperationRecorder:
         *,
         outcome: str,
         message: str,
-        job_id: str,
-        document_id: str,
+        job_id: str | None = None,
+        document_id: str | None = None,
         attempt_id: str | None = None,
         details: Metadata | None = None,
     ) -> None:
-        """`outcome` is the suffix of the counter: accepted, reused_result or queried."""
-        identity = {"jobId": job_id, "documentId": document_id}
+        """`outcome` is the suffix of the counter: accepted, reused_result or queried.
+
+        A query about many jobs has no id.
+        """
+        identity = without_none({"jobId": job_id, "documentId": document_id})
         await self._log("info", operation, context, message, {**identity, **(details or {})})
         attempt = {} if attempt_id is None else {"attemptId": attempt_id}
         await self.observability.metrics.increment(

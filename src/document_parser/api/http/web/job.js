@@ -3,7 +3,9 @@
 import { getJob, getResult } from "./api.js";
 import { copyButton, h, notice, spinner } from "./dom.js";
 import { errorNotice, retryButton } from "./errors.js";
+import { failureSection } from "./failure.js";
 import { formatDateTime, JOB_STATUS, translate } from "./messages.js";
+import { reprocessForm } from "./repeat.js";
 import { resultSection } from "./result.js";
 
 // Every status check is audited: they start at 2 s and get farther apart.
@@ -24,9 +26,8 @@ export function jobView({ root, signal }, jobId) {
   const summary = h("p", { class: "fine" });
   const reading = h("div", { role: "status" });
   const trouble = h("div", {});
-  const body = h("div", {});
+  const body = h("div", { class: "result" });
   root.append(
-    h("p", {}, h("a", { href: "#/" }, "← Enviar outro documento")),
     h("h1", { tabindex: "-1" }, fileNames.get(jobId) ?? "Leitura"),
     h("p", { class: "job-id" }, "Código: ", h("code", {}, jobId), copyButton("Copiar código", jobId)),
     summary,
@@ -55,17 +56,40 @@ export function jobView({ root, signal }, jobId) {
     );
   }
 
+  function openRepeated(job) {
+    if (fileNames.has(jobId)) rememberFileName(job.jobId, fileNames.get(jobId));
+    location.hash = `#/jobs/${encodeURIComponent(job.jobId)}`;
+  }
+
+  function repeatSection() {
+    return h(
+      "section",
+      { class: "panel", "aria-label": "Repetir e investigar" },
+      reprocessForm(jobId, signal, openRepeated),
+      h(
+        "p",
+        {},
+        h("a", { href: `/ops/jobs/${encodeURIComponent(jobId)}`, target: "_blank", rel: "noopener" }, "Abrir o painel técnico"),
+        " (em inglês, com tudo o que aconteceu com este documento).",
+      ),
+    );
+  }
+
   async function load() {
     trouble.replaceChildren();
     body.replaceChildren();
     try {
       const job = await follow(jobId, signal, showStatus, showTrouble);
       if (job.status === "FAILED") {
-        body.replaceChildren(failure(jobId));
+        body.append(failureSection(jobId, signal, openRepeated), repeatSection());
         return;
       }
       if (job.reusedResult) body.append(reused());
-      body.append(resultSection(await getResult(jobId, signal), signal));
+      try {
+        body.append(resultSection(await getResult(jobId, signal), signal));
+      } finally {
+        if (!signal.aborted) body.append(repeatSection());
+      }
     } catch (error) {
       if (signal.aborted) return;
       if (error.status === undefined) throw error; // a defect of this page, not an answer of the API
@@ -151,18 +175,5 @@ function reused() {
   return notice(
     "info",
     h("p", {}, "Este arquivo já tinha sido lido, e o resultado guardado foi reaproveitado. Para uma leitura nova, envie com “Ler de novo” marcado."),
-  );
-}
-
-function failure(jobId) {
-  return notice(
-    "error",
-    h("p", {}, "O documento não pôde ser lido, e não há resultado."),
-    h(
-      "p",
-      {},
-      h("a", { href: `/ops/jobs/${encodeURIComponent(jobId)}`, target: "_blank", rel: "noopener" }, "Ver o motivo no painel técnico"),
-      " (em inglês, no quadro Summary, em Error).",
-    ),
   );
 }

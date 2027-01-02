@@ -22,6 +22,11 @@ export function notice(kind, ...children) {
   );
 }
 
+/** style: a class with the color. The icon and the text say the same thing. */
+export function tag(style, icon, text) {
+  return h("span", { class: `tag ${style}` }, h("span", { "aria-hidden": "true" }, icon), text);
+}
+
 export function spinner() {
   return h("span", { class: "spinner", "aria-hidden": "true" });
 }

@@ -22,10 +22,15 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, read, { signal, ...options } = {}) {
+async function request(path, read, { signal, headers, ...options } = {}) {
   let response;
   try {
-    response = await fetch(path, { ...options, signal, cache: "no-store", headers: { "x-role": currentRole() } });
+    response = await fetch(path, {
+      ...options,
+      signal,
+      cache: "no-store",
+      headers: { ...headers, "x-role": currentRole() },
+    });
     if (response.ok) return await read(response);
   } catch (error) {
     if (error.name === "AbortError") throw error;
@@ -47,7 +52,23 @@ export function submitDocument({ file, templateId, forceReprocess }, signal) {
   return request("/v1/parsing/jobs", json, { method: "POST", body, signal });
 }
 
+function postReason(path, reason, signal) {
+  const headers = { "content-type": "application/json" };
+  return request(path, json, { method: "POST", headers, body: JSON.stringify({ reason }), signal });
+}
+
+/** One page, newest first. No statuses means all of them. */
+export function getJobs({ statuses, cursor }, signal) {
+  const query = new URLSearchParams(statuses.map((status) => ["status", status]));
+  if (cursor) query.set("cursor", cursor);
+  return request(`/v1/parsing/jobs?${query}`, json, { signal });
+}
+
 export const getJob = (jobId, signal) => request(jobPath(jobId), json, { signal });
 export const getResult = (jobId, signal) => request(`${jobPath(jobId)}/result`, json, { signal });
+export const getContext = (jobId, signal) => request(`/v1/ops/jobs/${encodeURIComponent(jobId)}/context`, json, { signal });
+export const reprocess = (jobId, reason, signal) => postReason(`${jobPath(jobId)}/reprocess`, reason, signal);
+export const replay = (dlqEventId, reason, signal) =>
+  postReason(`/v1/parsing/dead-letters/${encodeURIComponent(dlqEventId)}/replay`, reason, signal);
 export const getCrop = (cropUrl, signal) => request(cropUrl, (response) => response.blob(), { signal });
 export const getActiveTemplates = (signal) => request("/v1/templates?status=ACTIVE", json, { signal });
