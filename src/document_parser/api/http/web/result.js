@@ -232,17 +232,21 @@ function recognizedTemplate(match) {
       h("p", {}, match.reason ? translate(MATCH_REASONS, match.reason) : "Os campos não foram separados."),
     );
   }
-  const fields = match.fields ?? [];
-  const found = fields.filter((field) => field.status === "FOUND" && !field.handwritten);
-  const check = fields.filter((field) => !found.includes(field));
   return h(
     "section",
     { class: "panel" },
     h("h2", {}, "Campos encontrados no texto"),
     h("p", { class: "fine" }, `O sistema reconheceu o template ${match.templateName}, versão ${match.templateVersion}. Confira se é o certo.`),
-    missingRequired(match),
-    h("ul", { class: "rows" }, [...check, ...found].map(recognizedField)),
+    recognizedFields(match),
   );
+}
+
+/** What needs checking comes first. */
+export function recognizedFields(match) {
+  const fields = match.fields ?? [];
+  const found = fields.filter((field) => field.status === "FOUND" && !field.handwritten);
+  const check = fields.filter((field) => !found.includes(field));
+  return [missingRequired(match), h("ul", { class: "rows" }, [...check, ...found].map(recognizedField))];
 }
 
 function recognizedField(field) {

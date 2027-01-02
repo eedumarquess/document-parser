@@ -9,8 +9,8 @@ export function errorNotice(error, ...extra) {
     "error",
     h("p", {}, text),
     original && h("p", { class: "fine" }, `Mensagem original: ${original}`),
-    error.traceId && h("p", { class: "fine" }, "Código para investigar (x-trace-id): ", h("code", {}, error.traceId)),
     ...extra,
+    error.traceId && h("p", { class: "fine" }, "Código para investigar (x-trace-id): ", h("code", {}, error.traceId)),
   );
 }
 
