@@ -16,7 +16,7 @@ Só com Docker:
 docker compose up --build
 ```
 
-Depois envie o PDF de exemplo (precisa do [uv](https://docs.astral.sh/uv/)):
+Depois abra `http://localhost:3000` e envie um documento, como [docs/manual/ficha-exemplo.pdf](docs/manual/ficha-exemplo.pdf). Pelo terminal (precisa do [uv](https://docs.astral.sh/uv/)):
 
 ```bash
 uv run python scripts/smoke.py
@@ -25,6 +25,7 @@ uv run python scripts/smoke.py caminho/arquivo.pdf
 
 | O quê | Onde |
 | --- | --- |
+| Interface web | `http://localhost:3000` |
 | Swagger UI | `http://localhost:3000/docs` |
 | OpenAPI | `http://localhost:3000/docs-json` |
 | Health | `http://localhost:3000/health` |
@@ -83,7 +84,7 @@ src/document_parser/
   processing/      job, tentativa, resultado, retry, chave de compatibilidade e portas
   templates/       templates versionados, classificação, campos, perguntas e placar
   infrastructure/  MongoDB, RabbitMQ, MinIO, Poppler, Tesseract, imagens e versões em memória
-  api/             casos de uso da API; as rotas ficam em api/http
+  api/             casos de uso da API; as rotas ficam em api/http, e a interface web em api/http/web
   worker/          consumo da fila, extração (extraction/), leitura com template (reading/) e LLM (llm/)
   measurement/     comando que compara a leitura com um gabarito
   drawing/         comando que desenha os pontos de um template sobre a página
@@ -120,6 +121,12 @@ Um template diz quais campos separar do texto. Há dois jeitos de usar:
   - `required`: um documento sem template falha e vai para as dead letters. Depois de cadastrar o template, faça o replay.
 
 Detalhes em [docs/ddd/05-template-management.md](docs/ddd/05-template-management.md).
+
+### Interface web
+
+Envia documentos, acompanha a leitura e mostra o que precisa ser conferido. São arquivos HTML, CSS e JavaScript em `api/http/web`, servidos pela própria API em `/` e `/static`, sem Node, sem build e sem nada de fora. Uso no [manual](docs/manual-do-usuario.md#enviar-um-documento).
+
+![Resultado com o placar, os obrigatórios sem resposta e a primeira dúvida](docs/manual/resultado.png)
 
 ## Configuração
 

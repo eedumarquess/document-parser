@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Document Parser</title>
+    <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/app.css" />
+    <script type="module" src="/static/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#/"><img src="/static/icon.svg" alt="" width="28" height="28" />Document Parser</a>
+      <div class="role">
+        <label for="role">Papel</label>
+        <select id="role" aria-describedby="role-hint" autocomplete="off">
+          <option value="OWNER">Dono: faz tudo</option>
+          <option value="OPERATOR">Operador: só lê</option>
+        </select>
+        <small id="role-hint">Não é senha: qualquer pessoa pode trocar.</small>
+      </div>
+    </header>
+    <main id="view">
+      <noscript><p>Esta página precisa de JavaScript para funcionar.</p></noscript>
+    </main>
+  </body>
+</html>
