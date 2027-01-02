@@ -3,7 +3,7 @@
 from collections.abc import Awaitable, Callable, Collection, Sequence
 from datetime import datetime, timedelta
 
-from ..kernel.constants import AttemptStatus, JobStatus, OutboxStatus
+from ..kernel.constants import FINISHED_JOB_STATUSES, AttemptStatus, JobStatus, OutboxStatus
 from ..kernel.observability import TelemetryEvent
 from ..kernel.records import AuditEventRecord, OutboxRecord
 from ..processing.models import (
@@ -31,6 +31,21 @@ class InMemoryDocumentRepository:
 
     async def save(self, document: DocumentRecord) -> None:
         self._documents[document.document_id] = document
+
+    async def replace_if_revision(self, document: DocumentRecord, revision: int) -> bool:
+        stored = self._documents.get(document.document_id)
+        if stored is None or stored.revision != revision:
+            return False
+        self._documents[document.document_id] = document
+        return True
+
+    async def list_due_for_deletion(self, now: datetime) -> list[DocumentRecord]:
+        return [
+            document
+            for document in self._documents.values()
+            if (document.original_deleted_at is None and document.retention_until <= now)
+            or (document.original_deleted_at is not None and document.storage_reference is not None)
+        ]
 
 
 class InMemoryJobRepository:
@@ -65,6 +80,12 @@ class InMemoryJobRepository:
 
     async def list_all(self) -> list[JobRecord]:
         return list(self._jobs.values())
+
+    async def has_unfinished(self, document_id: str) -> bool:
+        return any(
+            job.document_id == document_id and job.status not in FINISHED_JOB_STATUSES
+            for job in self._jobs.values()
+        )
 
 
 class InMemoryAttemptRepository:

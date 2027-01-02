@@ -1,6 +1,7 @@
 """In-memory storage and queue."""
 
 from collections.abc import Awaitable, Callable
+from uuid import uuid4
 
 from ..kernel.errors import NotFoundError
 from ..kernel.records import JobRequestedMessage
@@ -11,10 +12,8 @@ class InMemoryBinaryStorage:
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
 
-    async def store_original(
-        self, *, document_id: str, mime_type: str, original_name: str, content: bytes
-    ) -> StorageReference:
-        object_key = f"original/{document_id}/{original_name}"
+    async def store_original(self, *, document_id: str, mime_type: str, content: bytes) -> StorageReference:
+        object_key = f"original/{document_id}/{uuid4()}"
         self.objects[object_key] = bytes(content)
         return StorageReference(bucket="documents", object_key=object_key)
 

@@ -71,6 +71,8 @@ export const ERRORS = {
   "Template has no published version": "O template não tem versão publicada. Publique uma, ou envie o documento com outro.",
   "Invalid job list cursor": "A lista mudou. Atualize para ver do começo.",
   "Only OWNER can request reprocessing": "O papel Operador só lê. Para repetir a leitura, troque o papel para Dono.",
+  "Original document is no longer available": "O arquivo original já foi apagado, porque o prazo de guarda venceu. Envie o documento de novo.",
+  "Document changed during the request, try again": "O documento mudou durante o pedido. Tente de novo.",
   "Reprocess reason is required": "Escreva o motivo.",
   "Replay reason is required": "Escreva o motivo.",
   "Dead letter event not found": "Esta falha não está mais guardada. Use “Ler de novo”.",

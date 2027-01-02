@@ -32,6 +32,9 @@ class JobStatus(StrEnum):
     FAILED = "FAILED"
 
 
+FINISHED_JOB_STATUSES = (JobStatus.PARTIAL, JobStatus.COMPLETED, JobStatus.FAILED)
+
+
 class AttemptStatus(StrEnum):
     PENDING = "PENDING"
     QUEUED = "QUEUED"

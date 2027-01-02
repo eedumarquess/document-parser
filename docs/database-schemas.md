@@ -9,19 +9,21 @@ Modelagem logica inicial para implementacao futura em MongoDB. Os nomes abaixo r
 | `_id` | `ObjectId` | Sim | Identificador interno do documento |
 | `documentId` | `string` | Sim | ID publico do documento |
 | `hash` | `string` | Sim | Hash SHA-256 do binario original |
-| `originalFileName` | `string` | Sim | Nome original do arquivo enviado |
+| `originalFileName` | `string` | Nao | Nome original do arquivo enviado. Removido junto com o original |
 | `mimeType` | `string` | Sim | MIME validado na ingestao |
 | `fileSizeBytes` | `number` | Sim | Tamanho bruto do arquivo |
 | `pageCount` | `number` | Sim | Quantidade de paginas identificada |
 | `sourceType` | `string` | Sim | Origem do documento, ex.: `MULTIPART` |
-| `storageBucket` | `string` | Sim | Bucket privado no storage |
-| `storageObjectKey` | `string` | Sim | Chave do objeto original |
+| `storageBucket` | `string` | Nao | Bucket privado no storage. Removido depois que o arquivo e apagado |
+| `storageObjectKey` | `string` | Nao | Chave do objeto original. Removida junto com o bucket |
 | `storageVersionId` | `string` | Nao | Versao do objeto no storage |
-| `retentionUntil` | `date` | Sim | Data limite de retencao |
+| `retentionUntil` | `date` | Sim | Prazo do original. Um novo envio do arquivo recomeca a contagem |
+| `originalDeletedAt` | `date` | Nao | Quando o original passou do prazo e foi marcado para exclusao |
+| `revision` | `number` | Nao | Muda a cada escrita. Sem o campo, vale 0 |
 | `createdAt` | `date` | Sim | Data de criacao |
 | `updatedAt` | `date` | Sim | Data de atualizacao |
 
-Indices sugeridos: `documentId` unico, `hash`, `createdAt`.
+Indices sugeridos: `documentId` unico, `hash`, `createdAt`, `originalDeletedAt + retentionUntil`. Sem TTL: o registro fica, e so o worker apaga o arquivo.
 
 ## `processing_jobs`
 

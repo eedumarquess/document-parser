@@ -94,6 +94,15 @@ Todo dia às 03:30 (`BACKUP_TIME`). Se falhar, tenta de novo a cada 30 minutos. 
 
 Um documento enviado no instante do backup pode ficar incompleto nele. Se isso acontecer, envie-o de novo.
 
+## Prazo dos documentos originais
+
+O worker apaga cada original 30 dias depois do último envio. O resultado continua disponível até completar 90 dias.
+
+- **Guarde o documento oficial em outro lugar.** Prontuário tem prazo legal de guarda próprio, bem maior que 30 dias, e este sistema não deve ser a única cópia.
+- **Nos backups, uma cópia ainda vive por até cerca de 4 semanas** depois que o arquivo é apagado.
+- **Restaurar um backup traz de volta originais já vencidos**, até a próxima limpeza, que roda quando o worker inicia e a cada hora.
+- **Ao atualizar de uma versão que não apagava**, os originais vencidos são apagados assim que o worker sobe.
+
 ## Restaurar
 
 **Em um servidor novo:** faça os passos 1 e 2 da instalação, com a **mesma** `RESTIC_PASSWORD` e o mesmo `RESTIC_REPOSITORY`. As outras senhas podem ser novas. Antes de ligar:
@@ -119,6 +128,6 @@ Teste uma restauração de vez em quando, em outra máquina. Backup que nunca fo
 ## Limites
 
 - **Uma máquina só:** se a VPS cair, o sistema fica fora até ela voltar ou até você restaurar em outra.
-- **Dados de pacientes reais:** os originais não são apagados sozinhos, e o backup guarda cópias por até 4 semanas depois de um arquivo ser apagado. Resolva isso, e o acesso sem login, antes de usar dados reais.
+- **Dados de pacientes reais:** resolva o acesso sem login antes de usar dados reais. Veja também o prazo dos originais, abaixo.
 - **Trocar uma senha:** mudar o `.env` depois do primeiro início não muda a senha que já está no MongoDB e no RabbitMQ.
 - **Modelos no Ollama:** não estão incluídos. Uma VPS comum não tem placa de vídeo.

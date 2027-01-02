@@ -10,7 +10,7 @@ from document_parser.kernel.constants import JobStatus, OutboxStatus
 from document_parser.kernel.errors import ConflictError, NotFoundError
 from document_parser.kernel.observability import TelemetryLogEvent, TelemetryMetricEvent, TelemetrySpanEvent
 from document_parser.kernel.records import AuditEventRecord, JobMessageBase, OutboxRecord
-from document_parser.processing.models import ArtifactRecord, DeadLetterRecord, JobRecord
+from document_parser.processing.models import ArtifactRecord, DeadLetterRecord, DocumentRecord, JobRecord
 from document_parser.processing.outbox import PublicationFinalization, build_outbox_record
 
 from ..real_infra import mongo_client
@@ -58,6 +58,42 @@ async def test_jobs_and_attempts_are_replaced_by_id(deps: Dependencies) -> None:
     second = build_attempt(attempt_id="attempt-2", attempt_number=2)
     await deps.attempts.save(second)
     assert await deps.attempts.list_by_job_id("job-1") == [attempt, second]
+
+
+async def test_a_document_is_replaced_only_at_the_expected_revision(deps: Dependencies) -> None:
+    document = build_document()
+    await deps.documents.save(document)
+    renewed = document.evolve(revision=1, retention_until=NOW + timedelta(days=60))
+    assert await deps.documents.replace_if_revision(renewed, 0)
+    assert not await deps.documents.replace_if_revision(document.evolve(revision=5), 0)
+    assert await deps.documents.find_by_id("doc-1") == renewed
+
+
+async def test_documents_due_for_deletion(deps: Dependencies) -> None:
+    def document(number: int, **changes: Any) -> DocumentRecord:
+        return build_document(document_id=f"doc-{number}", hash=f"sha256:{number}", **changes)
+
+    expired = document(1, retention_until=NOW)
+    current = document(2, retention_until=NOW + timedelta(seconds=1))
+    unfinished = document(3, original_deleted_at=NOW, original_file_name=None)
+    forgotten = document(4, original_deleted_at=NOW, original_file_name=None, storage_reference=None)
+    for each in (expired, current, unfinished, forgotten):
+        await deps.documents.save(each)
+
+    due = await deps.documents.list_due_for_deletion(NOW)
+    assert sorted(due, key=lambda item: item.document_id) == [expired, unfinished]
+    assert await deps.documents.find_by_id("doc-4") == forgotten
+
+
+async def test_unfinished_jobs_of_a_document(deps: Dependencies) -> None:
+    job = queued_job()
+    for status in (JobStatus.COMPLETED, JobStatus.PARTIAL, JobStatus.FAILED):
+        await deps.jobs.save(job.evolve(status=status))
+        assert not await deps.jobs.has_unfinished("doc-1")
+    for status in (JobStatus.PUBLISH_PENDING, JobStatus.QUEUED, JobStatus.PROCESSING):
+        await deps.jobs.save(job.evolve(status=status))
+        assert await deps.jobs.has_unfinished("doc-1")
+    assert not await deps.jobs.has_unfinished("doc-2")
 
 
 async def test_documents_by_ids_ignore_the_missing_ones(deps: Dependencies) -> None:
@@ -327,7 +363,7 @@ async def test_templates_use_unique_names_and_optimistic_concurrency(deps: Depen
 async def test_original_binaries(deps: Dependencies) -> None:
     content = bytes(range(256))
     reference = await deps.storage.store_original(
-        document_id="doc-1", mime_type="application/pdf", original_name="ficha clínica.pdf", content=content
+        document_id="doc-1", mime_type="application/pdf", content=content
     )
     assert await deps.storage.read(reference) == content
     await deps.storage.delete(reference)

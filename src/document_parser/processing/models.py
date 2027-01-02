@@ -23,13 +23,19 @@ class StorageReference(Record):
 class DocumentRecord(Record):
     document_id: str
     hash: str
-    original_file_name: str
+    original_file_name: str | None = None
+    """Removed with the original: it may carry the name of a person."""
     mime_type: str
     file_size_bytes: int
     page_count: int
     source_type: Literal["MULTIPART"] = "MULTIPART"
-    storage_reference: StorageReference
+    storage_reference: StorageReference | None = None
+    """None once the file is gone from the storage."""
     retention_until: datetime
+    """Deadline of the original. The record itself stays."""
+    original_deleted_at: datetime | None = None
+    revision: int = 0
+    """Changes on every write after the first, so that the cleanup never decides over a stale record."""
     created_at: datetime
     updated_at: datetime
 
