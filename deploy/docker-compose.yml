@@ -1,0 +1,207 @@
+# Production on one server. No port is published: the API is only reachable through Tailscale.
+# How to install, update and restore: docs/producao.md
+
+name: document-parser-prod
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-app: &app
+  <<: *service
+  build: ..
+  cap_drop: [ALL]
+  environment: &app-environment
+    DOCUMENT_PARSER_RUNTIME_MODE: real
+    MONGODB_URI: mongodb://document-parser:${MONGO_APP_PASSWORD:?preencha deploy/.env}@mongodb:27017/document-parser?directConnection=true
+    RABBITMQ_URL: amqp://document-parser:${RABBITMQ_PASSWORD:?preencha deploy/.env}@rabbitmq:5672
+    RABBITMQ_QUEUE_PROCESSING_REQUESTED: document-processing.requested
+    MINIO_ENDPOINT: minio
+    MINIO_PORT: "9000"
+    MINIO_USE_SSL: "false"
+    MINIO_ACCESS_KEY: document-parser
+    MINIO_SECRET_KEY: ${MINIO_PASSWORD:?preencha deploy/.env}
+    MINIO_BUCKET_ORIGINALS: &bucket document-parser-originals
+    TEMPLATE_CLASSIFICATION_MODE: ${TEMPLATE_CLASSIFICATION_MODE:-disabled}
+  depends_on:
+    mongodb: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+    minio: { condition: service_healthy }
+
+x-backup: &backup
+  <<: *service
+  build: backup
+  environment:
+    TZ: ${TZ:-America/Sao_Paulo}
+    BACKUP_TIME: ${BACKUP_TIME:-03:30}
+    BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+    BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
+    MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?preencha deploy/.env}
+    MINIO_BUCKET_ORIGINALS: *bucket
+    RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:?preencha deploy/.env}
+    RESTIC_PASSWORD: ${RESTIC_PASSWORD:?preencha deploy/.env}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+  networks: [data, internet]
+  mem_limit: 1g
+
+services:
+  api:
+    <<: *app
+    command: ["document_parser.api"]
+    networks: [data, internet]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:3000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+
+  worker:
+    <<: *app
+    command: ["document_parser.worker"]
+    environment:
+      <<: *app-environment
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      HUGGINGFACE_API_KEY: ${HUGGINGFACE_API_KEY:-}
+      HUGGINGFACE_MODEL: ${HUGGINGFACE_MODEL:-}
+    networks: [data, internet]
+    mem_limit: 2g
+    stop_grace_period: 1m  # a document takes about 30 seconds
+
+  # Shares the network of the API, so it reaches it at 127.0.0.1 and nothing else has to listen.
+  tailscale:
+    <<: *service
+    image: tailscale/tailscale:v1.106.6
+    network_mode: service:api
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?preencha deploy/.env}
+      TS_AUTH_ONCE: "true"  # the key is only needed the first time
+      TS_HOSTNAME: ${TS_HOSTNAME:-document-parser}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    volumes:
+      - tailscale:/var/lib/tailscale
+      - ./tailscale:/config:ro
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "tailscale status --peers=false >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+
+  mongodb:
+    <<: *service
+    image: mongo:7.0
+    # Authentication in a replica set requires a key shared by its members. There is only one member, so a
+    # new key at each start is enough.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -e
+        head -c 700 /dev/urandom | base64 -w 0 > /tmp/keyfile
+        chmod 400 /tmp/keyfile
+        chown mongodb:mongodb /tmp/keyfile
+        exec docker-entrypoint.sh mongod --bind_ip_all --replSet rs0 --keyFile /tmp/keyfile
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?preencha deploy/.env}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?preencha deploy/.env}
+    volumes:
+      - mongodb:/data/db
+      - ./mongodb:/docker-entrypoint-initdb.d:ro
+    networks: [data]
+    ulimits:
+      nofile: 64000
+    mem_limit: 1g
+    healthcheck:
+      # Transactions need a replica set: the first check creates it.
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet -u root -p "$$MONGO_INITDB_ROOT_PASSWORD" --eval "
+          try { rs.status() } catch { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }) }
+          quit(db.hello().isWritablePrimary ? 0 : 1)"
+      interval: 10s
+      timeout: 10s
+      retries: 18
+
+  rabbitmq:
+    <<: *service
+    image: rabbitmq:3.13
+    hostname: rabbitmq  # the data is stored under this name: a random one would lose the queue
+    environment:
+      RABBITMQ_DEFAULT_USER: document-parser
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?preencha deploy/.env}
+    volumes:
+      - rabbitmq:/var/lib/rabbitmq
+    networks: [data]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+
+  minio:
+    <<: *service
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: document-parser
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?preencha deploy/.env}
+      MINIO_BROWSER: "off"
+    volumes:
+      - minio:/data
+    networks: [data]
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # Once a day. Unhealthy when the last good backup is more than 26 hours old.
+  backup:
+    <<: *backup
+    command: ["schedule"]
+    volumes:
+      - minio:/minio:ro
+      - backup:/state
+    depends_on:
+      mongodb: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "backup", "healthy"]
+      interval: 1m
+      timeout: 10s
+
+  # Only on demand: docker compose run --rm restore
+  restore:
+    <<: *backup
+    profiles: [restore]
+    restart: "no"
+    command: ["restore"]
+    volumes:
+      - minio:/minio
+      - backup:/state
+    depends_on:
+      mongodb: { condition: service_healthy }
+
+networks:
+  data:
+    internal: true  # the database, the queue and the storage have no way out to the internet
+  internet:
+
+volumes:
+  mongodb:
+  rabbitmq:
+  minio:
+  tailscale:
+  backup:

@@ -53,7 +53,7 @@ Indices sugeridos: `documentId` unico, `hash`, `createdAt`.
 | `createdAt` | `date` | Sim | Data de criacao |
 | `updatedAt` | `date` | Sim | Data de atualizacao |
 
-Indices sugeridos: `jobId` unico, `documentId`, `status`, `requestedMode`, `pipelineVersion`, `acceptedAt`.
+Indices: `jobId` unico, `documentId`, `requestedMode`, `pipelineVersion`, `acceptedAt` + `jobId` e `status` + `acceptedAt` + `jobId`. Os dois ultimos, em ordem decrescente, servem a lista paginada de jobs.
 
 ## `job_attempts`
 

@@ -44,6 +44,10 @@ class DocumentRepository(Protocol):
 
     async def find_by_id(self, document_id: str) -> DocumentRecord | None: ...
 
+    async def list_by_ids(self, document_ids: Collection[str]) -> list[DocumentRecord]:
+        """In any order, without the ones that do not exist."""
+        ...
+
     async def save(self, document: DocumentRecord) -> None: ...
 
 
@@ -54,6 +58,12 @@ class JobRepository(Protocol):
 
     async def update_if_status(self, job: JobRecord, current: Collection[JobStatus]) -> bool:
         """Replaces the job only if the stored status is one of `current`."""
+        ...
+
+    async def list_page(
+        self, *, statuses: Collection[JobStatus], after: JobRecord | None, limit: int
+    ) -> list[JobRecord]:
+        """Newest first. No statuses means all of them; `after` is the last job of the previous page."""
         ...
 
     async def list_all(self) -> list[JobRecord]: ...

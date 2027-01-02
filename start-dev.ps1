@@ -28,5 +28,5 @@ foreach ($service in 'api', 'worker') {
   Start-Process powershell.exe -WorkingDirectory $PSScriptRoot -ArgumentList '-NoExit', '-Command', $command
 }
 
-Write-Host '[start-dev] API: http://localhost:3000/docs'
+Write-Host '[start-dev] Interface: http://localhost:3000 | API: http://localhost:3000/docs'
 Write-Host '[start-dev] RabbitMQ: http://localhost:15672 | MinIO: http://localhost:9001'

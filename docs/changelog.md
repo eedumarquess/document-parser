@@ -4,6 +4,52 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-02] - Interface web: historico e falhas
+
+### Added
+
+- `GET /v1/parsing/jobs`: lista os jobs do mais novo para o mais antigo, com o nome do arquivo, filtro por `status` (pode repetir) e paginas de ate 100 (`limit`, padrao 20). `OWNER` e `OPERATOR` podem ler. Cada pagina gera `JOBS_LISTED` na auditoria, com quem leu e os jobs mostrados.
+- Tela de historico (`/#/historico`), com filtro por situacao. Uso: [manual](manual-do-usuario.md#enviar-um-documento).
+- Na leitura que falhou, o motivo em portugues e "Repetir esta falha" (uma vez por falha). Em toda leitura terminada, "Ler de novo" e o endereco do painel tecnico.
+
+### Technical Notes
+
+- O cursor e o `jobId` do ultimo item, e a ordem e `acceptedAt` + `jobId`. Jobs novos nao repetem nem pulam itens na pagina seguinte. A ordem nunca muda, mesmo que o status mude entre duas paginas.
+- Indices novos em `processing_jobs`: `acceptedAt` + `jobId` e `status` + `acceptedAt` + `jobId`, criados no primeiro uso. Os antigos, `acceptedAt` e `status`, continuam em bancos que ja existem: nao atrapalham e podem ser apagados a mao.
+- O mesmo conteudo e guardado uma vez so, entao `fileName` e o nome do primeiro envio.
+- O nome do arquivo pode ter o nome do paciente: nao vai para log nem auditoria. `jobIds` entrou na lista de chaves que a auditoria guarda sem redigir.
+- O motivo da falha vem do contexto operacional, que e auditado: a tela so pede quando a pessoa clica.
+
+## [2027-01-02] - Interface web: enviar e conferir
+
+### Added
+
+- Interface web em `/`, servida pela API: envia o documento (com template e "Ler de novo"), acompanha a leitura em um endereco por job (`/#/jobs/{jobId}`) e mostra o resultado. Uso: [manual](manual-do-usuario.md#enviar-um-documento).
+- Com template, o resultado comeca pelo placar, pelas duvidas e pelos nao lidos, com o motivo em portugues e a imagem sob demanda. Valor em duvida aparece como sugestao a conferir, e "Em branco" e "Nao lido" ficam separados.
+- Seletor de papel (`OWNER` ou `OPERATOR`), enviado em `x-role`. Nao e seguranca: qualquer pessoa pode trocar.
+
+### Technical Notes
+
+- HTML, CSS e modulos ES em `api/http/web`, sem Node e sem build. Os arquivos entram no wheel e na imagem Docker junto com o pacote.
+- So `/` e `/static` sao novos. Uma montagem na raiz responderia pelas rotas da API, como o `405` de um metodo errado. O endereco de cada tela fica depois do `#`, sem rota no servidor.
+- A `Content-Security-Policy` so aceita a propria origem. Chamadas usam `cache: no-store`, e nada do que foi lido vai para o armazenamento do navegador. O nome do arquivo so fica na memoria da pagina, porque pode ter o nome do paciente.
+- Cada consulta de status e auditada: o intervalo comeca em 2 s, cresce ate 15 s e para no status final ou com a aba escondida. Contexto e imagens nunca sao pedidos sozinhos.
+- A confianca nao aparece nas duvidas: uma pergunta com duas marcas tem 100%, e a duvida pareceria certa.
+- Testes garantem que todo `PointReason`, `ExtractionWarning` e status tem traducao, e que as mensagens de erro traduzidas ainda existem no codigo.
+
+## [2027-01-02] - Producao com Tailscale e backup
+
+### Added
+
+- `deploy/docker-compose.yml`: producao em um servidor so. Nenhuma porta publicada, acesso so pelo Tailscale, servicos de dados em rede interna e com senha. Uso: [producao.md](producao.md).
+- Backup diario com restic, criptografado e fora do servidor, e o comando `restore`. Entram o banco e os originais. Ficam de fora a fila e os recortes das duvidas, que precisam sumir em 30 dias.
+
+### Technical Notes
+
+- A aplicacao entra no MongoDB com um usuario que so alcanca o proprio banco.
+- O dump nao usa `--oplog`: com ele, o `mongorestore` nao aceita restaurar so um banco, e traria de volta os usuarios e senhas do servidor antigo.
+- Testado no Docker do WSL, com restauracao em uma pilha vazia e com outras senhas. A entrada na rede Tailscale e o HTTPS nao foram testados, porque precisam de uma chave real.
+
 ## [2027-01-02] - Campos impressos por posicao
 
 ### Added

@@ -26,6 +26,9 @@ class InMemoryDocumentRepository:
     async def find_by_id(self, document_id: str) -> DocumentRecord | None:
         return self._documents.get(document_id)
 
+    async def list_by_ids(self, document_ids: Collection[str]) -> list[DocumentRecord]:
+        return [document for document in self._documents.values() if document.document_id in document_ids]
+
     async def save(self, document: DocumentRecord) -> None:
         self._documents[document.document_id] = document
 
@@ -46,6 +49,19 @@ class InMemoryJobRepository:
             return False
         self._jobs[job.job_id] = job
         return True
+
+    async def list_page(
+        self, *, statuses: Collection[JobStatus], after: JobRecord | None, limit: int
+    ) -> list[JobRecord]:
+        def position(job: JobRecord) -> tuple[datetime, str]:
+            return job.accepted_at, job.job_id
+
+        matching = [
+            job
+            for job in self._jobs.values()
+            if (not statuses or job.status in statuses) and (after is None or position(job) < position(after))
+        ]
+        return sorted(matching, key=position, reverse=True)[:limit]
 
     async def list_all(self) -> list[JobRecord]:
         return list(self._jobs.values())

@@ -14,6 +14,7 @@ from .operations_api import operations_router
 from .rendering import handle_application_error, handle_http_exception, handle_invalid_request, render_error
 from .request_context import TRACE_ID_HEADER
 from .templates_api import templates_router
+from .web_interface import add_web_interface
 
 _TAGS = ["Jobs", "Results", "Operations", "Dead Letters", "Templates", "System"]
 
@@ -63,4 +64,5 @@ def create_app(api: Api) -> FastAPI:
         app.include_router(dev_convenience_router(api.submit_and_wait))
     app.include_router(operations_router(api))
     app.include_router(templates_router(api))
+    add_web_interface(app)
     return app

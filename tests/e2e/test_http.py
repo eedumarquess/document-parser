@@ -125,6 +125,30 @@ class TestJobs:
         )
         assert forced.status_code == 202
 
+    async def test_list_of_jobs(self, server: Server) -> None:
+        first = await server.completed_job("primeiro")
+        second = await server.completed_job("segundo")
+        page = await server.http.get("/v1/parsing/jobs", params={"limit": 1}, headers=OPERATOR)
+        assert page.status_code == 200
+        body = page.json()
+        [item] = body["jobs"]
+        assert set(item) == JOB_FIELDS | {"fileName"}
+        assert item["fileName"] == "sample.pdf"
+        newest = item["jobId"]
+        rest = (await server.http.get("/v1/parsing/jobs", params={"cursor": body["nextCursor"]})).json()
+        assert {newest, rest["jobs"][0]["jobId"]} == {first["jobId"], second["jobId"]}
+        assert set(rest) == {"jobs"}
+
+        filtered = await server.http.get("/v1/parsing/jobs?status=FAILED&status=QUEUED")
+        assert filtered.json() == {"jobs": []}
+
+    @pytest.mark.parametrize("query", ["status=DONE", "limit=0", "limit=101", "limit=x", "cursor=job-404"])
+    async def test_invalid_list_of_jobs(self, server: Server, query: str) -> None:
+        response = await server.http.get(f"/v1/parsing/jobs?{query}")
+        assert (response.status_code, response.json()["errorCode"]) == (400, "VALIDATION_ERROR")
+        wrong_role = await server.http.get("/v1/parsing/jobs", headers={"x-role": "ADMIN"})
+        assert wrong_role.status_code == 400
+
     async def test_reprocess_keeps_the_original_history(self, server: Server) -> None:
         original = await server.completed_job()
         response = await server.http.post(

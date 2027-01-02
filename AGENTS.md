@@ -16,7 +16,7 @@ Modo padrao local: `memory`.
 - `processing`: ciclo de vida de `job/attempt/result`, retry, outbox, chave de compatibilidade e portas (`ports.py`).
 - `templates`: contexto Template Management (ADR 0001): templates versionados, classificacao por ancoras, campos por rotulo, perguntas e placar dos pontos.
 - `infrastructure`: adapters de `Mongo`, `RabbitMQ`, `MinIO`, `pdfinfo`, `pdftoppm` e `tesseract`, mais as versoes em memoria.
-- `api`: casos de uso da API; `api/http` so traduz HTTP.
+- `api`: casos de uso da API; `api/http` so traduz HTTP. `api/http/web` e a interface web (HTML, CSS e modulos ES, sem build), servida em `/` e `/static` por `web_interface.py`.
 - `measurement`: comando que compara a leitura com um gabarito, sem API, fila ou banco. Usa a leitura do worker (`build_template_reading`) e os limites de envio da API, e nenhum outro modulo o importa.
 - `drawing`: comando que desenha os pontos de um template sobre as paginas, sem API, fila ou banco. Usa as posicoes do worker (`open_sheets`), e nenhum outro modulo o importa.
 - `worker`: casos de uso do worker; `extraction` e a pipeline de OCR/fallback, `reading` a leitura com template escolhido e os motores, `llm` os provedores.
@@ -43,6 +43,8 @@ Modo padrao local: `memory`.
 - Motores implementam `ReadingEngine` (`worker/reading/engine.py`). Nomes e parametros aceitos ficam em `templates/engines.py` e sao validados ao salvar o template.
 - `examples/ficha-clinica.json` e o corpo pronto de `POST /v1/templates` para a ficha clinica. So pode ter o texto impresso do formulario, nunca dados de uma ficha preenchida.
 - Imagem de ponto (`POINT_CROP`, `worker/reading/crops.py`) mostra dado de saude e nao pode ser mascarada: so sai pela rota da API, que audita cada abertura. Nunca exponha bucket, chave ou conteudo em erro, log ou contexto operacional. Falha ao guardar nao derruba a leitura.
+- A lista de jobs pagina no repositorio (`JobRepository.list_page`) por cursor, na ordem `acceptedAt` + `jobId`. Nao use `list_all` em rota. O nome do arquivo pode identificar o paciente: nunca vai para log nem auditoria.
+- A interface web nao carrega nada de fora, nao guarda o que foi lido (localStorage, cache) e so poe texto no DOM como texto (`h()` em `dom.js`, nunca `innerHTML`). Ponto `DOUBTFUL` aparece como sugestao a conferir. Codigo novo em `PointReason` ou `ExtractionWarning` precisa de traducao em `messages.js` (ha teste).
 - Regra de template fica em `templates`; API e worker so ligam (`/v1/templates` e `templateId` na API, `TemplateReading` e `TemplateClassificationStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
 - `ProcessingResult` persistido e terminal so para `COMPLETED` ou `PARTIAL`.
 - `PDF` nao deve ser tratado como texto UTF-8. A API conta paginas com `pdfinfo`; o worker renderiza com `pdftoppm` e faz OCR com `tesseract`.

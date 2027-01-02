@@ -2,18 +2,21 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, Query, UploadFile
 from starlette.responses import Response
 
 from ...kernel.constants import DEFAULT_REQUESTED_MODE, JobStatus
 from ...kernel.errors import ValidationError
 from ...kernel.serialization import Record
 from ..bootstrap import Api
-from ..responses import POINT_CROP_PATH, JobResponse, ResultResponse, SubmitAndWaitResponse
+from ..responses import POINT_CROP_PATH, JobPage, JobResponse, ResultResponse, SubmitAndWaitResponse
 from ..submission import Submission, UploadedFile
 from ..submit_and_wait import SubmitDocumentAndWait
 from .rendering import JsonResponse
 from .request_context import Context
+
+_DEFAULT_PAGE_SIZE = 20
+_MAX_PAGE_SIZE = 100
 
 
 class ReasonRequest(Record):
@@ -73,6 +76,23 @@ def jobs_router(api: Api) -> APIRouter:
     )
     async def submit(context: Context, submission: SubmissionForm) -> JsonResponse:
         return _job_response(await api.submit.execute(submission, context))
+
+    @router.get(
+        "/v1/parsing/jobs",
+        tags=["Jobs"],
+        summary="List jobs, newest first",
+        response_model=JobPage,
+    )
+    async def list_jobs(
+        context: Context,
+        status: Annotated[
+            list[JobStatus] | None, Query(description="Repeat it to accept more than one.")
+        ] = None,
+        cursor: Annotated[str | None, Query(description="`nextCursor` of the previous page.")] = None,
+        limit: Annotated[int, Query(ge=1, le=_MAX_PAGE_SIZE)] = _DEFAULT_PAGE_SIZE,
+    ) -> JsonResponse:
+        page = await api.list_jobs.execute(context, statuses=status or [], cursor=cursor, limit=limit)
+        return JsonResponse(page)
 
     @router.get(
         "/v1/parsing/jobs/{jobId}",
