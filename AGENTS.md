@@ -47,6 +47,7 @@ Modo padrao local: `memory`.
 - A interface web nao carrega nada de fora, nao guarda o que foi lido (localStorage, cache) e so poe texto no DOM como texto (`h()` em `dom.js`, nunca `innerHTML`). Ponto `DOUBTFUL` aparece como sugestao a conferir. Codigo novo em `PointReason` ou `ExtractionWarning` precisa de traducao em `messages.js` (ha teste). O mesmo vale para mensagem nova de validacao de template (`TEMPLATE_RULES`).
 - O editor de template mostra e devolve a definicao inteira, menos o que e da versao (`VERSION_KEYS` em `definition.js`). Campo novo na versao entra nessa lista; campo novo na definicao passa sozinho.
 - Regra de template fica em `templates`; API e worker so ligam (`/v1/templates` e `templateId` na API, `TemplateReading` e `TemplateClassificationStage` no worker). `TEMPLATE_CLASSIFICATION_MODE` nasce `disabled`.
+- O original e apagado 30 dias depois do ultimo envio (`processing/original_retention.py`). Quem cria job para um documento ja guardado muda `revision` com `replace_if_revision`, na mesma transacao: sem isso a limpeza pode apagar o arquivo de um job novo. Nunca use TTL em `documents`.
 - `ProcessingResult` persistido e terminal so para `COMPLETED` ou `PARTIAL`.
 - `PDF` nao deve ser tratado como texto UTF-8. A API conta paginas com `pdfinfo`; o worker renderiza com `pdftoppm` e faz OCR com `tesseract`.
 - Nao reintroduza regex em buffer cru para contar paginas nem fallback textual em bytes de `PDF`.

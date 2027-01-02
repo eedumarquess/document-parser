@@ -15,6 +15,7 @@ from ..kernel.audit import AuditRecorder
 from ..kernel.constants import Role
 from ..kernel.observability import Observability, fan_out
 from ..kernel.records import AuditActor, OutboxRecord
+from ..processing.original_retention import OriginalCleanup
 from ..processing.outbox import DispatcherIdentity, OutboxDispatcher
 from ..templates.use_cases import ChosenTemplates, DocumentClassifier
 from .attempt import AttemptExecutor, AttemptStarter, SuccessPersister
@@ -60,11 +61,13 @@ class QueueListener(Protocol):
 class Worker:
     process_job: ProcessJobMessage
     dispatcher: OutboxDispatcher
+    original_cleanup: OriginalCleanup
     resources: RuntimeResources = field(default_factory=RuntimeResources)
     listener: QueueListener | None = None
 
     async def start(self) -> None:
         self.dispatcher.start()
+        self.original_cleanup.start()
         if self.listener is not None:
             await self.listener.start()
 
@@ -73,6 +76,7 @@ class Worker:
         if self.listener is not None:
             await self.listener.close()
         await self.dispatcher.stop()
+        await self.original_cleanup.stop()
         await self.resources.close_all()
 
 
@@ -151,6 +155,17 @@ def build_worker(deps: Dependencies, options: WorkerOptions | None = None) -> Wo
                 unit_of_work=deps.unit_of_work,
                 audit=audit,
             ),
+        ),
+        original_cleanup=OriginalCleanup(
+            interval_ms=deps.cleanup_interval_ms,
+            clock=deps.clock,
+            ids=deps.ids,
+            storage=deps.storage,
+            documents=deps.documents,
+            jobs=deps.jobs,
+            unit_of_work=deps.unit_of_work,
+            audit=audit,
+            logging=observability.logging,
         ),
         dispatcher=OutboxDispatcher(
             identity=DispatcherIdentity(WORKER_OWNER_SERVICE, "worker", "Worker"),

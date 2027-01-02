@@ -4,6 +4,26 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-02] - Originais apagados depois do prazo
+
+### Added
+
+- O worker apaga do MinIO o original que passou de 30 dias (`retentionUntil`), ao iniciar e a cada hora (`ORIGINAL_CLEANUP_INTERVAL_MS`). O registro fica, com `originalDeletedAt` e sem o nome do arquivo, e cada exclusao gera `ORIGINAL_DELETED` na auditoria. O resultado segue o prazo de 90 dias.
+- Documento com job esperando, processando ou com retry marcado so e apagado depois que o job termina.
+
+### Changed
+
+- Enviar de novo o mesmo arquivo recomeca os 30 dias. Se o original ja tinha sido apagado, ele e guardado outra vez.
+- Reprocessamento e replay sem o original respondem `409` ("Original document is no longer available"), sem criar job.
+- A chave do original no MinIO nao tem mais o nome do arquivo: e `original/{documentId}/{uuid}`, uma nova a cada vez que o arquivo e guardado.
+
+### Technical Notes
+
+- **Ao atualizar**, os originais antigos que ja passaram do prazo sao apagados na primeira execucao do worker. Guarde antes o que precisar.
+- `documents` ganhou `revision` e `originalDeletedAt`. Todo job novo muda a revisao, e a limpeza so marca o registro que nao mudou desde que foi lido. Registros antigos, sem o campo, valem como revisao 0.
+- A limpeza marca o registro, apaga o arquivo e so entao esquece o endereco dele. Uma execucao interrompida e terminada pela proxima, e duas ao mesmo tempo nao se atrapalham.
+- Um job preso sem terminar segura o original.
+
 ## [2027-01-02] - Interface web: templates
 
 ### Added

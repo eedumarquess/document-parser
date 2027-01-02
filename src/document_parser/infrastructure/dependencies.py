@@ -40,6 +40,8 @@ from .runtime import (
     service_name,
 )
 
+_HOUR_MS = 60 * 60 * 1000
+
 
 @dataclass(slots=True, kw_only=True)
 class Dependencies:
@@ -61,6 +63,8 @@ class Dependencies:
     unit_of_work: UnitOfWork = field(default_factory=memory.InMemoryUnitOfWork)
     observability: Observability = field(default_factory=console_observability)
     dispatcher: DispatcherSettings = field(default_factory=DispatcherSettings)
+    cleanup_interval_ms: int = _HOUR_MS
+    """How often the worker looks for originals past their deadline."""
 
 
 def dependencies_from_env(
@@ -72,6 +76,7 @@ def dependencies_from_env(
         service_name=name,
         observability=build_observability(name, resources),
         dispatcher=_dispatcher_settings_from_env(),
+        cleanup_interval_ms=int_env("ORIGINAL_CLEANUP_INTERVAL_MS", _HOUR_MS),
     )
     if mode == "memory":
         return deps

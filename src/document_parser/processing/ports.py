@@ -26,9 +26,9 @@ class Clock(Protocol):
 
 
 class BinaryStorage(Protocol):
-    async def store_original(
-        self, *, document_id: str, mime_type: str, original_name: str, content: bytes
-    ) -> StorageReference: ...
+    async def store_original(self, *, document_id: str, mime_type: str, content: bytes) -> StorageReference:
+        """Every call uses a new key, so deleting an old file never reaches a newer one."""
+        ...
 
     async def store_crop(self, *, job_id: str, name: str, content: bytes) -> StorageReference:
         """PNG that shows a piece of a document. The storage deletes it by itself when it expires."""
@@ -50,6 +50,14 @@ class DocumentRepository(Protocol):
 
     async def save(self, document: DocumentRecord) -> None: ...
 
+    async def replace_if_revision(self, document: DocumentRecord, revision: int) -> bool:
+        """Replaces the record only if the stored one is still at `revision`."""
+        ...
+
+    async def list_due_for_deletion(self, now: datetime) -> list[DocumentRecord]:
+        """Originals past their deadline, and the ones whose deletion did not finish."""
+        ...
+
 
 class JobRepository(Protocol):
     async def find_by_id(self, job_id: str) -> JobRecord | None: ...
@@ -67,6 +75,10 @@ class JobRepository(Protocol):
         ...
 
     async def list_all(self) -> list[JobRecord]: ...
+
+    async def has_unfinished(self, document_id: str) -> bool:
+        """A job of the document is still waiting, processing or scheduled to retry."""
+        ...
 
 
 class AttemptRepository(Protocol):

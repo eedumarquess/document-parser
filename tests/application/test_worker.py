@@ -57,7 +57,7 @@ class Scenario:
 
     async def prepare(self, *, without: str = "", attempt_number: int = 1) -> None:
         reference = await self.deps.storage.store_original(
-            document_id="doc-1", mime_type="text/plain", original_name="sample", content=self.content
+            document_id="doc-1", mime_type="text/plain", content=self.content
         )
         pages = len(split_text_pages(self.content, 1))
         if without != "document":

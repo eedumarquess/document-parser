@@ -5,6 +5,7 @@ from datetime import datetime
 
 from ..kernel.audit import AuditRecorder
 from ..kernel.constants import AttemptStatus, JobStatus
+from ..kernel.errors import NotFoundError
 from ..kernel.records import Metadata, ProcessingOutcome
 from ..kernel.retention import artifact_retention_until, result_retention_until
 from ..processing.compatibility_key import build_compatibility_key
@@ -74,7 +75,10 @@ class AttemptExecutor:
     template_reading: TemplateReading
 
     async def execute(self, context: ProcessingContext) -> ProcessingOutcome:
-        original = await self.storage.read(context.document.storage_reference)
+        reference = context.document.storage_reference
+        if reference is None:
+            raise NotFoundError("Stored binary not found", {"documentId": context.document.document_id})
+        original = await self.storage.read(reference)
         if context.job.template is not None:
             return await self.template_reading.read(context.job.template, context, original)
         outcome = await self.extraction.extract(context, original)

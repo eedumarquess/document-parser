@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 from pymongo import IndexModel, ReplaceOne, ReturnDocument
 
-from ..kernel.constants import AttemptStatus, JobStatus, OutboxStatus
+from ..kernel.constants import FINISHED_JOB_STATUSES, AttemptStatus, JobStatus, OutboxStatus
 from ..kernel.observability import TelemetryEvent, telemetry_event_adapter
 from ..kernel.records import AuditEventRecord, OutboxRecord
 from ..processing.models import (
@@ -34,7 +34,13 @@ class MongoDocumentRepository:
         self._collection = MongoCollection(
             provider,
             "documents",
-            [_index("documentId", unique=True), _index("hash", unique=True), _index("-createdAt")],
+            # No TTL here: the record stays, and the file has to be deleted before it is forgotten.
+            [
+                _index("documentId", unique=True),
+                _index("hash", unique=True),
+                _index("-createdAt"),
+                _index("originalDeletedAt", "retentionUntil"),
+            ],
         )
 
     async def find_by_hash(self, hash: str) -> DocumentRecord | None:
@@ -48,23 +54,50 @@ class MongoDocumentRepository:
         return [record for item in stored if (record := self._to_record(item)) is not None]
 
     async def save(self, document: DocumentRecord) -> None:
+        await self._collection.upsert({"documentId": document.document_id}, self._to_stored(document))
+
+    async def replace_if_revision(self, document: DocumentRecord, revision: int) -> bool:
+        # Records written before the revision existed do not have the field.
+        expected: object = revision if revision else {"$in": [0, None]}
+        return await self._collection.replace_existing(
+            {"documentId": document.document_id, "revision": expected}, self._to_stored(document)
+        )
+
+    async def list_due_for_deletion(self, now: datetime) -> list[DocumentRecord]:
+        stored = await self._collection.find(
+            {
+                "$or": [
+                    {"originalDeletedAt": None, "retentionUntil": {"$lte": now}},
+                    {"originalDeletedAt": {"$ne": None}, "storageObjectKey": {"$ne": None}},
+                ]
+            },
+            [("retentionUntil", 1)],
+        )
+        return [record for item in stored if (record := self._to_record(item)) is not None]
+
+    @staticmethod
+    def _to_stored(document: DocumentRecord) -> Document:
         stored = document.to_document()
-        storage = stored.pop("storageReference")
-        stored["storageBucket"] = storage["bucket"]
-        stored["storageObjectKey"] = storage["objectKey"]
-        if "versionId" in storage:
-            stored["storageVersionId"] = storage["versionId"]
-        await self._collection.upsert({"documentId": document.document_id}, stored)
+        stored.pop("storageReference", None)
+        reference = document.storage_reference
+        if reference is not None:
+            stored["storageBucket"] = reference.bucket
+            stored["storageObjectKey"] = reference.object_key
+            if reference.version_id is not None:
+                stored["storageVersionId"] = reference.version_id
+        return stored
 
     @staticmethod
     def _to_record(stored: Document | None) -> DocumentRecord | None:
         if stored is None:
             return None
-        reference = StorageReference(
-            bucket=stored["storageBucket"],
-            object_key=stored["storageObjectKey"],
-            version_id=stored.get("storageVersionId"),
-        )
+        reference = None
+        if stored.get("storageObjectKey") is not None:
+            reference = StorageReference(
+                bucket=stored["storageBucket"],
+                object_key=stored["storageObjectKey"],
+                version_id=stored.get("storageVersionId"),
+            )
         return DocumentRecord.model_validate({**stored, "storageReference": reference})
 
 
@@ -114,6 +147,11 @@ class MongoJobRepository:
     async def list_all(self) -> list[JobRecord]:
         stored = await self._collection.find({}, [("acceptedAt", -1)])
         return [JobRecord.model_validate(item) for item in stored]
+
+    async def has_unfinished(self, document_id: str) -> bool:
+        finished = [status.value for status in FINISHED_JOB_STATUSES]
+        query = {"documentId": document_id, "status": {"$nin": finished}}
+        return await self._collection.find_one(query) is not None
 
 
 class MongoAttemptRepository:

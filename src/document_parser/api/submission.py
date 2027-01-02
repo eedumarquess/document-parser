@@ -13,7 +13,7 @@ from ..kernel.constants import (
     MAX_FILE_SIZE_BYTES,
     MAX_PAGES,
 )
-from ..kernel.errors import ValidationError
+from ..kernel.errors import ConflictError, ValidationError
 from ..kernel.records import TemplateChoice
 from ..kernel.retention import original_retention_until, result_retention_until
 from ..processing.compatibility_key import build_compatibility_key
@@ -26,6 +26,7 @@ from ..processing.lifecycle import (
     mark_job_validated,
 )
 from ..processing.models import DocumentRecord, JobRecord, ResultRecord
+from ..processing.original_retention import record_original_deleted
 from ..processing.ports import (
     BinaryStorage,
     Clock,
@@ -49,6 +50,27 @@ _OPERATION = Operation(
     component="SubmitDocument",
     failure_message="Document submission failed",
 )
+
+_ATTEMPTS = 5
+"""How many times a submission starts over when the document changes under it."""
+
+
+class _DocumentChangedError(Exception):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class _KeptOriginal:
+    """The document as it will be saved, and as it was before this submission."""
+
+    document: DocumentRecord
+    previous: DocumentRecord | None
+
+    @property
+    def stored_now(self) -> bool:
+        """This submission wrote the file, so a failure has to delete it."""
+        return self.previous is None or self.previous.original_deleted_at is not None
+
 
 type PdfPageCounter = Callable[[bytes], Awaitable[int]]
 
@@ -111,12 +133,20 @@ class SubmitDocument:
 
             now = self.clock.now()
             document_hash = f"sha256:{hashlib.sha256(file.content).hexdigest()}"
-            existing = await self.documents.find_by_hash(document_hash)
-            compatible = await self._find_compatible_result(submission, document_hash, template)
-            if compatible is not None:
-                document_id = compatible.document_id if existing is None else existing.document_id
-                return await self._reuse(compatible, document_id, template, context, now)
-            return await self._accept(submission, template, existing, document_hash, page_count, context, now)
+            for _ in range(_ATTEMPTS):
+                existing = await self.documents.find_by_hash(document_hash)
+                compatible = await self._find_compatible_result(submission, document_hash, template)
+                try:
+                    if compatible is not None:
+                        return await self._reuse(
+                            submission.file, compatible, existing, template, context, now
+                        )
+                    return await self._accept(
+                        submission, template, existing, document_hash, page_count, context, now
+                    )
+                except _DocumentChangedError:
+                    continue
+            raise ConflictError("Document changed during the request, try again")
 
     async def _find_compatible_result(
         self, submission: Submission, document_hash: str, template: TemplateChoice | None
@@ -135,13 +165,18 @@ class SubmitDocument:
 
     async def _reuse(
         self,
+        file: UploadedFile,
         compatible: ResultRecord,
-        document_id: str,
+        existing: DocumentRecord | None,
         template: TemplateChoice | None,
         context: RequestContext,
         now: datetime,
     ) -> JobResponse:
         """The new job is born finished, with its own copy of the result."""
+        kept = None
+        if existing is not None:
+            kept = await self._keep_original(file, existing, existing.hash, existing.page_count, now)
+        document_id = compatible.document_id if existing is None else existing.document_id
         job = create_deduplicated_job(
             job_id=self.ids.next("job"),
             document_id=document_id,
@@ -156,6 +191,8 @@ class SubmitDocument:
         )
 
         async def save() -> None:
+            if kept is not None:
+                await self._save_document(kept, context, now)
             await self.jobs.save(job)
             await self.results.save(
                 compatible.evolve(
@@ -184,7 +221,7 @@ class SubmitDocument:
                 created_at=now,
             )
 
-        await self.unit_of_work.run_in_transaction(save)
+        await self._commit(save, kept)
         await self.operations.succeeded(
             _OPERATION,
             context,
@@ -206,7 +243,8 @@ class SubmitDocument:
         context: RequestContext,
         now: datetime,
     ) -> JobResponse:
-        document = existing or await self._store(submission.file, document_hash, page_count, now)
+        kept = await self._keep_original(submission.file, existing, document_hash, page_count, now)
+        document = kept.document
         job = self._new_job(submission, template, document.document_id, context, now)
         attempt = create_pending_attempt(
             attempt_id=self.ids.next("attempt"),
@@ -217,17 +255,7 @@ class SubmitDocument:
         )
 
         async def save() -> None:
-            if existing is None:
-                await self.documents.save(document)
-                await self.audit.record(
-                    "DOCUMENT_STORED",
-                    aggregate_type="DOCUMENT",
-                    aggregate_id=document.document_id,
-                    trace_id=context.trace_id,
-                    actor=context.actor,
-                    metadata={"documentId": document.document_id, "hash": document.hash},
-                    created_at=now,
-                )
+            await self._save_document(kept, context, now)
             await self.queue.enqueue(
                 "submission",
                 job,
@@ -254,13 +282,7 @@ class SubmitDocument:
                 created_at=now,
             )
 
-        try:
-            await self.unit_of_work.run_in_transaction(save)
-        except Exception:
-            if existing is None:
-                await self.storage.delete(document.storage_reference)
-            raise
-
+        await self._commit(save, kept)
         await self.queue.count_enqueued("submission", context)
         await self.operations.succeeded(
             _OPERATION,
@@ -273,17 +295,31 @@ class SubmitDocument:
         )
         return JobResponse.of(job)
 
-    async def _store(
-        self, file: UploadedFile, document_hash: str, page_count: int, now: datetime
-    ) -> DocumentRecord:
-        document_id = self.ids.next("doc")
+    async def _keep_original(
+        self,
+        file: UploadedFile,
+        existing: DocumentRecord | None,
+        document_hash: str,
+        page_count: int,
+        now: datetime,
+    ) -> _KeptOriginal:
+        """Stores the file unless it is still there. Either way the deadline starts over."""
+        if existing is not None and existing.original_deleted_at is None:
+            renewed = existing.evolve(
+                retention_until=original_retention_until(now),
+                revision=existing.revision + 1,
+                updated_at=now,
+            )
+            return _KeptOriginal(renewed, existing)
+
+        # A deletion that did not finish: after this the record forgets the old file.
+        if existing is not None and existing.storage_reference is not None:
+            await self.storage.delete(existing.storage_reference)
+        document_id = self.ids.next("doc") if existing is None else existing.document_id
         reference = await self.storage.store_original(
-            document_id=document_id,
-            mime_type=file.mime_type,
-            original_name=file.original_name,
-            content=file.content,
+            document_id=document_id, mime_type=file.mime_type, content=file.content
         )
-        return DocumentRecord(
+        document = DocumentRecord(
             document_id=document_id,
             hash=document_hash,
             original_file_name=file.original_name,
@@ -292,9 +328,42 @@ class SubmitDocument:
             page_count=page_count,
             storage_reference=reference,
             retention_until=original_retention_until(now),
-            created_at=now,
+            revision=0 if existing is None else existing.revision + 1,
+            created_at=now if existing is None else existing.created_at,
             updated_at=now,
         )
+        return _KeptOriginal(document, existing)
+
+    async def _save_document(self, kept: _KeptOriginal, context: RequestContext, now: datetime) -> None:
+        """First write of the transaction: nothing else is saved if the document changed."""
+        document, previous = kept.document, kept.previous
+        if previous is None:
+            await self.documents.save(document)
+        elif not await self.documents.replace_if_revision(document, previous.revision):
+            raise _DocumentChangedError
+        if not kept.stored_now:
+            return
+        if previous is not None and previous.storage_reference is not None:
+            await record_original_deleted(
+                self.audit, previous, trace_id=context.trace_id, clock=self.clock, actor=context.actor
+            )
+        await self.audit.record(
+            "DOCUMENT_STORED",
+            aggregate_type="DOCUMENT",
+            aggregate_id=document.document_id,
+            trace_id=context.trace_id,
+            actor=context.actor,
+            metadata={"documentId": document.document_id, "hash": document.hash},
+            created_at=now,
+        )
+
+    async def _commit(self, save: Callable[[], Awaitable[None]], kept: _KeptOriginal | None) -> None:
+        try:
+            await self.unit_of_work.run_in_transaction(save)
+        except Exception:
+            if kept is not None and kept.stored_now and kept.document.storage_reference is not None:
+                await self.storage.delete(kept.document.storage_reference)
+            raise
 
     def _new_job(
         self,

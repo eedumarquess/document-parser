@@ -1,8 +1,8 @@
 """Original documents and images of points in MinIO/S3. The client is synchronous: calls run in a thread."""
 
 import asyncio
-import re
 from io import BytesIO
+from uuid import uuid4
 
 from minio import Minio
 from minio.commonconfig import ENABLED, Filter
@@ -25,12 +25,8 @@ class MinioBinaryStorage:
         """Apart from the originals, because everything in it expires."""
         self._ready_buckets: set[str] = set()
 
-    async def store_original(
-        self, *, document_id: str, mime_type: str, original_name: str, content: bytes
-    ) -> StorageReference:
-        safe_name = re.sub(r"[\\/]", "_", original_name)
-        object_key = f"original/{document_id}/{safe_name}"
-
+    async def store_original(self, *, document_id: str, mime_type: str, content: bytes) -> StorageReference:
+        object_key = f"original/{document_id}/{uuid4()}"
         return await self._store(self._bucket, object_key, mime_type, content)
 
     async def store_crop(self, *, job_id: str, name: str, content: bytes) -> StorageReference:

@@ -154,6 +154,8 @@ Falhas passageiras são repetidas sozinhas, até 3 tentativas. Para repetir voc�
 
 As duas criam uma leitura nova do mesmo arquivo, com a versão do template publicada agora, e guardam a antiga. Se você tem um arquivo melhor, envie-o como um documento novo.
 
+Depois de 30 dias o arquivo original é apagado, e repetir não é mais possível. Envie o documento de novo.
+
 ### Pelo painel técnico e pela API
 
 Na página da leitura, clique em **Abrir o painel técnico**, ou abra `http://localhost:3000/ops/jobs/` seguido do código. Pela API, o `submit-and-wait` responde `Processing job failed before a result became available`, com o `jobId` ao lado.
@@ -528,7 +530,7 @@ O fim do relatório lista o que não deu para comparar, como um documento sem ga
 - **Tudo fica no seu computador**, a não ser que você configure uma chave do OpenRouter ou do Hugging Face.
 - **O navegador não guarda o que foi lido:** textos, respostas e imagens somem quando você fecha a página. Feche-a em um computador compartilhado.
 - **Não há senha.** Quem conseguir abrir a página vê todos os documentos. Não coloque o sistema na internet.
-- **Prazo:** os resultados somem depois de 90 dias. As imagens das dúvidas somem depois de 30. Os arquivos enviados não são apagados sozinhos.
+- **Prazo:** os resultados somem depois de 90 dias. As imagens das dúvidas e os arquivos enviados são apagados depois de 30. Enviar o mesmo arquivo de novo recomeça a contagem dele. **Guarde o documento original em outro lugar:** este sistema não pode ser a única cópia.
 
 Para apagar tudo, documentos, resultados e templates, sem volta:
 

@@ -5,7 +5,7 @@ from datetime import datetime
 
 from ..kernel.audit import AuditRecorder, IdGenerator
 from ..kernel.constants import DEFAULT_PROCESSING_QUEUE_NAME
-from ..kernel.errors import NotFoundError, ValidationError
+from ..kernel.errors import ConflictError, NotFoundError, ValidationError
 from ..kernel.records import Metadata, OutboxFlowType
 from ..processing.lifecycle import (
     create_pending_attempt,
@@ -15,7 +15,13 @@ from ..processing.lifecycle import (
     mark_job_validated,
 )
 from ..processing.models import JobRecord
-from ..processing.ports import Clock, DeadLetterRepository, JobRepository, UnitOfWork
+from ..processing.ports import (
+    Clock,
+    DeadLetterRepository,
+    DocumentRepository,
+    JobRepository,
+    UnitOfWork,
+)
 from ..templates.use_cases import ChosenTemplates
 from .authorization import ensure_can_reprocess
 from .operations import Operation, OperationRecorder, RequestContext
@@ -45,6 +51,7 @@ class DerivedJobs:
     """
 
     ids: IdGenerator
+    documents: DocumentRepository
     templates: ChosenTemplates
     queue: PublicationQueue
     unit_of_work: UnitOfWork
@@ -61,6 +68,12 @@ class DerivedJobs:
         audit_metadata: Metadata,
         replay_dead_letter_id: str | None = None,
     ) -> JobRecord:
+        document = await self.documents.find_by_id(original.document_id)
+        if document is None or document.original_deleted_at is not None:
+            raise ConflictError(
+                "Original document is no longer available",
+                {"jobId": original.job_id, "documentId": original.document_id},
+            )
         chosen = original.template
         derived = create_reprocessing_job(
             job_id=self.ids.next("job"),
@@ -81,6 +94,10 @@ class DerivedJobs:
         flow_type: OutboxFlowType = "reprocess" if replay_dead_letter_id is None else "replay"
 
         async def save() -> None:
+            # Tells the cleanup that the document has a new job. The deadline stays the same.
+            kept = document.evolve(revision=document.revision + 1, updated_at=now)
+            if not await self.documents.replace_if_revision(kept, document.revision):
+                raise ConflictError("Document changed during the request, try again")
             await self.queue.enqueue(
                 flow_type,
                 job,

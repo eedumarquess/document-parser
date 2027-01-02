@@ -62,7 +62,7 @@ def build_api(deps: Dependencies, options: ApiOptions | None = None) -> Api:
     operations = OperationRecorder(deps.clock, observability)
     queue = PublicationQueue(deps.ids, deps.jobs, deps.attempts, deps.outbox, observability.metrics)
     chosen_templates = ChosenTemplates(deps.templates, deps.clock)
-    derived_jobs = DerivedJobs(deps.ids, chosen_templates, queue, deps.unit_of_work, audit)
+    derived_jobs = DerivedJobs(deps.ids, deps.documents, chosen_templates, queue, deps.unit_of_work, audit)
 
     submit = SubmitDocument(
         clock=deps.clock,

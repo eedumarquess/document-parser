@@ -72,7 +72,7 @@ flowchart LR
   dlq -.->|replay| api
 ```
 
-1. A API valida tipo, tamanho (50 MB) e número de páginas (10), calcula o hash e guarda o original.
+1. A API valida tipo, tamanho (50 MB) e número de páginas (10), calcula o hash e guarda o original por 30 dias. Depois disso o worker apaga o arquivo, e o registro e o resultado ficam.
 2. Documento, job, tentativa e mensagem são gravados na mesma transação (*transactional outbox*). Um dispatcher publica a mensagem na fila.
 3. O worker renderiza as páginas, faz o OCR e avalia a qualidade: palavras duvidosas ou tinta sem texto deixam o resultado `PARTIAL`. Os trechos que a pipeline marca como duvidosos vão para o LLM, com e-mails, telefones e CPFs mascarados (veja as limitações acima).
 4. O resultado termina como `COMPLETED` ou `PARTIAL` (com `warnings`). Falhas transitórias são repetidas. As definitivas viram dead letters, que podem ser reprocessadas.
@@ -140,6 +140,7 @@ O [`.env.example`](.env.example) lista todas as variáveis. As principais:
 | `DOCUMENT_PARSER_RUNTIME_MODE` | `memory` (padrão, para testes: API e worker não se enxergam) ou `real` |
 | `OPENROUTER_API_KEY` + `OPENROUTER_MODEL` | LLM pelo OpenRouter |
 | `HUGGINGFACE_API_KEY` + `HUGGINGFACE_MODEL` | LLM pelo Hugging Face |
+| `ORIGINAL_CLEANUP_INTERVAL_MS` | De quanto em quanto tempo o worker apaga os originais vencidos (padrão: 1 hora) |
 | `OBSERVABILITY_MODE` | `local` ou `otlp` (com `OTEL_EXPORTER_OTLP_ENDPOINT`) |
 | `ENABLE_DEV_CONVENIENCE_ENDPOINTS` | `true` liga `POST /v1/dev/parsing/jobs/submit-and-wait`, que envia e espera o resultado |
 

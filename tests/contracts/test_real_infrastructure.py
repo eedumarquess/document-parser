@@ -4,13 +4,14 @@ import asyncio
 import json
 import os
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
-from document_parser.api.bootstrap import api_from_env
+from document_parser.api.bootstrap import ApiOptions, api_from_env, build_api
 from document_parser.api.http.app import create_app
 from document_parser.infrastructure.dependencies import Dependencies
 from document_parser.infrastructure.rabbitmq import (
@@ -19,12 +20,21 @@ from document_parser.infrastructure.rabbitmq import (
     retry_queue_name,
 )
 from document_parser.kernel.constants import AttemptStatus, JobStatus
-from document_parser.kernel.errors import TransientFailureError
+from document_parser.kernel.errors import NotFoundError, TransientFailureError
 from document_parser.kernel.records import JobRequestedMessage
 from document_parser.worker.bootstrap import Worker, WorkerOptions, build_worker, worker_from_env
 
+from ..e2e.server import EchoExtraction
 from ..real_infra import minio_client, mongo_client, queue_name, take_message
-from ..support import build_attempt, build_document, build_message, queued_job
+from ..support import (
+    FixedClock,
+    build_attempt,
+    build_document,
+    build_message,
+    count_fake_pages,
+    pdf_bytes,
+    queued_job,
+)
 
 pytestmark = pytest.mark.real_infra
 
@@ -76,7 +86,7 @@ async def test_collections_and_ttl_indexes(real_deps: Dependencies) -> None:
 
 async def test_only_the_images_of_points_expire_in_the_storage(real_deps: Dependencies) -> None:
     original = await real_deps.storage.store_original(
-        document_id="doc-1", mime_type="image/png", original_name="ficha.png", content=b"png"
+        document_id="doc-1", mime_type="image/png", content=b"png"
     )
     crop = await real_deps.storage.store_crop(job_id="job-1", name="fuma", content=b"png")
     client = minio_client()
@@ -176,7 +186,7 @@ asyncio.run(main())
 
 async def test_job_of_a_killed_worker_is_finished_by_the_next_one(real_deps: Dependencies) -> None:
     reference = await real_deps.storage.store_original(
-        document_id="doc-1", mime_type="text/plain", original_name="sample", content=b"conteudo extraido"
+        document_id="doc-1", mime_type="text/plain", content=b"conteudo extraido"
     )
     await real_deps.documents.save(build_document(mime_type="text/plain", storage_reference=reference))
     await real_deps.jobs.save(queued_job())
@@ -207,7 +217,7 @@ async def submit_and_finish(
     """Uploads through HTTP and lets a worker connected to the real queue process the job."""
     built = build_worker(real_deps, options)
     listener = RabbitMqJobListener(os.environ["RABBITMQ_URL"], queue_name(), built.process_job.execute)
-    worker = Worker(built.process_job, built.dispatcher, listener=listener)
+    worker = Worker(built.process_job, built.dispatcher, built.original_cleanup, listener=listener)
     api = api_from_env()
     await worker.start()
     await api.start()
@@ -233,6 +243,52 @@ async def submit_and_finish(
     finally:
         await api.stop()
         await worker.stop()
+
+
+async def test_the_original_leaves_the_storage_after_the_deadline(real_deps: Dependencies) -> None:
+    # The real date: MongoDB removes by itself whatever already expired.
+    clock = real_deps.clock = FixedClock(datetime.now(UTC))
+    worker = build_worker(real_deps, WorkerOptions(extraction=EchoExtraction()))
+    listener = RabbitMqJobListener(os.environ["RABBITMQ_URL"], queue_name(), worker.process_job.execute)
+    api = build_api(real_deps, ApiOptions(count_pdf_pages=count_fake_pages))
+    await listener.start()
+    await api.start()
+
+    def stored() -> list[str]:
+        bucket = os.environ["MINIO_BUCKET_ORIGINALS"]
+        return [item.object_name or "" for item in minio_client().list_objects(bucket, recursive=True)]
+
+    try:
+        transport = httpx.ASGITransport(create_app(api))
+        async with httpx.AsyncClient(transport=transport, base_url="http://api") as http:
+
+            async def submit_and_complete() -> dict[str, Any]:
+                files = {"file": ("maria.pdf", pdf_bytes(), "application/pdf")}
+                job: dict[str, Any] = (await http.post("/v1/parsing/jobs", files=files)).json()
+                async with asyncio.timeout(20):
+                    path = f"/v1/parsing/jobs/{job['jobId']}"
+                    while (await http.get(path)).json()["status"] != "COMPLETED":  # noqa: ASYNC110
+                        await asyncio.sleep(0.1)
+                return job
+
+            job = await submit_and_complete()
+            (key,) = stored()
+            assert "maria" not in key
+
+            clock.advance(days=30)
+            await worker.original_cleanup.run_once()
+
+            assert stored() == []
+            record = await real_deps.documents.find_by_id(job["documentId"])
+            assert record is not None and record.original_deleted_at is not None
+            assert (record.original_file_name, record.storage_reference) == (None, None)
+            assert (await http.get(f"/v1/parsing/jobs/{job['jobId']}/result")).status_code == 200
+
+            await submit_and_complete()
+            assert len(stored()) == 1
+    finally:
+        await api.stop()
+        await listener.close()
 
 
 @pytest.mark.native_pdf
@@ -263,3 +319,20 @@ async def test_retries_are_exhausted_into_the_dead_letters(
     assert [attempt["attemptNumber"] for attempt in context["attempts"]][-1] >= 3
     assert context["attempts"][-1]["status"] == "MOVED_TO_DLQ"
     assert len(context["deadLetters"]) == 1
+
+
+async def test_a_document_saved_before_the_cleanup_existed_is_deleted_too(real_deps: Dependencies) -> None:
+    reference = await real_deps.storage.store_original(
+        document_id="doc-1", mime_type="image/png", content=b"png"
+    )
+    await real_deps.documents.save(build_document(storage_reference=reference))
+    async with mongo_client() as client:
+        documents = client.get_default_database()["documents"]
+        await documents.update_one({"documentId": "doc-1"}, {"$unset": {"revision": ""}})
+
+    await build_worker(real_deps).original_cleanup.run_once()
+
+    record = await real_deps.documents.find_by_id("doc-1")
+    assert record is not None and record.storage_reference is None
+    with pytest.raises(NotFoundError):
+        await real_deps.storage.read(reference)
