@@ -8,7 +8,7 @@ from typing import Protocol, cast
 import httpx
 
 from ..infrastructure.dependencies import Dependencies, dependencies_from_env
-from ..infrastructure.native_tools import SparseTextOcr
+from ..infrastructure.native_tools import SparseTextOcr, TesseractPointOcr
 from ..infrastructure.rabbitmq import RabbitMqJobListener
 from ..infrastructure.runtime import RuntimeResources, required_env, resolve_runtime_mode
 from ..kernel.audit import AuditRecorder
@@ -30,6 +30,7 @@ from .process_job import ProcessJobMessage
 from .reading.crops import PointCrops
 from .reading.ink import InkEngine
 from .reading.template_reading import AlignmentRetryOcr, TemplateReading
+from .reading.tesseract import PointOcr, TesseractEngine
 from .template_stage import TemplateClassificationMode, TemplateClassificationStage
 
 _WORKER_ACTOR = AuditActor(actor_id=WORKER_OWNER_SERVICE, role=Role.OWNER)
@@ -45,6 +46,8 @@ class WorkerOptions:
     """Replaces the reading of jobs without a chosen template."""
     alignment_retry_ocr: AlignmentRetryOcr | None = field(default_factory=SparseTextOcr)
     """Second OCR pass for a page that does not align with the first one. None turns it off."""
+    point_ocr: PointOcr = field(default_factory=TesseractPointOcr)
+    """Reads the fields that have a position in the template."""
 
 
 class QueueListener(Protocol):
@@ -84,7 +87,7 @@ def build_template_reading(
     return TemplateReading(
         _page_reader(options, observability),
         ChosenTemplates(deps.templates, deps.clock),
-        {"ink": InkEngine()},
+        {"ink": InkEngine(), "tesseract": TesseractEngine(options.point_ocr)},
         observability,
         retry_ocr=options.alignment_retry_ocr,
     )

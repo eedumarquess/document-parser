@@ -1,7 +1,9 @@
 """Engines a template can ask for, with their parameters. The worker runs them."""
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Annotated, Literal
+
+from pydantic import Field
 
 from ..kernel.constants import PointReason
 from ..kernel.serialization import Record
@@ -12,6 +14,18 @@ class InkParams(Record):
     """An option is marked when this share of its inside has ink."""
     around: float = 0.25
     """How far outside the option a circle is looked for, as a share of its height. 0 does not look."""
+
+
+type TesseractLanguage = Literal["por", "eng"]
+"""The ones installed in the Docker image."""
+
+
+class TesseractParams(Record):
+    language: TesseractLanguage = "por"
+    single_line: bool = False
+    """The point has only one line of text."""
+    allowed_characters: str | None = None
+    """Every other character is left out of the reading. None accepts all of them."""
 
 
 class AnchorDefinition(Record):
@@ -37,16 +51,24 @@ class StageCall(Record):
     params: AlignParams
 
 
-class EngineCall(Record):
-    """Which engine reads a point of interest, and how."""
-
+class InkCall(Record):
     engine: Literal["ink"] = "ink"
     params: InkParams = InkParams()
+
+
+class TesseractCall(Record):
+    engine: Literal["tesseract"] = "tesseract"
+    params: TesseractParams = TesseractParams()
+
+
+type EngineCall = Annotated[InkCall | TesseractCall, Field(discriminator="engine")]
+"""Which engine reads a point of interest, and how. Questions need `ink`, and fields, `tesseract`."""
 
 
 @dataclass(frozen=True, slots=True)
 class EngineReading:
     value: list[str]
+    """The marked options, or the text alone in the list. Nothing when the paper is blank."""
     confidence: float
     warnings: list[PointReason] = field(default_factory=list)
     """Any warning means that the engine does not vouch for the value."""

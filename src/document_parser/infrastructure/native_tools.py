@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ..kernel.errors import FatalFailureError
 from ..kernel.records import Metadata
+from ..templates.engines import TesseractParams
 from .unread_ink import Box, count_unread_lines
 
 
@@ -170,6 +171,31 @@ class SparseTextOcr:
 
     async def recognize(self, image: bytes) -> tuple[RecognizedWord, ...]:
         return (await self._tools.recognize(image)).words
+
+
+class TesseractPointOcr:
+    """Reads the image of one field, the way the template asks for."""
+
+    def __init__(self, runner: CommandRunner = run_native_command) -> None:
+        self._run = runner
+        self._binary = _setting("TESSERACT_BINARY", "tesseract")
+
+    async def recognize(self, image: bytes, params: TesseractParams) -> tuple[RecognizedWord, ...]:
+        def recognize(path: Path) -> tuple[RecognizedWord, ...]:
+            result, settings = path.with_name("output"), path.with_name("settings")
+            lines = ["tessedit_create_tsv 1"]
+            if params.allowed_characters is not None:
+                # In a file, because the command line of Windows loses the accents.
+                lines.append(f"tessedit_char_whitelist {params.allowed_characters}")
+            settings.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+            layout = "7" if params.single_line else "6"  # one line, or one block of lines
+            self._run(
+                self._binary,
+                [str(path), str(result), "-l", params.language, "--psm", layout, str(settings)],
+            )
+            return _read_words(result.with_suffix(".tsv"))
+
+        return await _with_temporary_file(image, ".png", recognize)
 
 
 def _read_words(tsv: Path) -> tuple[RecognizedWord, ...]:

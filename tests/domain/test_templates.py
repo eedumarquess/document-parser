@@ -178,15 +178,116 @@ def test_invalid_questions_name_the_question_and_the_field(changes: dict[str, An
     assert error.value.metadata == {"field": f"questions[0].{field}", "key": "smokes"}
 
 
+def positioned(**changes: Any) -> dict[str, Any]:
+    position = {"page": 1, "box": [0.1, 0.1, 0.5, 0.12]}
+    return {"key": "name", "label": "Nome", "type": "TEXT", "position": position} | changes
+
+
+def tesseract(**params: Any) -> list[dict[str, Any]]:
+    return [{"engine": "tesseract", "params": params}]
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"position": {"page": 11, "box": [0.1, 0.1, 0.5, 0.12]}}, "position.page"),
+        ({"position": {"page": 1, "box": [0.5, 0.1, 0.1, 0.12]}}, "position.box"),
+        ({"position": "topo"}, "position.page"),
+        ({"position": None, "read": tesseract()}, "read"),  # there is no place to read
+        ({"read": []}, "read"),
+        ({"read": [*tesseract(), *tesseract()]}, "read"),
+        ({"read": [{"engine": "ink"}]}, "read[0].engine"),
+        ({"read": [{"engine": "magic"}]}, "read[0].engine"),
+        ({"read": [{"engine": "tesseract", "params": "--psm 7"}]}, "read[0].params"),
+        ({"read": tesseract(psm=7)}, "read[0].params.psm"),
+        ({"read": tesseract(threshold=0.1)}, "read[0].params.threshold"),
+        ({"read": tesseract(language="por+osd")}, "read[0].params.language"),
+        ({"read": tesseract(language="../por")}, "read[0].params.language"),
+        ({"read": tesseract(language=["por"])}, "read[0].params.language"),
+        ({"read": tesseract(singleLine="sim")}, "read[0].params.singleLine"),
+        ({"read": tesseract(allowedCharacters="")}, "read[0].params.allowedCharacters"),
+        ({"read": tesseract(allowedCharacters=123)}, "read[0].params.allowedCharacters"),
+        ({"read": tesseract(allowedCharacters="0 9")}, "read[0].params.allowedCharacters"),
+        (
+            {"read": tesseract(allowedCharacters="09\ntessedit_create_pdf 1")},
+            "read[0].params.allowedCharacters",
+        ),
+        ({"read": tesseract(allowedCharacters="a\x00b")}, "read[0].params.allowedCharacters"),
+        ({"read": tesseract(allowedCharacters="\ud800")}, "read[0].params.allowedCharacters"),
+        ({"read": tesseract(allowedCharacters="a" * 201)}, "read[0].params.allowedCharacters"),
+    ],
+)
+def test_invalid_positioned_fields_name_the_field(changes: dict[str, Any], field: str) -> None:
+    with pytest.raises(ValidationError, match="Field 'name'") as error:
+        parse_template_definition(definition(fields=[positioned(**changes)]))
+    assert error.value.metadata == {"field": f"fields[0].{field}", "key": "name"}
+
+
+@pytest.mark.parametrize(
+    ("default", "field"),
+    [
+        ("tesseract", "defaultRead"),
+        ([*tesseract(), {"engine": "ink"}], "defaultRead"),
+        ([{"engine": "magic"}], "defaultRead[0].engine"),
+        (tesseract(psm=7), "defaultRead[0].params.psm"),
+        ([{"engine": "ink", "params": {"language": "por"}}], "defaultRead[0].params.language"),
+    ],
+)
+def test_invalid_default_engine(default: object, field: str) -> None:
+    with pytest.raises(ValidationError) as error:
+        parse_template_definition(definition(defaultRead=default))
+    assert error.value.metadata == {"field": field}
+
+
+def test_engine_of_each_point() -> None:
+    """The one of the point, the default that can read it, or the usual one of its kind."""
+    own_ink = {"engine": "ink", "params": {"threshold": 0.1, "around": 0}}
+    fields = [positioned(), positioned(key="age", read=tesseract(allowedCharacters="0123", singleLine=True))]
+    questions = [question(), question(key="drinks", read=[own_ink])]
+
+    def engines(**changes: Any) -> list[dict[str, Any]]:
+        parsed = parse_template_definition(definition(fields=fields, questions=questions, **changes))
+        return [parsed.engine_for(point).to_document() for point in parsed.points]
+
+    usual_text = {"engine": "tesseract", "params": {"language": "por", "singleLine": False}}
+    usual_ink = {"engine": "ink", "params": {"threshold": 0.12, "around": 0.25}}
+    digits = {"language": "por", "singleLine": True, "allowedCharacters": "0123"}
+    own_text = {"engine": "tesseract", "params": digits}
+    assert engines() == [usual_text, own_text, usual_ink, own_ink]
+    english = {"engine": "tesseract", "params": {"language": "eng", "singleLine": False}}
+    assert engines(defaultRead=tesseract(language="eng")) == [english, own_text, usual_ink, own_ink]
+    strict = {"engine": "ink", "params": {"threshold": 0.2, "around": 0.25}}
+    assert engines(defaultRead=[{"engine": "ink", "params": {"threshold": 0.2}}]) == [
+        usual_text,
+        own_text,
+        strict,
+        own_ink,
+    ]
+
+
+def test_engines_survive_the_database() -> None:
+    raw = definition(
+        fields=[positioned(read=tesseract(allowedCharacters="áé"))],
+        questions=[question(read=[{"engine": "ink"}])],
+        defaultRead=tesseract(language="eng"),
+    )
+    draft = save_draft_version(new_template(), raw, T1)
+    assert TemplateRecord.model_validate(draft.to_document()) == draft
+
+
+def test_page_with_fields_needs_anchors() -> None:
+    anchors = [
+        {"text": f"Rótulo {name}", "page": 1, "at": [0.1, index / 10]} for index, name in enumerate("abcde")
+    ]
+    stages = [{"stage": "align", "engine": "anchor-alignment", "params": {"anchors": anchors}}]
+    field = positioned(position={"page": 2, "box": [0.1, 0.1, 0.5, 0.12]})
+    with pytest.raises(ValidationError, match="Page 2 has 0 anchors"):
+        parse_template_definition(definition(fields=[field], stages=stages))
+
+
 def test_question_defaults() -> None:
     [parsed] = parse_template_definition(definition()).questions
-    assert (parsed.required, parsed.multiple) == (False, False)
-    assert [call.to_document() for call in parsed.read] == [
-        {"engine": "ink", "params": {"threshold": 0.12, "around": 0.25}}
-    ]
-    custom = question(read=[{"engine": "ink", "params": {"threshold": 0.1, "around": 0}}])
-    [parsed] = parse_template_definition(definition(questions=[custom])).questions
-    assert (parsed.read[0].params.threshold, parsed.read[0].params.around) == (0.1, 0)
+    assert (parsed.required, parsed.multiple, parsed.read) == (False, False, None)
 
 
 def candidate(

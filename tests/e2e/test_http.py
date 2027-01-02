@@ -67,7 +67,13 @@ async def test_openapi_documents_every_public_route(server: Server) -> None:
     }
     draft_body = document["paths"]["/v1/templates/{templateId}/draft"]["put"]["requestBody"]
     draft_schema = draft_body["content"]["application/json"]["schema"]
-    assert set(draft_schema["properties"]) == {"matchingRules", "fields", "questions", "stages"}
+    assert set(draft_schema["properties"]) == {
+        "matchingRules",
+        "fields",
+        "questions",
+        "stages",
+        "defaultRead",
+    }
     responses = document["paths"]["/v1/parsing/jobs"]["post"]["responses"]
     assert set(responses) == {"201", "202", "4XX"}
     assert (await server.http.get("/docs")).status_code == 200

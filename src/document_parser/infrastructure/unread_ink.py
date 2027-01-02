@@ -60,7 +60,7 @@ def count_unread_lines(image_path: Path, read_words: Sequence[Box]) -> int:
 def _glyphs(ink: Image.Image) -> list[Box]:
     """Connected blots of ink with the size and density of a letter or a word."""
     found: list[Box] = []
-    for left, top, right, bottom, pixels in _components(ink):
+    for left, top, right, bottom, pixels in find_components(ink):
         width, height = right - left, bottom - top
         if (
             width in _GLYPH_WIDTH
@@ -72,7 +72,7 @@ def _glyphs(ink: Image.Image) -> list[Box]:
     return sorted(found)[:_MAX_GLYPHS]
 
 
-def _components(ink: Image.Image) -> list[list[int]]:
+def find_components(ink: Image.Image) -> list[list[int]]:
     """[left, top, right, bottom, pixels] of each 8-connected component, joining horizontal runs."""
     width, height = ink.size
     data = ink.tobytes()
