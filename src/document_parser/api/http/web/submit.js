@@ -1,10 +1,10 @@
 // First page: send a document or open a reading that already exists.
 
-import { currentRole, getActiveTemplates, submitDocument } from "./api.js";
+import { currentRole, getTemplates, submitDocument } from "./api.js";
+import { describePoints } from "./definition.js";
 import { h, notice, spinner } from "./dom.js";
 import { errorNotice, retryButton } from "./errors.js";
 import { rememberFileName } from "./job.js";
-import { plural } from "./messages.js";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const TYPES = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
@@ -136,7 +136,7 @@ function templatePicker(signal) {
     hint.textContent = "Carregando os templates…";
     problem.replaceChildren();
     try {
-      const usable = (await getActiveTemplates(signal)).map(describeTemplate).filter(Boolean);
+      const usable = (await getTemplates("ACTIVE", signal)).map(describeTemplate).filter(Boolean);
       const previous = select.value;
       select.replaceChildren(none(), ...usable.map(({ id, text }) => h("option", { value: id }, text)));
       if (usable.some(({ id }) => id === previous)) select.value = previous;
@@ -160,11 +160,8 @@ function templatePicker(signal) {
 /** Nothing when the template cannot read: no published version, or a version without points. */
 function describeTemplate(template) {
   const version = template.versions.find(({ status }) => status === "PUBLISHED");
-  const fields = version?.fields.length ?? 0;
-  const questions = version?.questions.length ?? 0;
-  if (fields + questions === 0) return null;
-  const points = [fields && plural(fields, "campo", "campos"), questions && plural(questions, "pergunta", "perguntas")];
-  return { id: template.templateId, text: `${template.name} (${points.filter(Boolean).join(" e ")}, versão ${version.version})` };
+  const points = describePoints(version);
+  return points && { id: template.templateId, text: `${template.name} (${points}, versão ${version.version})` };
 }
 
 function openForm() {

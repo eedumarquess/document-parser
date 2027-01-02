@@ -185,7 +185,7 @@ O template diz quais campos procurar em um tipo de documento. O sistema acha um 
 
 ### 1. Cadastrar
 
-O cadastro ainda é feito em <http://localhost:3000/docs>. Em `POST /v1/templates`, clique em **Try it out**, troque o texto do corpo por este e clique em **Execute**:
+Abra [Templates](http://localhost:3000/#/templates) e clique em **Criar template**. Cole este JSON e clique em **Criar template**:
 
 ```json
 {
@@ -211,7 +211,13 @@ O cadastro ainda é feito em <http://localhost:3000/docs>. Em `POST /v1/template
 - **type:** `TEXT`, `DATE` ou `NUMBER`. As datas saem como `1984-05-12`.
 - **required:** se o campo faltar, o resultado vira `PARTIAL`.
 
-Copie o `templateId` da resposta.
+O nome do JSON preenche o campo **Nome**. Ele não muda depois, e não pode repetir o de outro template, nem arquivado.
+
+O template nasce como rascunho. Se algo estiver errado, nada é criado, e a tela diz o que corrigir, em qual campo ou pergunta e em que linha. **Mostrar no JSON** leva até lá:
+
+![Erro em uma posição, com a pergunta, a linha e o trecho marcado no JSON](manual/template-erro.png)
+
+O sistema não guarda partes com nome que ele não conhece, como `requird` no lugar de `required`. A tela avisa quais foram depois de salvar.
 
 #### Campos por posição
 
@@ -336,7 +342,7 @@ Uma ordem impossível, como alinhar depois de ler, é recusada ao salvar, e a me
 
 #### Começar por um template pronto
 
-O arquivo `examples/ficha-clinica.json`, na pasta do projeto, tem seis campos impressos e as 49 perguntas de uma ficha clínica de quatro páginas, já com os rótulos para alinhar. Para usá-lo, cole o conteúdo inteiro no corpo de `POST /v1/templates`. Ele serve só para aquele formulário: para outro, use-o como modelo e troque as posições e os textos.
+O arquivo `examples/ficha-clinica.json`, na pasta do projeto, tem seis campos impressos e as 49 perguntas de uma ficha clínica de quatro páginas, já com os rótulos para alinhar. Para usá-lo, clique em **Carregar arquivo** ao criar o template. Ele serve só para aquele formulário: para outro, use-o como modelo e troque as posições e os textos.
 
 #### Conferir as posições
 
@@ -368,7 +374,11 @@ As imagens mostram o documento inteiro: cuidado ao compartilhar.
 
 ### 2. Publicar
 
-Em `POST /v1/templates/{templateId}/versions/{version}/publish`, cole o `templateId`, use a versão `1` e clique em **Execute**. Só templates publicados são usados.
+Na página do template, clique em **Publicar versão 1**. Só templates publicados são usados.
+
+![Template com uma versão publicada e o rascunho da seguinte](manual/template.png)
+
+Em **Versões**, abra uma para ver os campos, as perguntas e o JSON dela.
 
 ### 3. Enviar
 
@@ -439,10 +449,16 @@ Campo que não foi achado (`VALUE_NOT_FOUND`) e ponto de uma página que o docum
 
 A imagem dura 30 dias a partir da leitura. Depois disso, o endereço responde que ela não existe mais. Para gerar de novo, envie o documento com **Ler de novo** marcado (`forceReprocess`, na API). O sistema registra quem abriu cada imagem.
 
-### Mudar ou aposentar um template
+### Mudar ou arquivar um template
 
-- **Mudar:** envie o novo conteúdo de `draft` em `PUT /v1/templates/{templateId}/draft` e publique a versão seguinte (`2`, `3`...). A anterior deixa de ser usada. Envie o documento de novo, com o mesmo **templateId**, para ler com a versão nova.
-- **Aposentar:** use `POST /v1/templates/{templateId}/archive`. Ele não pode mais ser escolhido, nem para repetir documentos antigos.
+Abra o template em [Templates](http://localhost:3000/#/templates).
+
+- **Mudar:** clique em **Criar rascunho**, que começa com uma cópia da versão publicada. Mude o JSON, clique em **Salvar rascunho** e publique. A versão anterior vale até lá, e depois deixa de ser usada. Envie o documento de novo, com o mesmo template, para ler com a versão nova.
+- **Arquivar:** clique em **Arquivar template** e confirme. Não tem volta: ele não pode mais ser escolhido, nem para repetir documentos antigos.
+
+Mudanças não salvas continuam lá se você abrir outra tela do sistema, mas somem se você recarregar ou fechar a página. Se outra pessoa mudou o template nesse meio tempo, a tela avisa antes de salvar por cima.
+
+O papel **Operador** vê os templates e testa a classificação, mas não muda nada.
 
 ### Deixar o sistema reconhecer o documento
 
@@ -462,7 +478,7 @@ Um arquivo já lido precisa ser enviado com **forceReprocess** igual a `true`. Q
 
 Por esse caminho, o resultado traz os campos em `fields`, com `status` `FOUND`, `MISSING`, `INVALID` ou `ILLEGIBLE`, as perguntas de marcar não são lidas, e os campos são procurados só pelo rótulo, mesmo os que têm posição.
 
-Para experimentar sem enviar documento, cole um texto em `POST /v1/templates/classify`.
+Para experimentar sem enviar documento, clique em **Testar classificação** na tela de templates e cole um texto. A tela mostra o template escolhido, as âncoras e os campos achados. O texto não é guardado.
 
 ## Medir a leitura com um gabarito
 
@@ -536,9 +552,10 @@ wsl docker compose down -v
 | `Document exceeds 10 page limit` | Divida o PDF em partes de até 10 páginas |
 | `Native PDF/OCR command failed` ao enviar | O PDF está corrompido ou protegido por senha. Abra-o e salve uma cópia sem senha |
 | `Processing did not finish before the dev convenience timeout` | O documento passou de 15 segundos, mas continua sendo processado. Copie o `jobId` da resposta e use `GET /v1/parsing/jobs/{jobId}/result` |
-| `Template not found` ao enviar | O **templateId** está errado. Veja os cadastrados em `GET /v1/templates` |
+| `Template not found` ao enviar | O **templateId** está errado. Copie o código na página do template |
 | `Template has no published version` | Falta [publicar](#2-publicar) o template |
-| `Template is archived` | O template foi aposentado. Envie com outro, ou sem **templateId** |
+| `Template is archived` | O template foi arquivado. Envie com outro, ou sem **templateId** |
+| `A template with this name already exists` | Use outro nome. Maiúsculas e acentos não fazem diferença, e os arquivados também contam |
 | `templateMatch` não aparece | Preencha o **templateId** no envio |
 
 Para integrar com outros programas ou mudar o código, veja o [README](../README.md).

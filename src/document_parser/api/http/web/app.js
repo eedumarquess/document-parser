@@ -1,16 +1,24 @@
 // Shell of the interface: the role and which view the address (#/...) shows.
 
 import { changeRole, currentRole } from "./api.js";
+import { classifyView } from "./classify.js";
 import { h, notice } from "./dom.js";
 import { historyView } from "./history.js";
 import { jobView } from "./job.js";
+import { newTemplateView } from "./new_template.js";
 import { submitView } from "./submit.js";
+import { templateView } from "./template.js";
+import { templatesView } from "./templates.js";
 
 // After the #, so the API does not need a route for each view.
 const ROUTES = [
   [/^\/$/, submitView],
   [/^\/historico$/, historyView],
   [/^\/jobs\/([^/]+)$/, jobView],
+  [/^\/templates$/, templatesView],
+  [/^\/templates\/novo$/, newTemplateView],
+  [/^\/templates\/testar$/, classifyView],
+  [/^\/templates\/([^/]+)$/, templateView],
 ];
 
 const links = [...document.querySelectorAll("nav a")];
@@ -47,6 +55,7 @@ async function show(firstTime = false) {
   const [view, params] = findView(path);
   for (const link of links) {
     if (link.hash === `#${path}`) link.setAttribute("aria-current", "page");
+    else if (path.startsWith(`${link.hash.slice(1)}/`)) link.setAttribute("aria-current", "true"); // a page inside it
     else link.removeAttribute("aria-current");
   }
   const root = h("div", { class: "view" });

@@ -24,6 +24,24 @@ O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de con
 - A limpeza marca o registro, apaga o arquivo e so entao esquece o endereco dele. Uma execucao interrompida e terminada pela proxima, e duas ao mesmo tempo nao se atrapalham.
 - Um job preso sem terminar segura o original.
 
+## [2027-01-02] - Interface web: templates
+
+### Added
+
+- Telas de templates (`/#/templates`): listar por situacao, ver versoes, criar colando ou carregando um JSON, editar o rascunho, publicar, arquivar com confirmacao e testar a classificacao. Uso: [manual](manual-do-usuario.md#1-cadastrar).
+- Erro do JSON em portugues, com a pergunta ou o campo, o caminho (`metadata.field`, `metadata.key`) e a linha, e um botao que seleciona o trecho.
+- Aviso com as partes do JSON que a API descartou por nao conhecer, como uma chave com erro de digitacao.
+
+### Technical Notes
+
+- So a interface mudou: nenhuma rota nova nem diferente.
+- O editor mostra a definicao como veio da API e tira so o que e da versao (numero, status e datas). Um campo novo na definicao passa sem mudar a tela.
+- A API devolve `defaultRead: []` quando nao ha padrao, mas recusa a lista vazia ao salvar. A tela tira a lista vazia antes de mostrar e de enviar.
+- A API nao recebe a `revision` que a pessoa viu. Por isso a tela compara antes de salvar ou publicar e avisa se o template mudou. Entre a consulta e a gravacao ainda ha um instante sem protecao.
+- JSON que nao parece um template e recusado na tela: a API aceita `[]` como uma definicao vazia, e o rascunho seria trocado por nada.
+- O JSON nao salvo fica na memoria da pagina, nunca no navegador. O texto do teste de classificacao some ao sair da tela.
+- Um teste tira do codigo todas as mensagens de validacao de template e exige uma traducao para cada uma.
+
 ## [2027-01-02] - Comparacao de modelos de visao locais
 
 ### Added

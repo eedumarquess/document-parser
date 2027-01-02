@@ -90,7 +90,7 @@ src/document_parser/
   worker/          consumo da fila, extração (extraction/), leitura com template (reading/) e LLM (llm/)
   measurement/     comando que compara a leitura com um gabarito
   drawing/         comando que desenha os pontos de um template sobre a página
-examples/          template pronto da ficha clínica, para cadastrar pela API
+examples/          template pronto da ficha clínica, para cadastrar pela interface ou pela API
 tests/             domain, application, contracts e e2e
 ```
 
@@ -127,7 +127,7 @@ Detalhes em [docs/ddd/05-template-management.md](docs/ddd/05-template-management
 
 ### Interface web
 
-Envia documentos, acompanha a leitura, mostra o que precisa ser conferido, lista o histórico e repete leituras. São arquivos HTML, CSS e JavaScript em `api/http/web`, servidos pela própria API em `/` e `/static`, sem Node, sem build e sem nada de fora. Uso no [manual](docs/manual-do-usuario.md#enviar-um-documento).
+Envia documentos, acompanha a leitura, mostra o que precisa ser conferido, lista o histórico, repete leituras e administra os templates. São arquivos HTML, CSS e JavaScript em `api/http/web`, servidos pela própria API em `/` e `/static`, sem Node, sem build e sem nada de fora. Uso no [manual](docs/manual-do-usuario.md#enviar-um-documento).
 
 ![Resultado com o placar, os obrigatórios sem resposta e a primeira dúvida](docs/manual/resultado.png)
 

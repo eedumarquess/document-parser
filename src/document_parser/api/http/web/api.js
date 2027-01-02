@@ -52,9 +52,9 @@ export function submitDocument({ file, templateId, forceReprocess }, signal) {
   return request("/v1/parsing/jobs", json, { method: "POST", body, signal });
 }
 
-function postReason(path, reason, signal) {
+function sendJson(method, path, body, signal) {
   const headers = { "content-type": "application/json" };
-  return request(path, json, { method: "POST", headers, body: JSON.stringify({ reason }), signal });
+  return request(path, json, { method, headers, body: JSON.stringify(body), signal });
 }
 
 /** One page, newest first. No statuses means all of them. */
@@ -67,8 +67,19 @@ export function getJobs({ statuses, cursor }, signal) {
 export const getJob = (jobId, signal) => request(jobPath(jobId), json, { signal });
 export const getResult = (jobId, signal) => request(`${jobPath(jobId)}/result`, json, { signal });
 export const getContext = (jobId, signal) => request(`/v1/ops/jobs/${encodeURIComponent(jobId)}/context`, json, { signal });
-export const reprocess = (jobId, reason, signal) => postReason(`${jobPath(jobId)}/reprocess`, reason, signal);
+export const reprocess = (jobId, reason, signal) => sendJson("POST", `${jobPath(jobId)}/reprocess`, { reason }, signal);
 export const replay = (dlqEventId, reason, signal) =>
-  postReason(`/v1/parsing/dead-letters/${encodeURIComponent(dlqEventId)}/replay`, reason, signal);
+  sendJson("POST", `/v1/parsing/dead-letters/${encodeURIComponent(dlqEventId)}/replay`, { reason }, signal);
 export const getCrop = (cropUrl, signal) => request(cropUrl, (response) => response.blob(), { signal });
-export const getActiveTemplates = (signal) => request("/v1/templates?status=ACTIVE", json, { signal });
+
+const templatePath = (templateId) => `/v1/templates/${encodeURIComponent(templateId)}`;
+
+/** No status means all of them. */
+export const getTemplates = (status, signal) => request(`/v1/templates${status ? `?status=${status}` : ""}`, json, { signal });
+export const getTemplate = (templateId, signal) => request(templatePath(templateId), json, { signal });
+export const createTemplate = (template, signal) => sendJson("POST", "/v1/templates", template, signal);
+export const saveDraft = (templateId, definition, signal) => sendJson("PUT", `${templatePath(templateId)}/draft`, definition, signal);
+export const publishVersion = (templateId, version, signal) =>
+  request(`${templatePath(templateId)}/versions/${version}/publish`, json, { method: "POST", signal });
+export const archiveTemplate = (templateId, signal) => request(`${templatePath(templateId)}/archive`, json, { method: "POST", signal });
+export const classifyText = (text, signal) => sendJson("POST", "/v1/templates/classify", { text }, signal);
