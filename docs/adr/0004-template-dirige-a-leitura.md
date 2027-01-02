@@ -1,6 +1,6 @@
 # ADR 0004: O template dirige a leitura
 
-- Status: decidido com o Eduardo em 2026-12-30. Itens 1 a 3 (issue #11), 4 (issue #20), 7 (issue #13) e 8 (issues #12 e #16) implementados; os outros, ainda não
+- Status: decidido com o Eduardo em 2026-12-30. Itens 1 a 3 (issue #11), 4 (issue #20), 7 (issue #13) e 8 (issues #12 e #16) implementados. Do item 5, o motor por ponto e o padrão do template (issue #18); os motores reserva, ainda não. O item 6, também não
 - Muda o [ADR 0001](0001-ativar-template-management.md) nos itens 5 (checkboxes por rótulo) e 7 (chave de compatibilidade)
 
 No ADR 0001, o template só separava valores de um texto já lido, e por isso ficava fora da chave de compatibilidade. Isso não funciona em formulários: nas fichas de teste, nenhum campo foi achado. O template passa a mandar na leitura: define as etapas e a ordem delas, os pontos de interesse e os motores de cada um. Os termos estão no [glossário](../../GLOSSARY.md).
@@ -63,6 +63,21 @@ Medição de 2027-01-02 (issue #20), com as etapas no template, nas mesmas 342 p
 
 - Limpar antes de alinhar ou aumentar a resolução faz a ficha 07 deixar de encaixar. Por isso nenhuma das duas é padrão.
 - O filtro apaga traços finos. Com limpeza, a resposta que só a página limpa dá sai em dúvida.
+
+Medição de 2027-01-02 (issue #18): os seis campos impressos da página 1, lidos por posição pelo Tesseract, nas sete fichas. São 42 leituras.
+
+| Campos impressos | Certos | Em dúvida | Errados sem aviso | Não lidos |
+| --- | --- | --- | --- | --- |
+| 2 fichas boas (01 e 02) | 10 de 12 | 2 | 0 | 0 |
+| 3 fichas médias (03 a 05) | 4 de 18 | 14 | 0 | 0 |
+| 2 fichas ruins (06 e 07) | 0 de 12 | 0 | 0 | 12 |
+
+- A meta de 80% nas fichas boas foi atingida (83%). As perguntas não mudaram: 249 certas, 11 em dúvida, 1 errada sem aviso e 81 não lidas.
+- As duas dúvidas das fichas boas são do campo `funcionario`, com a letra encostada na linha de baixo. Em uma delas o texto estava certo.
+- Nas fichas médias, 7 das 14 dúvidas têm o texto certo, com confiança baixa. Aceitar confiança menor traria essas, mas nos testes de configuração uma letra trocada ("Exemolo" por "Exemplo") chegou a 0,9.
+- Nas fichas 06 e 07, a página 1 não encaixa, e nada nela é lido.
+- Dar ao Tesseract só a parte escrita, e não o campo inteiro, foi o que mais pesou: com o papel em volta, ele inventava caracteres no ruído.
+- O limite de confiança e os de tinta foram escolhidos nas mesmas fichas.
 
 ## Alternativas descartadas
 

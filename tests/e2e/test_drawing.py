@@ -15,7 +15,7 @@ from document_parser.drawing.__main__ import main
 from document_parser.worker.bootstrap import WorkerOptions
 from document_parser.worker.extraction.model import OcrEngine
 
-from .form import OPTIONS, SIZE, DrawnPages, draw_page, question, square
+from .form import OPTIONS, SIZE, DrawnPages, draw_page, field_box, positioned_field, question, square
 from .test_alignment import PrintedOcr, align, printed, scanned
 
 FIELD = {"key": "paciente", "label": "Paciente", "type": "TEXT", "required": True}
@@ -213,6 +213,35 @@ def test_an_option_left_out_of_the_scan_is_pointed_out(command: Command) -> None
     assert "'Parei'" not in report
     left, top, _, bottom = square(0, 1)
     assert near(command.image("ficha-pagina-1.png"), left + shift[0], (top + bottom) // 2)
+
+
+def test_draws_the_fields_that_have_a_position(command: Command) -> None:
+    fields = [FIELD, positioned_field(0, "cargo", "TEXT"), positioned_field(1, "saida", "DATE", page=2)]
+    command.write_template(template(question("fuma"), fields=fields))
+    command.write_document("ficha.png")
+    code, report, _ = command.run("ficha.png")
+
+    assert code == 1
+    assert "paciente: sem posição no template" in report
+    assert "cargo: " not in report
+    assert "saida: está na página 2, mas o documento só vai até a 1" in report
+    image = command.image("ficha-pagina-1.png")
+    left, top, right, bottom = field_box(0)
+    middle = ((left + right) // 2, (top + bottom) // 2)
+    sides = [(left, middle[1]), (right, middle[1]), (middle[0], top), (middle[0], bottom)]
+    assert all(near(image, *side) for side in sides)
+    assert not near(image, *middle)  # what was written stays visible
+    assert any(is_colored(image.getpixel((x, top - 10))) for x in range(left, left + 60))  # its name
+
+
+def test_a_field_left_out_of_the_scan_is_pointed_out(command: Command) -> None:
+    shift = (-230, 0)
+    fields = [positioned_field(0, "cargo", "TEXT")]
+    command.write_template(template(fields=fields, stages=[align(1, minAnchors=4)]))
+    command.write_document("ficha.png", scanned(draw_page({}), 0, shift))
+    code, report, _ = command.run("ficha.png", ocr=PrintedOcr(printed(0, shift)))
+    assert code == 1
+    assert "cargo: ficou fora da imagem da página 1" in report
 
 
 def test_fields_without_a_position_are_listed(command: Command) -> None:

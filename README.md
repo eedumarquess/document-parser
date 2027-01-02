@@ -113,7 +113,7 @@ Headers opcionais: `x-role` (`OWNER`, o padrão, ou `OPERATOR`, que só lê), `x
 
 Um template diz quais campos separar do texto. Há dois jeitos de usar:
 
-- **Escolher no envio:** mande o `templateId`. O documento é lido com a versão publicada naquele momento, sem LLM. Além dos campos por rótulo, responde perguntas de marcar pela posição de cada opção, corrige folhas tortas ou deslocadas pelos rótulos impressos, e diz o que saiu em dúvida. O template também pode mudar a ordem das etapas, limpar a imagem e escolher a resolução. Publicar outra versão provoca uma leitura nova no próximo envio. Há um exemplo pronto, com as 49 perguntas de uma ficha clínica, em [examples/ficha-clinica.json](examples/ficha-clinica.json).
+- **Escolher no envio:** mande o `templateId`. O documento é lido com a versão publicada naquele momento, sem LLM. Lê os campos pelo rótulo ou pela posição na página, responde perguntas de marcar pela posição de cada opção, corrige folhas tortas ou deslocadas pelos rótulos impressos, e diz o que saiu em dúvida. O template também pode mudar a ordem das etapas, limpar a imagem e escolher a resolução. Publicar outra versão provoca uma leitura nova no próximo envio. Há um exemplo pronto, com seis campos impressos e as 49 perguntas de uma ficha clínica, em [examples/ficha-clinica.json](examples/ficha-clinica.json).
 - **Deixar o worker reconhecer** o documento por palavras-âncora. Vem desligado e é controlado por `TEMPLATE_CLASSIFICATION_MODE`:
   - `disabled` (padrão): não classifica;
   - `optional`: o resultado ganha `templateMatch`;

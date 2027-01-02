@@ -12,14 +12,14 @@ from typing import Any
 from ..infrastructure.images import open_gray_page
 from ..kernel.constants import MAX_PAGES
 from ..kernel.errors import ApplicationError, ValidationError
-from ..templates.template import TemplateDefinition, parse_template_definition
+from ..templates.template import FieldDefinition, TemplateDefinition, parse_template_definition
 from ..worker.bootstrap import WorkerOptions
 from ..worker.extraction.model import OcrText, RenderedPage
 from ..worker.extraction.page_reader import extract_page
 from ..worker.reading.cleaning import page_cleaner
 from ..worker.reading.sheet import Sheet
 from ..worker.reading.template_reading import open_sheets
-from .page_drawing import draw_questions
+from .page_drawing import draw_points
 
 _MIME_TYPES = {
     ".pdf": "application/pdf",
@@ -51,7 +51,8 @@ def main(argv: Sequence[str] | None = None, options: WorkerOptions | None = None
     for problem in problems:
         print(problem)
     for field in definition.fields:
-        print(f"{field.key}: sem posição no template, é lido pelo rótulo")
+        if field.position is None:
+            print(f"{field.key}: sem posição no template, é lido pelo rótulo")
     return 1 if problems else 0
 
 
@@ -96,7 +97,7 @@ def _save_drawings(
         for number, (sheet, fits) in sheets.items():
             notice = None if fits else "NÃO ENCAIXOU: posições sem alinhar"
             path = folder / f"{name}-pagina-{number}.png"
-            draw_questions(sheet, definition.questions, number, notice).save(path)
+            draw_points(sheet, definition.points, number, notice).save(path)
             print(path)
             if not fits:
                 problems.append(
@@ -105,17 +106,17 @@ def _save_drawings(
                 )
     except OSError as error:
         raise ValidationError(f"Não foi possível salvar em {folder}: {error}") from error
-    for question in definition.questions:
-        for number in sorted({option.position.page for option in question.options}):
+    for point in definition.points:
+        for number in sorted({position.page for _, position in point.positions}):
             if number not in sheets:
                 problems.append(
-                    f"{question.key}: está na página {number}, mas o documento só vai até a {len(sheets)}"
+                    f"{point.key}: está na página {number}, mas o documento só vai até a {len(sheets)}"
                 )
         problems += [
-            f"{question.key}: a opção '{option.value}' ficou fora da imagem da página {option.position.page}"
-            for option in question.options
-            if option.position.page in sheets
-            and sheets[option.position.page][0].corners(option.position) is None
+            f"{point.key}: {'' if isinstance(point, FieldDefinition) else f"a opção '{name}' "}"
+            f"ficou fora da imagem da página {position.page}"
+            for name, position in point.positions
+            if position.page in sheets and sheets[position.page][0].corners(position) is None
         ]
     return problems
 

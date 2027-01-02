@@ -16,6 +16,18 @@ class InkParams(Record):
     """How far outside the option a circle is looked for, as a share of its height. 0 does not look."""
 
 
+type TesseractLanguage = Literal["por", "eng"]
+"""The ones installed in the Docker image."""
+
+
+class TesseractParams(Record):
+    language: TesseractLanguage = "por"
+    single_line: bool = False
+    """The point has only one line of text."""
+    allowed_characters: str | None = None
+    """Every other character is left out of the reading. None accepts all of them."""
+
+
 class AnchorDefinition(Record):
     """Label printed on every copy of the form."""
 
@@ -77,16 +89,24 @@ StageCall = Annotated[
 """Step of the reading. What each one needs is in stages.py."""
 
 
-class EngineCall(Record):
-    """Which engine reads a point of interest, and how."""
-
+class InkCall(Record):
     engine: Literal["ink"] = "ink"
     params: InkParams = InkParams()
+
+
+class TesseractCall(Record):
+    engine: Literal["tesseract"] = "tesseract"
+    params: TesseractParams = TesseractParams()
+
+
+type EngineCall = Annotated[InkCall | TesseractCall, Field(discriminator="engine")]
+"""Which engine reads a point of interest, and how. Questions need `ink`, and fields, `tesseract`."""
 
 
 @dataclass(frozen=True, slots=True)
 class EngineReading:
     value: list[str]
+    """The marked options, or the text alone in the list. Nothing when the paper is blank."""
     confidence: float
     warnings: list[PointReason] = field(default_factory=list)
     """Any warning means that the engine does not vouch for the value."""

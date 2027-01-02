@@ -34,8 +34,8 @@ class ComparedPoint:
 
 
 def planned_engine(point: Point) -> str:
-    """Fields are found in the text of the OCR."""
-    return point.read[0].engine if isinstance(point, QuestionDefinition) else "tesseract"
+    """Of a point that was not read. Until a point has more than one engine, its kind tells which."""
+    return "ink" if isinstance(point, QuestionDefinition) else "tesseract"
 
 
 def compare(document: str, point: Point, answer: object, reading: PointReading | None) -> ComparedPoint:

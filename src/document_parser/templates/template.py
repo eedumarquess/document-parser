@@ -10,7 +10,9 @@ from pydantic import Field
 from ..kernel.constants import MAX_PAGES
 from ..kernel.errors import ConflictError, ValidationError
 from ..kernel.serialization import Record, without_none
-from .engines import AlignParams, AlignStage, AnchorDefinition, EngineCall, InkParams, StageCall
+from .engine_calls import is_number as _is_number
+from .engine_calls import parse_engine_calls
+from .engines import AlignParams, AlignStage, AnchorDefinition, EngineCall, InkCall, StageCall, TesseractCall
 from .stages import (
     MAX_STAGES,
     PagePreparation,
@@ -33,7 +35,6 @@ _MAX_TEXT_LENGTH = 500
 _MAX_ITEMS = 100
 _MIN_OPTIONS = 2  # every option marked is a doubt, so a single one could never be answered
 _MIN_BOX_SIDE = 0.004  # a few pixels: anything smaller is a typing mistake
-_INK_RANGES = {"threshold": (0.01, 0.5), "around": (0, 0.5)}
 _MIN_ANCHOR_LETTERS = 3
 _LOWEST_MIN_ANCHORS = 4  # two labels always fit perfectly, and three still fit by chance
 _KEY_PATTERN = "^[a-z][a-z0-9_]{0,63}$"
@@ -48,22 +49,31 @@ class MatchingRules(Record):
     """Minimum score (0..1) for the template to be eligible."""
 
 
+class Position(Record):
+    page: int
+    box: tuple[float, float, float, float]
+    """Left, top, right and bottom, as a fraction of the page."""
+
+
 class FieldDefinition(Record):
     key: str
     label: str
     aliases: list[str] = Field(default_factory=list)
     type: TemplateFieldType
     required: bool
+    position: Position | None = None
+    """Where the value is written. Without it, the value is found in the text, after the label."""
+    read: list[EngineCall] | None = None
+    """None for the default of the template."""
 
     @property
     def labels(self) -> list[str]:
         return [self.label, *self.aliases]
 
-
-class Position(Record):
-    page: int
-    box: tuple[float, float, float, float]
-    """Left, top, right and bottom, as a fraction of the page."""
+    @property
+    def positions(self) -> list[tuple[str, Position]]:
+        """Nothing when the value is found by the label."""
+        return [] if self.position is None else [(self.key, self.position)]
 
 
 class OptionDefinition(Record):
@@ -79,15 +89,30 @@ class QuestionDefinition(Record):
     required: bool
     multiple: bool = False
     """Accepts more than one option."""
-    read: list[EngineCall] = Field(default_factory=lambda: [EngineCall()])
+    read: list[EngineCall] | None = None
+    """None for the default of the template."""
     options: list[OptionDefinition]
+
+    @property
+    def positions(self) -> list[tuple[str, Position]]:
+        """Each option, with its place."""
+        return [(option.value, option.position) for option in self.options]
+
+
+type PointDefinition = FieldDefinition | QuestionDefinition
 
 
 class TemplateDefinition(Record):
     matching_rules: MatchingRules
     stages: list[StageCall] = Field(default_factory=list)
+    default_read: list[EngineCall] = Field(default_factory=list)
+    """For the points without an engine of their own, when it can read them."""
     fields: list[FieldDefinition]
     questions: list[QuestionDefinition] = Field(default_factory=list)
+
+    @property
+    def points(self) -> list[PointDefinition]:
+        return [*self.fields, *self.questions]
 
     @property
     def has_points(self) -> bool:
@@ -100,6 +125,15 @@ class TemplateDefinition(Record):
     @property
     def alignment(self) -> AlignParams | None:
         return self.preparation.alignment
+
+    def engine_for(self, point: PointDefinition) -> EngineCall:
+        """The engine of the point, the default of the template, or the usual one for that kind of point.
+
+        An engine reads either text or marks, so a default never applies to the other kind.
+        """
+        usual = InkCall if isinstance(point, QuestionDefinition) else TesseractCall
+        calls = point.read or [call for call in self.default_read if isinstance(call, usual)]
+        return calls[0] if calls else usual()
 
 
 class TemplateVersion(TemplateDefinition):
@@ -179,20 +213,17 @@ def parse_template_definition(raw: object) -> TemplateDefinition:
         raise ValidationError(f"fields and questions must be lists with at most {_MAX_ITEMS} items in total")
 
     used_keys: set[str] = set()
-    fields = [
-        FieldDefinition(
-            type=_parse_field_type(item, f"fields[{index}].type"),
-            aliases=_text_list(_mapping(item).get("aliases", []), f"fields[{index}].aliases"),
-            **_parse_item(item, f"fields[{index}]", used_keys),
-        )
-        for index, item in enumerate(raw_fields)
-    ]
+    fields = [_parse_field(item, f"fields[{index}]", used_keys) for index, item in enumerate(raw_fields)]
     questions = [
         _parse_question(item, f"questions[{index}]", used_keys) for index, item in enumerate(raw_questions)
     ]
     stages = _parse_stages(source.get("stages") or [])
     definition = TemplateDefinition(
-        matching_rules=matching_rules, stages=stages, fields=fields, questions=questions
+        matching_rules=matching_rules,
+        stages=stages,
+        default_read=_parse_read(source, "defaultRead", ("tesseract", "ink")) or [],
+        fields=fields,
+        questions=questions,
     )
     _assert_anchors_cover_the_pages(definition)
     return definition
@@ -280,7 +311,7 @@ def _assert_anchors_cover_the_pages(definition: TemplateDefinition) -> None:
     index = next(index for index, stage in enumerate(definition.stages) if stage.stage == "align")
     path = f"stages[{index}].params.anchors"
     anchored = [anchor.page for anchor in alignment.anchors]
-    read = [option.position.page for question in definition.questions for option in question.options]
+    read = [position.page for point in definition.points for _, position in point.positions]
     for page in sorted({*anchored, *read}):
         if anchored.count(page) > _MAX_ITEMS:
             raise ValidationError(
@@ -331,6 +362,31 @@ def _parse_item(raw: object, path: str, used_keys: set[str]) -> dict[str, Any]:
     }
 
 
+def _parse_field(raw: object, path: str, used_keys: set[str]) -> FieldDefinition:
+    item = _mapping(raw)
+    field_type = _parse_field_type(item, f"{path}.type")
+    aliases = _text_list(item.get("aliases", []), f"{path}.aliases")
+    field = FieldDefinition(type=field_type, aliases=aliases, **_parse_item(item, path, used_keys))
+    try:
+        if item.get("position") is not None:
+            field = field.evolve(position=_parse_position(item["position"], f"{path}.position"))
+        elif item.get("read") is not None:
+            raise ValidationError(
+                f"{path}.read needs a position: without one, the value is found by its label",
+                {"field": f"{path}.read"},
+            )
+        return field.evolve(read=_parse_read(item, f"{path}.read", ("tesseract",)))
+    except ValidationError as error:
+        raise ValidationError(
+            f"Field '{field.key}': {error}", {**(error.metadata or {}), "key": field.key}
+        ) from error
+
+
+def _parse_read(item: Mapping[str, Any], path: str, engines: tuple[str, ...]) -> list[EngineCall] | None:
+    raw = item.get(path.rpartition(".")[2])
+    return None if raw is None else parse_engine_calls(raw, path, engines)
+
+
 def _parse_question(raw: object, path: str, used_keys: set[str]) -> QuestionDefinition:
     item = _mapping(raw)
     identity = _parse_item(item, path, used_keys)
@@ -338,7 +394,7 @@ def _parse_question(raw: object, path: str, used_keys: set[str]) -> QuestionDefi
         return QuestionDefinition(
             **identity,
             multiple=_parse_flag(item.get("multiple", False), f"{path}.multiple"),
-            read=_parse_question_engines(item.get("read"), f"{path}.read"),
+            read=_parse_read(item, f"{path}.read", ("ink",)),
             options=_parse_options(item.get("options"), f"{path}.options"),
         )
     except ValidationError as error:
@@ -351,35 +407,6 @@ def _parse_flag(raw: object, path: str) -> bool:
     if not isinstance(raw, bool):
         raise ValidationError(f"{path} must be true or false", {"field": path})
     return raw
-
-
-def _parse_question_engines(raw: object, path: str) -> list[EngineCall]:
-    if raw is None:
-        return [EngineCall()]
-    if not isinstance(raw, list) or len(raw) != 1:
-        raise ValidationError(f"{path} must be a list with one engine", {"field": path})
-    call = _mapping(raw[0])
-    if call.get("engine") != "ink":
-        raise ValidationError(f"{path}[0].engine must be ink", {"field": f"{path}[0].engine"})
-    return [EngineCall(params=_parse_ink_params(call.get("params"), f"{path}[0].params"))]
-
-
-def _parse_ink_params(raw: object, path: str) -> InkParams:
-    if raw is None:
-        return InkParams()
-    if not isinstance(raw, Mapping):
-        raise ValidationError(f"{path} must be an object", {"field": path})
-    if unknown := [name for name in raw if name not in _INK_RANGES]:
-        raise ValidationError(
-            f"{path}.{unknown[0]} is not a parameter of ink", {"field": f"{path}.{unknown[0]}"}
-        )
-    for name, value in raw.items():
-        lowest, highest = _INK_RANGES[name]
-        if not _is_number(value) or not lowest <= value <= highest:
-            raise ValidationError(
-                f"{path}.{name} must be a number between {lowest} and {highest}", {"field": f"{path}.{name}"}
-            )
-    return InkParams(**raw)
 
 
 def _parse_options(raw: object, path: str) -> list[OptionDefinition]:
@@ -425,10 +452,6 @@ def _parse_page(raw: object, path: str) -> int:
     if isinstance(raw, bool) or not isinstance(raw, int) or not 1 <= raw <= MAX_PAGES:
         raise ValidationError(f"{path} must be between 1 and {MAX_PAGES}", {"field": path})
     return raw
-
-
-def _is_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _assert_active(template: TemplateRecord) -> None:

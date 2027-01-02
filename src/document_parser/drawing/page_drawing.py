@@ -1,4 +1,4 @@
-"""One page with every question of the template outlined and named."""
+"""One page with every point of the template outlined and named."""
 
 import unicodedata
 from collections.abc import Sequence
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageDraw, ImageFont
 
-from ..templates.template import QuestionDefinition
+from ..templates.template import FieldDefinition, PointDefinition
 from ..worker.reading.sheet import Point, Sheet
 
 type Box = tuple[float, float, float, float]
@@ -26,39 +26,43 @@ class _Tag:
     target: Box
 
 
-def draw_questions(
-    sheet: Sheet, questions: Sequence[QuestionDefinition], page_number: int, notice: str | None = None
+def draw_points(
+    sheet: Sheet, points: Sequence[PointDefinition], page_number: int, notice: str | None = None
 ) -> Image.Image:
-    """The inside of each option stays as it is: that is what has to be checked.
+    """The inside of each position stays as it is: that is what has to be checked.
 
-    An option that is not on the scanned page is left out. The notice goes at the top of the page.
+    A position that is not on the scanned page is left out. The notice goes at the top of the page.
     """
     image = sheet.image.convert("RGB")
     draw = ImageDraw.Draw(image)
     font = ImageFont.load_default(max(_MIN_FONT_SIZE, round(image.height * _FONT_SHARE)))
     line = max(2, image.width // 600)
-    questions_drawn: list[_Tag] = []
+    points_drawn: list[_Tag] = []
     options_drawn: list[_Tag] = []
-    for index, question in enumerate(questions):
+    fields_drawn: list[Box] = []
+    for index, point in enumerate(points):
         color = _COLORS[index % len(_COLORS)]
         boxes = []
-        for option in question.options:
-            if option.position.page != page_number or (corners := sheet.corners(option.position)) is None:
+        for name, position in point.positions:
+            if position.page != page_number or (corners := sheet.corners(position)) is None:
                 continue
             draw.polygon(corners, outline=color, width=line)
             boxes.append(_around(corners))
-            options_drawn.append(_Tag(option.value, color, boxes[-1]))
-        if boxes:
+            options_drawn.append(_Tag(name, color, boxes[-1]))
+        if boxes and isinstance(point, FieldDefinition):  # a single place, which has the name of the field
+            points_drawn.append(options_drawn.pop())
+            fields_drawn.append(boxes[-1])
+        elif boxes:
             frame = _around([corner for box in boxes for corner in (box[:2], box[2:])], margin=3 * line)
             draw.rectangle(frame, outline=color)
-            questions_drawn.append(_Tag(question.key, color, frame))
+            points_drawn.append(_Tag(point.key, color, frame))
 
-    taken = [tag.target for tag in options_drawn]
+    taken = [*fields_drawn, *(tag.target for tag in options_drawn)]
     if notice is not None:
         taken.append(
             _write(draw, _Tag(notice, _NOTICE_COLOR, (0, 0, 0, 0)), font, image.size, [], filled=True)
         )
-    for tag in questions_drawn:
+    for tag in points_drawn:
         taken.append(_write(draw, tag, font, image.size, taken, filled=True))
     for tag in options_drawn:
         taken.append(_write(draw, tag, font, image.size, taken, filled=False))
@@ -79,7 +83,7 @@ def _write(
     *,
     filled: bool,
 ) -> Box:
-    """Goes beside the target, on the first side where it covers no option and no other name."""
+    """Goes beside the target, on the first side where it covers no point and no other name."""
     text = _printable(tag.text)
     text_box = draw.textbbox((0, 0), text, font=font)
     width, height = text_box[2] + 4, text_box[3] + 4

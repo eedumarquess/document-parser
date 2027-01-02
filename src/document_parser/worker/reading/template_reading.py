@@ -4,7 +4,7 @@ import asyncio
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Protocol
+from typing import Any, Protocol
 
 from ...infrastructure.images import open_gray_page
 from ...infrastructure.native_tools import RecognizedWord
@@ -13,9 +13,15 @@ from ...kernel.errors import FatalFailureError
 from ...kernel.observability import Observability
 from ...kernel.records import PointReading, PointSummary, ProcessingOutcome, TemplateChoice
 from ...templates.engines import AlignParams, AnchorDefinition
-from ...templates.points import PageText, answer_question, read_labelled_fields, unread_question
+from ...templates.points import (
+    PageText,
+    answer_field,
+    answer_question,
+    read_labelled_fields,
+    unread_point,
+)
 from ...templates.stages import PagePreparation
-from ...templates.template import QuestionDefinition, TemplateDefinition
+from ...templates.template import FieldDefinition, PointDefinition, TemplateDefinition
 from ...templates.use_cases import ChosenTemplates
 from ..context import ProcessingContext
 from ..extraction.fallback import text_without_fallback
@@ -49,7 +55,7 @@ class AlignmentRetryOcr(Protocol):
 class TemplateReading:
     pages: PageReader
     templates: ChosenTemplates
-    engines: Mapping[str, ReadingEngine]
+    engines: Mapping[str, ReadingEngine[Any]]
     observability: Observability
     on_engine_read: EngineTimer = _ignore_time
     crops: PointCrops | None = None
@@ -79,17 +85,17 @@ class TemplateReading:
                 "No page fits the chosen template: the document does not seem to be of this template", details
             )
         async with observed_stage(self.observability, context, "point_reading"):
-            fields = read_labelled_fields(_page_texts(pages, texts, sheets), chosen.definition)
-            questions = chosen.definition.questions
-            answers = [await self._answer(question, sheets) for question in questions]
-            scanned = sheets
-            if preparation.cleans:
-                scanned = await _as_scanned(pages, sheets)
-                answers = [
-                    doubt_changed_answer(question, answer, await self._answer(question, scanned))
-                    for question, answer in zip(questions, answers, strict=True)
-                ]
-            points = [*(point for point, _ in fields), *answers]
+            labelled = read_labelled_fields(_page_texts(pages, texts, sheets), chosen.definition)
+            found = {point.key: point for point, _ in labelled}
+            scanned = await _as_scanned(pages, sheets) if preparation.cleans else sheets
+            points = []
+            for point in chosen.definition.points:
+                answer = found.get(point.key) or await self._answer(chosen.definition, point, sheets)
+                if preparation.cleans and point.key not in found and answer.status == "CERTAIN":
+                    answer = doubt_changed_answer(
+                        point, answer, await self._answer(chosen.definition, point, scanned)
+                    )
+                points.append(answer)
         match = chosen.snapshot(points)
         summary = match.summary
         if summary is None or summary.unread == summary.total:
@@ -108,8 +114,8 @@ class TemplateReading:
                 points, crops = await self.crops.keep(
                     context,
                     points,
-                    chosen.definition.questions,
-                    {point.key: page.number for point, page in fields if page is not None},
+                    chosen.definition,
+                    {point.key: page.number for point, page in labelled if page is not None},
                     pages,
                     scanned,
                 )
@@ -128,23 +134,30 @@ class TemplateReading:
             template_match=match,
         )
 
-    async def _answer(self, question: QuestionDefinition, sheets: Mapping[int, Sheet | None]) -> PointReading:
+    async def _answer(
+        self,
+        definition: TemplateDefinition,
+        point: PointDefinition,
+        sheets: Mapping[int, Sheet | None],
+    ) -> PointReading:
         crops: list[PointImage] = []
-        for option in question.options:
-            if option.position.page not in sheets:
-                return unread_question(question, PointReason.PAGE_MISSING)
-            sheet = sheets[option.position.page]
+        for name, position in point.positions:
+            if position.page not in sheets:
+                return unread_point(point, PointReason.PAGE_MISSING)
+            sheet = sheets[position.page]
             if sheet is None:
-                return unread_question(question, PointReason.PAGE_NOT_ALIGNED)
-            crop = sheet.crop(option.position, _AROUND)
+                return unread_point(point, PointReason.PAGE_NOT_ALIGNED)
+            crop = sheet.crop(position, _AROUND)
             if crop is None:
-                return unread_question(question, PointReason.OUTSIDE_PAGE)
-            crops.append(PointImage(option.value, *crop))
-        call = question.read[0]
+                return unread_point(point, PointReason.OUTSIDE_PAGE)
+            crops.append(PointImage(name, *crop, sheet.resolution))
+        call = definition.engine_for(point)
         started = time.perf_counter()
         reading = await self.engines[call.engine].read(crops, call.params)
-        self.on_engine_read(question.key, call.engine, (time.perf_counter() - started) * 1000)
-        return answer_question(question, call.engine, reading)
+        self.on_engine_read(point.key, call.engine, (time.perf_counter() - started) * 1000)
+        if isinstance(point, FieldDefinition):
+            return answer_field(point, call.engine, reading)
+        return answer_question(point, call.engine, reading)
 
 
 async def open_sheets(
@@ -164,6 +177,11 @@ async def open_sheets(
             left, top, right, bottom = option.position.box
             center = ((left + right) / 2, (top + bottom) / 2)
             positions.setdefault(option.position.page, []).append(center)
+    for field in definition.fields:
+        for _, position in field.positions:
+            left, top, right, bottom = position.box  # a field may be wide, and both ends have to fit
+            ends = ((left, (top + bottom) / 2), (right, (top + bottom) / 2))
+            positions.setdefault(position.page, []).extend(ends)
     anchored = set() if alignment is None else {anchor.page for anchor in alignment.anchors}
     return {
         page.number: await _open_sheet(page, preparation, positions.get(page.number, []), retry_ocr)

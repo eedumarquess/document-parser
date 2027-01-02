@@ -17,18 +17,18 @@ from ...kernel.observability import LogRecord, Observability
 from ...kernel.records import ArtifactReference, PointReading
 from ...kernel.redaction import redact
 from ...processing.ports import BinaryStorage, Clock
-from ...templates.template import OptionDefinition, QuestionDefinition
+from ...templates.template import PointDefinition, Position, TemplateDefinition
 from ..context import ProcessingContext
 from ..extraction.model import PageExtraction
 from .sheet import Sheet
 
 _OPERATION = "point_crops"
 
-# Around the options, as a share of the page: enough to see the question and the printed answers.
+# Around the point, as a share of the page: enough to see the label and the printed answers.
 _SIDE_MARGIN = 0.15
 _VERTICAL_MARGIN = 0.03
 _OUTLINE = "#d32f2f"
-_OUTLINE_GAP = 4  # pixels: a mark at the border of the option stays visible
+_OUTLINE_GAP = 4  # pixels: a mark at the border of the point stays visible
 _SEPARATOR = 12
 _MAX_SIDE = 2400  # a photo can have several times that
 
@@ -36,7 +36,7 @@ _MAX_SIDE = 2400  # a photo can have several times that
 @dataclass(frozen=True, slots=True)
 class _Piece:
     page: int
-    options: tuple[OptionDefinition, ...] = ()
+    positions: tuple[Position, ...] = ()
     """Empty for the whole page."""
 
 
@@ -57,26 +57,27 @@ class PointCrops:
         self,
         context: ProcessingContext,
         points: Sequence[PointReading],
-        questions: Sequence[QuestionDefinition],
+        definition: TemplateDefinition,
         field_pages: Mapping[str, int],
         pages: Sequence[PageExtraction],
         sheets: Mapping[int, Sheet | None],
     ) -> tuple[list[PointReading], list[ArtifactReference]]:
         """The points, with the image of each doubt, and the images that were stored.
 
+        field_pages has the page of each field found by its label, which has no position to show.
         The reading is worth more than its images. The first failure gives up on the ones left, because
         the storage is probably down.
         """
         images = {page.number: page.page.image for page in pages if page.page.image is not None}
-        definitions = {question.key: question for question in questions}
+        definitions = {point.key: point for point in definition.points}
         stored: dict[str, ArtifactReference] = {}
         artifact_ids: dict[str, str] = {}
         try:
             for point in points:
                 if point.status == "CERTAIN":
                     continue
-                if point.kind == "QUESTION":
-                    crop = _crop_of_question(definitions[point.key], images, sheets)
+                if definitions[point.key].positions:
+                    crop = _crop_of_point(definitions[point.key], images, sheets)
                 else:
                     crop = _whole_pages([field_pages[point.key]] if point.key in field_pages else [], images)
                 if crop is None:
@@ -130,24 +131,26 @@ class PointCrops:
         )
 
 
-def _crop_of_question(
-    question: QuestionDefinition, images: Mapping[int, bytes], sheets: Mapping[int, Sheet | None]
+def _crop_of_point(
+    point: PointDefinition,
+    images: Mapping[int, bytes],
+    sheets: Mapping[int, Sheet | None],
 ) -> _Crop | None:
     """All the options together. The whole page when it is not certain where they are."""
-    numbers = sorted({option.position.page for option in question.options} & images.keys())
+    numbers = sorted({position.page for _, position in point.positions} & images.keys())
     pieces = []
     for number in numbers:
-        options = tuple(option for option in question.options if option.position.page == number)
+        positions = tuple(position for _, position in point.positions if position.page == number)
         sheet = sheets.get(number)
-        if sheet is None or any(sheet.corners(option.position) is None for option in options):
+        if sheet is None or any(sheet.corners(position) is None for position in positions):
             return _whole_pages(numbers, images)
-        pieces.append(_Piece(number, options))
-    return _Crop(question.key, tuple(pieces)) if pieces else None
+        pieces.append(_Piece(number, positions))
+    return _Crop(point.key, tuple(pieces)) if pieces else None
 
 
 def _whole_pages(numbers: Sequence[int], images: Mapping[int, bytes]) -> _Crop | None:
     pieces = tuple(_Piece(number) for number in numbers if number in images)
-    # The key of a question never has a hyphen, so the names do not clash.
+    # The key of a point never has a hyphen, so the names do not clash.
     return _Crop("-".join(["page", *(str(piece.page) for piece in pieces)]), pieces) if pieces else None
 
 
@@ -167,14 +170,14 @@ def _draw(crop: _Crop, sheets: Mapping[int, Sheet]) -> bytes:
 
 
 def _draw_piece(piece: _Piece, sheet: Sheet) -> Image.Image:
-    if not piece.options:
+    if not piece.positions:
         page = sheet.image.copy()
         page.thumbnail((_MAX_SIDE, _MAX_SIDE))
         return page
     boxes = [
         (min(across), min(down), max(across), max(down))
-        for option in piece.options
-        if (corners := sheet.corners(option.position))
+        for position in piece.positions
+        if (corners := sheet.corners(position))
         for across, down in [tuple(zip(*corners, strict=True))]
     ]
     width, height = sheet.image.size

@@ -11,6 +11,7 @@ from .alignment import Placement
 type Point = tuple[float, float]
 
 _PAPER = 255
+_A4_LENGTH = 297 / 25.4  # inches
 _TOLERANCE = 2  # pixels; a position at the very edge of the page may round to the outside
 
 
@@ -20,6 +21,11 @@ class Sheet:
     """In shades of gray."""
     placement: Placement | None = None
     """None when the template has no labels to align by: the positions are used as they are."""
+
+    @property
+    def resolution(self) -> float:
+        """Pixels per inch, as if the page were an A4 sheet: a photo does not say its real one."""
+        return max(self.image.size) / _A4_LENGTH
 
     def corners(self, position: Position) -> list[Point] | None:
         """In pixels, clockwise from the top left. None when part of it was left out of the scan."""
