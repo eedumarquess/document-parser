@@ -14,7 +14,9 @@ from ..kernel.constants import MAX_PAGES
 from ..kernel.errors import ApplicationError, ValidationError
 from ..templates.template import TemplateDefinition, parse_template_definition
 from ..worker.bootstrap import WorkerOptions
-from ..worker.extraction.model import OcrText, PageExtraction, RenderedPage
+from ..worker.extraction.model import OcrText, RenderedPage
+from ..worker.extraction.page_reader import extract_page
+from ..worker.reading.cleaning import page_cleaner
 from ..worker.reading.sheet import Sheet
 from ..worker.reading.template_reading import open_sheets
 from .page_drawing import draw_questions
@@ -57,12 +59,18 @@ async def _open_pages(
     definition: TemplateDefinition, mime_type: str, content: bytes, options: WorkerOptions
 ) -> dict[int, tuple[Sheet, bool]]:
     """Every page, and whether it fits the template. One that does not fit keeps the original positions."""
-    pages = await options.renderer.render(mime_type, content, 1)
+    preparation = definition.preparation
+    pages = await options.renderer.render(mime_type, content, 1, preparation.dpi)
     if len(pages) > MAX_PAGES:
         raise ValidationError(f"O documento tem {len(pages)} páginas, e o sistema lê até {MAX_PAGES} páginas")
-    alignment = definition.alignment
+    alignment = preparation.alignment
     anchored = set() if alignment is None else {anchor.page for anchor in alignment.anchors}
-    extractions = [await _extract(page, options, with_ocr=page.page_number in anchored) for page in pages]
+    clean = page_cleaner(preparation.clean_before_ocr)
+    # The OCR only serves to find the labels: it is slow, and the text is not drawn.
+    extractions = [
+        await extract_page(page, options.ocr if page.page_number in anchored else _NoOcr(), clean)
+        for page in pages
+    ]
     aligned = await open_sheets(definition, extractions)
     sheets: dict[int, tuple[Sheet, bool]] = {}
     for page in pages:
@@ -73,10 +81,9 @@ async def _open_pages(
     return sheets
 
 
-async def _extract(page: RenderedPage, options: WorkerOptions, *, with_ocr: bool) -> PageExtraction:
-    """The OCR only serves to find the labels: it is slow, and the text is not drawn."""
-    ocr = await options.ocr.extract(page) if with_ocr else OcrText("", 0, {})
-    return PageExtraction(page, ocr, ocr.text, [])
+class _NoOcr:
+    async def extract(self, page: RenderedPage) -> OcrText:
+        return OcrText("", 0, {})
 
 
 def _save_drawings(

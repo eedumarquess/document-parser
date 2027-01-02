@@ -7,7 +7,12 @@ from dataclasses import dataclass, field, replace
 from ..api.submission import ensure_acceptable
 from ..infrastructure.dependencies import Dependencies
 from ..infrastructure.native_tools import PopplerPdfTools
-from ..kernel.constants import DEFAULT_OUTPUT_VERSION, DEFAULT_PIPELINE_VERSION, Role
+from ..kernel.constants import (
+    DEFAULT_OUTPUT_VERSION,
+    DEFAULT_PAGE_DPI,
+    DEFAULT_PIPELINE_VERSION,
+    Role,
+)
 from ..kernel.errors import ApplicationError, ValidationError, error_message
 from ..kernel.observability import InMemoryLogging, InMemoryMetrics, InMemoryTracing, Observability
 from ..kernel.records import AuditActor, JobRequestedMessage, PointReading, TemplateChoice
@@ -52,9 +57,11 @@ class _TimedRenderer:
     renderer: PageRenderer
     timing: Timing
 
-    async def render(self, mime_type: str, original: bytes, page_count: int) -> list[RenderedPage]:
+    async def render(
+        self, mime_type: str, original: bytes, page_count: int, dpi: int = DEFAULT_PAGE_DPI
+    ) -> list[RenderedPage]:
         started = time.perf_counter()
-        pages = await self.renderer.render(mime_type, original, page_count)
+        pages = await self.renderer.render(mime_type, original, page_count, dpi)
         self.timing.rendering = _since(started)
         return pages
 

@@ -4,6 +4,22 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-02] - Ordem das etapas no template
+
+### Added
+
+- `stages` aceita `render`, `clean`, `align`, `read` e `check`, na ordem da leitura e com parametros. Sem a lista, ou so com `align`, a leitura e a mesma de antes. Uso: [manual](manual-do-usuario.md#mudar-as-etapas-da-leitura).
+- Etapa opcional `clean`, com filtro de mediana (`size` 3 ou 5), antes ou depois de alinhar.
+- `dpi` da etapa `render`, de 150 a 300, para PDF. O padrao continua 150.
+- Uma ordem impossivel e recusada ao salvar, com a etapa e o motivo.
+
+### Technical Notes
+
+- Com `clean`, cada pergunta e lida com e sem limpeza. A limpeza pode resolver uma duvida, mas a resposta que so ela da sai em duvida, e a imagem para conferir vem da pagina original. Campos por rotulo sao lidos so no texto da pagina limpa, quando a limpeza vem antes do OCR.
+- `outputVersion` nao mudou: templates existentes leem igual, e um template com etapas novas e outra versao na chave de compatibilidade.
+- Medido nas sete fichas, 342 perguntas, ponto a ponto contra a `main`: a ordem padrao deu resultado identico (249 certas, 11 em duvida, 81 nao lidas, 1 errada sem aviso). Limpar depois de alinhar tambem nao mudou nada.
+- Limpar antes de alinhar deu 239 certas, 5 em duvida, 98 nao lidas e nenhuma errada. Com 200 dpi, foram 241, 3, 98 e nenhuma. Nos dois casos, a ficha 07 deixa de encaixar, e a errada sem aviso some so por isso. O template pronto continua na ordem padrao.
+
 ## [2027-01-01] - Segunda tentativa de OCR no alinhamento
 
 ### Added

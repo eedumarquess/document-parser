@@ -58,6 +58,19 @@ class FakeTools:
         return CommandOutput("", "aviso")
 
 
+async def test_resolution_goes_to_poppler() -> None:
+    calls: list[Sequence[str]] = []
+
+    def run(command: str, args: Sequence[str]) -> CommandOutput:
+        calls.append(args[:3])
+        return CommandOutput("", "")
+
+    renderer = DocumentPageRenderer(PopplerPdfTools(run))
+    await renderer.render("application/pdf", b"%PDF", 1)
+    await renderer.render("application/pdf", b"%PDF", 1, 300)
+    assert calls == [["-png", "-r", "150"], ["-png", "-r", "300"]]
+
+
 async def test_pdf_pages_are_rendered_and_read_by_the_native_tools() -> None:
     tools = FakeTools()
     pages = await DocumentPageRenderer(PopplerPdfTools(tools)).render("application/pdf", b"%PDF", 99)

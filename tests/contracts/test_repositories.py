@@ -238,6 +238,11 @@ async def test_templates_use_unique_names_and_optimistic_concurrency(deps: Depen
                 ],
             }
         ],
+        "stages": [
+            {"stage": "render", "engine": "poppler", "params": {"dpi": 200}},
+            {"stage": "clean", "engine": "median-filter"},
+            {"stage": "read"},
+        ],
     }
     template = await deps.templates.insert(published_template("Ficha", definition))
     assert template.revision == 1
