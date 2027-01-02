@@ -248,6 +248,44 @@ Cadastre bem mais que o mínimo, porque em papel ruim o OCR acha só uma parte: 
 
 A página que não encaixa não é lida, nem os campos dela, e as outras seguem. Uma foto precisa mostrar só a folha: com a mesa em volta, ela não encaixa.
 
+#### Mudar as etapas da leitura
+
+Quase nunca é preciso. Sem `stages`, ou só com `align`, o sistema segue a ordem padrão. Mude se os seus documentos têm muitos pontinhos de sujeira do scanner ou letras muito pequenas, e meça antes e depois.
+
+As etapas rodam na ordem da lista:
+
+| `stage` | `engine` | O que faz | `params` |
+| --- | --- | --- | --- |
+| `render` | `poppler` | Transforma cada página do PDF em imagem | `dpi`: resolução, de 150 (padrão) a 300 |
+| `clean` | `median-filter` | Opcional. Apaga pontinhos de sujeira | `size`: 3 (padrão) ou 5 pixels. Com 5, apaga mais |
+| `align` | `anchor-alignment` | [Alinha a página](#alinhar-a-página) | `minAnchors` e `anchors` |
+| `read` | não tem | Lê os pontos | não tem |
+| `check` | não tem | Separa o que é certo do que é dúvida | não tem |
+
+Este exemplo limpa a página antes de alinhar:
+
+```json
+"stages": [
+  { "stage": "render", "engine": "poppler", "params": { "dpi": 200 } },
+  { "stage": "clean", "engine": "median-filter", "params": { "size": 3 } },
+  { "stage": "align", "engine": "anchor-alignment", "params": { "anchors": [] } },
+  { "stage": "read" },
+  { "stage": "check" }
+]
+```
+
+O `anchors` está vazio só para encurtar: use os seus rótulos.
+
+- **Limpar antes de alinhar:** o OCR também lê a página limpa. Pode ajudar a achar os rótulos, ou atrapalhar.
+- **Limpar depois de alinhar:** só a leitura das perguntas e dos campos com posição usa a página limpa.
+- **Limpar mais de uma vez:** pode, antes e depois. As outras etapas só aparecem uma vez.
+- **O que você não listar:** `render`, `read` e `check` entram sozinhas no lugar certo. Sem `align`, a página não é alinhada.
+- **dpi:** só vale para PDF. PNG e JPEG são lidos no tamanho em que chegam. Resolução maior deixa a leitura mais lenta.
+
+A limpeza também apaga traços finos, como os de um lápis duro. Por isso o sistema lê cada pergunta e cada campo com posição com e sem limpeza. Se a limpeza mudar uma resposta ou apagar uma marca, o ponto sai em dúvida (`UNCLEAR_MARK` nas perguntas, `LOW_CONFIDENCE` nos campos), e a imagem para conferir mostra a página original.
+
+Uma ordem impossível, como alinhar depois de ler, é recusada ao salvar, e a mensagem diz qual etapa está fora do lugar.
+
 #### Começar por um template pronto
 
 O arquivo `examples/ficha-clinica.json`, na pasta do projeto, tem seis campos impressos e as 49 perguntas de uma ficha clínica de quatro páginas, já com os rótulos para alinhar. Para usá-lo, cole o conteúdo inteiro no corpo de `POST /v1/templates`. Ele serve só para aquele formulário: para outro, use-o como modelo e troque as posições e os textos.
@@ -269,7 +307,7 @@ Antes de publicar, veja se cada ponto está no lugar. O template não precisa es
 
 3. Abra as imagens em `C:\conferir\saida`. Há uma por página. Cada pergunta tem uma cor e a sua `key`, e cada opção tem o contorno da posição e o `value`, sem acentos. Um campo com posição tem o contorno e a `key`. Se o contorno não estiver em cima do quadrado ou do espaço do campo, corrija o `box`.
 
-Se você alinha a página, os contornos já aparecem no lugar corrigido. O comando também avisa:
+Se você alinha ou limpa a página, a imagem já mostra o resultado, com os contornos no lugar corrigido. O comando também avisa:
 
 | Aviso | O que fazer |
 | --- | --- |
@@ -318,10 +356,10 @@ O exemplo está resumido; a resposta real tem mais detalhes.
 | `reason` | O que aconteceu |
 | --- | --- |
 | `MULTIPLE_MARKS` | Mais de uma opção marcada em uma pergunta de resposta única. As opções estão em `candidates` |
-| `UNCLEAR_MARK` | Há uma marca fraca, ou um círculo que invade o quadrado vizinho |
+| `UNCLEAR_MARK` | Há uma marca fraca, um círculo que invade o quadrado vizinho, ou a limpeza da imagem mudou a resposta |
 | `NO_EMPTY_OPTION` | Todas as opções parecem marcadas, a imagem está escura demais ou a posição está errada |
 | `INVALID_VALUE` | Achou, mas não é uma data ou um número. O texto original fica em `rawValue` |
-| `LOW_CONFIDENCE` | O OCR leu a página ou o campo com dúvida, o texto passa do espaço do campo, ou o valor pode ser outro, como em um ano com dois dígitos |
+| `LOW_CONFIDENCE` | O OCR leu a página ou o campo com dúvida, o texto passa do espaço do campo, ou o valor pode ser outro, como em um ano com dois dígitos ou quando a limpeza da imagem mudou o texto |
 | `VALUE_NOT_FOUND` | O rótulo não apareceu ou estava sem valor |
 | `ILLEGIBLE` | Há algo escrito, mas não foi possível ler |
 | `PAGE_MISSING` | O documento não tem a página do ponto |

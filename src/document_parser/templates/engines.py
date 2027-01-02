@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from ..kernel.constants import PointReason
+from ..kernel.constants import DEFAULT_PAGE_DPI, PointReason
 from ..kernel.serialization import Record
 
 
@@ -43,12 +43,50 @@ class AlignParams(Record):
     anchors: list[AnchorDefinition]
 
 
-class StageCall(Record):
-    """Step of the reading, with its engine. The only one a template can configure today is align."""
+class RenderParams(Record):
+    dpi: int = DEFAULT_PAGE_DPI
+    """Resolution of the pages of a PDF. An image already has its own."""
 
+
+class CleanParams(Record):
+    size: int = 3
+    """Side of the median filter, in pixels: what is thinner than half of it disappears."""
+
+
+class RenderStage(Record):
+    stage: Literal["render"] = "render"
+    engine: Literal["poppler"] = "poppler"
+    params: RenderParams = RenderParams()
+
+
+class CleanStage(Record):
+    stage: Literal["clean"] = "clean"
+    engine: Literal["median-filter"] = "median-filter"
+    params: CleanParams = CleanParams()
+
+
+class AlignStage(Record):
     stage: Literal["align"] = "align"
     engine: Literal["anchor-alignment"] = "anchor-alignment"
     params: AlignParams
+
+
+class ReadStage(Record):
+    """Each point says which engine reads it."""
+
+    stage: Literal["read"] = "read"
+
+
+class CheckStage(Record):
+    """Decides the doubts, the status and the images to check. Nothing to configure."""
+
+    stage: Literal["check"] = "check"
+
+
+StageCall = Annotated[
+    RenderStage | CleanStage | AlignStage | ReadStage | CheckStage, Field(discriminator="stage")
+]
+"""Step of the reading. What each one needs is in stages.py."""
 
 
 class InkCall(Record):

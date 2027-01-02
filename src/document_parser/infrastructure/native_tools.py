@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..kernel.constants import DEFAULT_PAGE_DPI
 from ..kernel.errors import FatalFailureError
 from ..kernel.records import Metadata
 from ..templates.engines import TesseractParams
@@ -75,12 +76,12 @@ class PopplerPdfTools:
 
         return await _with_temporary_file(pdf, ".pdf", count)
 
-    async def render_pages(self, pdf: bytes) -> list[bytes]:
+    async def render_pages(self, pdf: bytes, dpi: int = DEFAULT_PAGE_DPI) -> list[bytes]:
         """One PNG per page, in page order."""
 
         def render(path: Path) -> list[bytes]:
             prefix = f"{path.name}-page"
-            self._run(self._pdftoppm, ["-png", str(path), str(path.with_name(prefix))])
+            self._run(self._pdftoppm, ["-png", "-r", str(dpi), str(path), str(path.with_name(prefix))])
             images = path.parent.glob(f"{prefix}-*.png")
             return [image.read_bytes() for image in sorted(images, key=_page_number)]
 

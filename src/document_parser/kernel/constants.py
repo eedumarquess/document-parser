@@ -13,6 +13,7 @@ DEFAULT_PROMPT_VERSION: Final = "dev-sha"
 DEFAULT_MODEL_VERSION: Final = "dev-sha"
 MAX_FILE_SIZE_BYTES: Final = 50 * 1024 * 1024
 MAX_PAGES: Final = 10
+DEFAULT_PAGE_DPI: Final = 150  # the limits of the ink and of the alignment were measured at it
 MAX_RETRY_ATTEMPTS: Final = 3
 RETRY_DELAYS_MS: Final = (2000, 4000, 8000)
 

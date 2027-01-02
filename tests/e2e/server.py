@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 
 from document_parser.infrastructure.dependencies import Dependencies
-from document_parser.kernel.constants import ArtifactType, JobStatus
+from document_parser.kernel.constants import DEFAULT_PAGE_DPI, ArtifactType, JobStatus
 from document_parser.kernel.errors import TransientFailureError
 from document_parser.kernel.records import ArtifactReference, ProcessingOutcome
 from document_parser.worker.bootstrap import Worker
@@ -75,7 +75,9 @@ class EchoExtraction:
 class TextRenderer:
     """Lets the real pipeline read the text of the fake PDFs, without Poppler."""
 
-    async def render(self, mime_type: str, original: bytes, page_count: int) -> list[RenderedPage]:
+    async def render(
+        self, mime_type: str, original: bytes, page_count: int, dpi: int = DEFAULT_PAGE_DPI
+    ) -> list[RenderedPage]:
         return split_text_pages(original, page_count)
 
 
@@ -85,11 +87,13 @@ class FailsOnce(TextRenderer):
     def __init__(self) -> None:
         self.failed = False
 
-    async def render(self, mime_type: str, original: bytes, page_count: int) -> list[RenderedPage]:
+    async def render(
+        self, mime_type: str, original: bytes, page_count: int, dpi: int = DEFAULT_PAGE_DPI
+    ) -> list[RenderedPage]:
         if not self.failed:
             self.failed = True
             raise TransientFailureError("busy")
-        return await super().render(mime_type, original, page_count)
+        return await super().render(mime_type, original, page_count, dpi)
 
 
 class RecordingLlm:

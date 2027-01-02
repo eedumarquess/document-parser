@@ -169,6 +169,49 @@ async def test_minus_sign_is_not_taken_for_dirt(start: StartServer) -> None:
     assert points(await send(server, template_id, page, "COMPLETED"))["graus"]["value"] == -5
 
 
+CLEAN = {"stage": "clean", "engine": "median-filter"}
+
+
+async def test_cleaning_keeps_the_field_that_reads_the_same(start: StartServer) -> None:
+    ocr = WidthOcr({200: ("Ana", 0.95)})
+    server: Server = await start(worker=WorkerOptions(ocr=FixedOcr(), point_ocr=ocr))
+    page = draw_fields(2)
+    fill(page, 0, 200)
+    fields = [positioned_field(0, "nome", "TEXT"), positioned_field(1, "cargo", "TEXT")]
+    template_id = await publish(server, fields=fields, stages=[CLEAN])
+    read = points(await send(server, template_id, page, "COMPLETED"))
+    assert (read["nome"]["value"], read["cargo"]["blank"]) == ("Ana", True)
+
+
+async def test_cleaning_never_changes_a_value_without_a_doubt(start: StartServer) -> None:
+    """The filter takes away the thin minus sign, and the number would be another one."""
+    ocr = WidthOcr({56: ("5", 0.95), 67: ("-5", 0.95)})
+    server: Server = await start(worker=WorkerOptions(ocr=FixedOcr(), point_ocr=ocr))
+    page = draw_fields(1)
+    fill(page, 0, 60)
+    left, top, _, _ = field_box(0)
+    ImageDraw.Draw(page).line((left, top + 15, left + 5, top + 15), fill=40, width=1)
+    template_id = await publish(server, fields=[positioned_field(0, "graus", "NUMBER")], stages=[CLEAN])
+    point = points(await send(server, template_id, page, "PARTIAL"))["graus"]
+    assert (point["status"], point["reason"], point["value"]) == ("DOUBTFUL", "LOW_CONFIDENCE", 5)
+    assert "cropUrl" in point
+
+
+@pytest.mark.parametrize(("text", "status"), [("Ana", "DOUBTFUL"), ("—", "UNREAD")])
+async def test_field_erased_by_the_cleaning_is_not_blank(start: StartServer, text: str, status: str) -> None:
+    ocr = WidthOcr({100: (text, 0.95)})
+    server: Server = await start(worker=WorkerOptions(ocr=FixedOcr(), point_ocr=ocr))
+    page = draw_fields(2)
+    left, top, _, _ = field_box(0)
+    for height in (10, 14, 18):
+        ImageDraw.Draw(page).line((left + 10, top + height, left + 110, top + height), fill=40, width=1)
+    fields = [positioned_field(0, "nome", "TEXT"), positioned_field(1, "cargo", "TEXT")]
+    template_id = await publish(server, fields=fields, stages=[CLEAN])
+    point = points(await send(server, template_id, page, "PARTIAL"))["nome"]
+    assert (point["status"], point["blank"]) == (status, False)
+    assert point.get("value") == ("Ana" if text == "Ana" else None)
+
+
 async def test_value_that_does_not_fit_in_the_field_is_a_doubt(start: StartServer) -> None:
     ocr = WidthOcr({390: ("Ana Exemplo da Sil", 0.97)})
     server: Server = await start(worker=WorkerOptions(ocr=FixedOcr(), point_ocr=ocr))

@@ -169,6 +169,26 @@ def test_follows_the_page_that_moved_in_the_scanner(
                 assert near(image, round(place.real), round(place.imag))
 
 
+def test_shows_the_page_as_the_stages_leave_it(command: Command) -> None:
+    """At the resolution of the template, and already clean: it is what the engines see."""
+    page = draw_page({})
+    page.putpixel((50, 50), 0)
+    stages = [
+        {"stage": "render", "engine": "poppler", "params": {"dpi": 300}},
+        {"stage": "clean", "engine": "median-filter"},
+        align(1),
+    ]
+    command.write_template(template(question("fuma"), stages=stages[1:]))
+    command.write_document("ficha.png", page)
+    assert command.run("ficha.png", ocr=PrintedOcr(printed()))[0] == 0
+    assert command.image("ficha-pagina-1.png").getpixel((50, 50)) == (235, 235, 235)
+
+    command.write_template(template(question("fuma"), stages=stages[:1]))
+    command.write_document("ficha.pdf", page)
+    command.run("ficha.pdf", page)
+    assert command.image("ficha-pagina-1.png").size == (2 * SIZE[0], 2 * SIZE[1])
+
+
 def test_a_page_that_does_not_fit_is_pointed_out(command: Command) -> None:
     command.write_template(template(question("fuma"), stages=[align(1)]))
     command.write_document("ficha.png")
