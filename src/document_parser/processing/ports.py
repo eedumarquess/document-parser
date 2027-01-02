@@ -6,7 +6,6 @@ from typing import Protocol
 
 from ..kernel.audit import AuditSink, IdGenerator
 from ..kernel.constants import AttemptStatus, JobStatus
-from ..kernel.observability import TelemetryEvent, TelemetrySink
 from ..kernel.records import AuditEventRecord, JobRequestedMessage, OutboxRecord
 from .models import (
     ArtifactRecord,
@@ -120,15 +119,11 @@ class DeadLetterRepository(Protocol):
 
     async def list_by_job_id(self, job_id: str) -> list[DeadLetterRecord]: ...
 
-    async def list_by_trace_id(self, trace_id: str) -> list[DeadLetterRecord]: ...
-
 
 class OutboxRepository(Protocol):
     async def save(self, record: OutboxRecord) -> None: ...
 
     async def find_by_id(self, outbox_id: str) -> OutboxRecord | None: ...
-
-    async def find_latest_by_job_id(self, job_id: str) -> OutboxRecord | None: ...
 
     async def list_all(self) -> list[OutboxRecord]: ...
 
@@ -143,16 +138,6 @@ class AuditRepository(AuditSink, Protocol):
     async def list_all(self) -> list[AuditEventRecord]: ...
 
     async def list_by_job_id(self, job_id: str) -> list[AuditEventRecord]: ...
-
-    async def list_by_trace_id(self, trace_id: str) -> list[AuditEventRecord]: ...
-
-
-class TelemetryRepository(TelemetrySink, Protocol):
-    async def list_by_job_id(self, job_id: str) -> list[TelemetryEvent]: ...
-
-    async def list_by_trace_id(self, trace_id: str) -> list[TelemetryEvent]: ...
-
-    async def list_by_attempt_id(self, attempt_id: str) -> list[TelemetryEvent]: ...
 
 
 class JobPublisher(Protocol):

@@ -4,14 +4,12 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from ...kernel.constants import DEFAULT_NORMALIZATION_VERSION
-from ...kernel.errors import FatalFailureError, TransientFailureError
-from ...kernel.observability import Observability
+from ...kernel.errors import FatalFailureError
 from ...kernel.records import ProcessingOutcome
 from ..context import ProcessingContext
 from .heuristics import assess_quality, decide_outcome_status
 from .model import PageExtraction
-from .page_reader import PageReader, estimated_latency_ms, observed_stage, page_artifacts
-from .pages import PDF_MIME_TYPE
+from .page_reader import PageReader, page_artifacts
 from .text import consolidate, has_usable_text
 
 
@@ -22,15 +20,10 @@ class ExtractionPipeline(Protocol):
 @dataclass(frozen=True, slots=True)
 class OcrPipeline:
     pages: PageReader
-    observability: Observability
 
     async def extract(self, context: ProcessingContext, original: bytes) -> ProcessingOutcome:
-        if context.document.mime_type != PDF_MIME_TYPE:
-            _raise_simulated_failures(original)
-
         pages = await self.pages.read(context, original)
-        async with observed_stage(self.observability, context, "outcome_assembly"):
-            return self._assemble(context, pages)
+        return self._assemble(context, pages)
 
     def _assemble(self, context: ProcessingContext, pages: list[PageExtraction]) -> ProcessingOutcome:
         payload = consolidate([page.text for page in pages])
@@ -50,13 +43,4 @@ class OcrPipeline:
             payload=payload,
             artifacts=artifacts,
             normalization_version=DEFAULT_NORMALIZATION_VERSION,
-            total_latency_ms=estimated_latency_ms(len(pages), len(artifacts)),
         )
-
-
-def _raise_simulated_failures(original: bytes) -> None:
-    """Markers in text documents that exercise the retry and dead letter flows."""
-    if b"[[TRANSIENT_FAILURE]]" in original:
-        raise TransientFailureError("Deterministic extraction pipeline transient failure")
-    if b"[[FATAL_FAILURE]]" in original:
-        raise FatalFailureError("Simulated fatal failure")

@@ -1,13 +1,12 @@
-"""Span, logs and metrics around every use case, so that the use cases only hold their own rules."""
+"""Logs around every use case, so that the use cases only hold their own rules."""
 
-import time
 import traceback
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from ..kernel.errors import error_message
-from ..kernel.observability import LoggingPort, LogLevel, LogRecord, Observability, elapsed_ms
+from ..kernel.observability import LoggingPort, LogLevel, LogRecord
 from ..kernel.records import AuditActor, Metadata
 from ..kernel.redaction import mask_text, redact
 from ..kernel.serialization import without_none
@@ -25,8 +24,6 @@ class RequestContext:
 @dataclass(frozen=True, slots=True)
 class Operation:
     name: str
-    """Also the span name, after the `orchestrator.` prefix."""
-    metric: str
     component: str
     failure_message: str
 
@@ -34,7 +31,7 @@ class Operation:
 @dataclass(frozen=True, slots=True)
 class OperationRecorder:
     clock: Clock
-    observability: Observability
+    logging: LoggingPort
 
     @asynccontextmanager
     async def track(
@@ -42,66 +39,37 @@ class OperationRecorder:
         operation: Operation,
         context: RequestContext,
         details: Metadata,
-        *,
-        job_id: str | None = None,
     ) -> AsyncIterator[None]:
-        """Measures the block and registers its failure. `details` identifies what was requested."""
-        started = time.monotonic()
-        metrics = self.observability.metrics
-        tags = {"operation": operation.name} | ({} if job_id is None else {"jobId": job_id})
-        attributes = {"actorId": context.actor.actor_id, **details}
-        async with self.observability.tracing.span(
-            context.trace_id, f"orchestrator.{operation.name}", attributes
-        ):
-            try:
-                yield
-            except Exception as error:
-                await metrics.increment(f"{operation.metric}.failed", trace_id=context.trace_id, tags=tags)
-                await self._log(
-                    "error",
-                    operation,
-                    context,
-                    operation.failure_message,
-                    {**attributes, "errorMessage": error_message(error)},
-                )
-                raise
-            finally:
-                await metrics.record_histogram(
-                    f"{operation.metric}.duration_ms",
-                    elapsed_ms(started),
-                    trace_id=context.trace_id,
-                    tags=tags,
-                )
+        """Registers the failure of the block. `details` identifies what was requested."""
+        try:
+            yield
+        except Exception as error:
+            await self._log(
+                "error",
+                operation,
+                context,
+                operation.failure_message,
+                {"actorId": context.actor.actor_id, **details, "errorMessage": error_message(error)},
+            )
+            raise
 
     async def succeeded(
         self,
         operation: Operation,
         context: RequestContext,
         *,
-        outcome: str,
         message: str,
         job_id: str | None = None,
         document_id: str | None = None,
-        attempt_id: str | None = None,
         details: Metadata | None = None,
     ) -> None:
-        """`outcome` is the suffix of the counter: accepted, reused_result or queried.
-
-        A query about many jobs has no id.
-        """
         identity = without_none({"jobId": job_id, "documentId": document_id})
         await self._log("info", operation, context, message, {**identity, **(details or {})})
-        attempt = {} if attempt_id is None else {"attemptId": attempt_id}
-        await self.observability.metrics.increment(
-            f"{operation.metric}.{outcome}",
-            trace_id=context.trace_id,
-            tags={**identity, **attempt, "operation": operation.name},
-        )
 
     async def _log(
         self, level: LogLevel, operation: Operation, context: RequestContext, message: str, data: Metadata
     ) -> None:
-        await self.observability.logging.log(
+        await self.logging.log(
             LogRecord(
                 level=level,
                 message=message,

@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 from ...infrastructure.images import open_gray_page
 from ...kernel.constants import ArtifactType
 from ...kernel.errors import error_message
-from ...kernel.observability import LogRecord, Observability
+from ...kernel.observability import LoggingPort, LogRecord
 from ...kernel.records import ArtifactReference, PointReading
 from ...kernel.redaction import redact
 from ...processing.ports import BinaryStorage, Clock
@@ -51,7 +51,7 @@ class _Crop:
 class PointCrops:
     storage: BinaryStorage
     clock: Clock
-    observability: Observability
+    logging: LoggingPort
 
     async def keep(
         self,
@@ -116,10 +116,7 @@ class PointCrops:
 
     async def _report(self, context: ProcessingContext, error: Exception) -> None:
         tags = context.tags(_OPERATION)
-        await self.observability.metrics.increment(
-            "worker.point_crops.failed", trace_id=context.trace_id, tags=tags
-        )
-        await self.observability.logging.log(
+        await self.logging.log(
             LogRecord(
                 level="warn",
                 message="The images of the points to check were not all stored",

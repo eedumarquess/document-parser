@@ -69,7 +69,6 @@ Indices: `jobId` unico, `documentId`, `requestedMode`, `pipelineVersion`, `accep
 | `normalizationVersion` | `string` | Nao | Versao das regras de normalizacao |
 | `startedAt` | `date` | Nao | Inicio da tentativa |
 | `finishedAt` | `date` | Nao | Fim da tentativa |
-| `latencyMs` | `number` | Nao | Latencia fim a fim da tentativa |
 | `status` | `string` | Sim | Estado da tentativa |
 | `errorCode` | `string` | Nao | Codigo de falha da tentativa |
 | `errorDetails` | `object` | Nao | Detalhes tecnicos de falha |
@@ -93,7 +92,6 @@ Indices sugeridos: `attemptId` unico, `jobId`, `status`, `pipelineVersion`.
 | `normalizationVersion` | `string` | Nao | Versao das regras de normalizacao |
 | `engineUsed` | `string` | Sim | Engine principal vencedora |
 | `confidence` | `number` | Sim | Score global do documento |
-| `totalLatencyMs` | `number` | Sim | Latencia fim a fim |
 | `warnings` | `array<string>` | Nao | Warnings funcionais |
 | `payload` | `string` | Nao | Texto consolidado com marcacoes semanticas |
 | `templateMatch` | `object` | Nao | Snapshot imutavel do que o template leu. Existe quando o envio escolheu um template (ADR 0004). Campos: `status` (`SELECTED`), `templateId`, `templateName`, `templateVersion`, `points[]`, `summary`, `missingRequired[]`, `classifiedAt` (ISO). Registros da classificacao removida (ADR 0005) tem `status` `MATCHED`, `UNKNOWN` ou `AMBIGUOUS` e continuam abrindo. Resultado reaproveitado copia o snapshot do job de origem |
@@ -169,51 +167,6 @@ Indices sugeridos: `eventId` unico, `eventType`, `aggregateType + aggregateId`, 
 | `retentionUntil` | `date` | Sim | Data limite de retencao do evento |
 
 Indices sugeridos: `dlqEventId` unico, `jobId`, `traceId`, `reasonCode`, `lastSeenAt`, TTL em `retentionUntil`.
-
-## `telemetry_events`
-
-Colecao de leitura operacional para logs, metricas e spans correlacionados por job.
-
-| Campo | Tipo | Obrigatorio | Descricao |
-| --- | --- | --- | --- |
-| `_id` | `ObjectId` | Sim | Identificador interno do evento |
-| `telemetryEventId` | `string` | Sim | ID publico do evento |
-| `kind` | `string` | Sim | `log`, `metric` ou `span` |
-| `serviceName` | `string` | Sim | Servico emissor |
-| `traceId` | `string` | Nao | Correlacao distribuida |
-| `jobId` | `string` | Nao | Job relacionado |
-| `documentId` | `string` | Nao | Documento relacionado |
-| `attemptId` | `string` | Nao | Tentativa relacionada |
-| `operation` | `string` | Nao | Operacao de negocio ou nome do stage |
-| `occurredAt` | `date` | Sim | Momento do evento |
-| `retentionUntil` | `date` | Sim | Data limite de retencao |
-| `level` | `string` | Nao | Nivel do log, quando `kind=log` |
-| `message` | `string` | Nao | Mensagem estruturada, quando `kind=log` |
-| `data` | `object` | Nao | Dados redigidos do log, quando `kind=log` |
-| `metricName` | `string` | Nao | Nome da metrica, quando `kind=metric` |
-| `metricType` | `string` | Nao | `counter`, `gauge` ou `histogram`, quando `kind=metric` |
-| `value` | `number` | Nao | Valor da metrica, quando `kind=metric` |
-| `unit` | `string` | Nao | Unidade opcional da metrica |
-| `tags` | `object` | Nao | Tags da metrica, quando `kind=metric` |
-| `spanName` | `string` | Nao | Nome do span, quando `kind=span` |
-| `attributes` | `object` | Nao | Atributos do span, quando `kind=span` |
-| `startedAt` | `date` | Nao | Inicio do span, quando `kind=span` |
-| `endedAt` | `date` | Nao | Fim do span, quando `kind=span` |
-| `status` | `string` | Nao | `ok` ou `error`, quando `kind=span` |
-| `errorMessage` | `string` | Nao | Resumo do erro do span |
-
-Indices sugeridos: `telemetryEventId` unico, `jobId + occurredAt`, `traceId + occurredAt`, `attemptId + occurredAt`, `serviceName + occurredAt`, TTL em `retentionUntil`.
-
-## Leitura operacional por job
-
-Os endpoints internos da `orchestrator-api` leem estas colecoes para montar o contexto operacional:
-
-- `GET /v1/ops/jobs/{jobId}/context`
-- `GET /ops/jobs/{jobId}`
-
-O read path agrega `processing_jobs`, `job_attempts`, `processing_results`, `audit_events`, `dead_letter_events`, `page_artifacts` e `telemetry_events`.
-
-As previas de artefatos sao calculadas em leitura e devem excluir `rawText` e `rawPayload` do payload retornado.
 
 ## `templates`
 

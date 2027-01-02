@@ -22,7 +22,7 @@ from document_parser.infrastructure.rabbitmq import (
 from document_parser.kernel.constants import AttemptStatus, JobStatus
 from document_parser.kernel.errors import NotFoundError, TransientFailureError
 from document_parser.kernel.records import JobRequestedMessage
-from document_parser.worker.bootstrap import Worker, WorkerOptions, build_worker, worker_from_env
+from document_parser.worker.bootstrap import Worker, WorkerOptions, build_worker
 
 from ..e2e.server import EchoExtraction
 from ..real_infra import minio_client, mongo_client, queue_name, take_message
@@ -34,6 +34,7 @@ from ..support import (
     count_fake_pages,
     pdf_bytes,
     queued_job,
+    text_worker_options,
 )
 
 pytestmark = pytest.mark.real_infra
@@ -61,7 +62,6 @@ async def test_collections_and_ttl_indexes(real_deps: Dependencies) -> None:
     await real_deps.artifacts.list_by_job_id("x")
     await real_deps.dead_letters.find_by_id("x")
     await real_deps.audit.list_all()
-    await real_deps.telemetry.list_by_job_id("x")
     await real_deps.outbox.find_by_id("x")
     await real_deps.templates.find_by_id("x")
 
@@ -79,7 +79,6 @@ async def test_collections_and_ttl_indexes(real_deps: Dependencies) -> None:
         "page_artifacts",
         "dead_letter_events",
         "audit_events",
-        "telemetry_events",
         "queue_publication_outbox",
     }
 
@@ -174,7 +173,7 @@ class Kill:
         os._exit(9)
 
 async def main():
-    deps = dependencies_from_env("real", "killed-worker", RuntimeResources())
+    deps = dependencies_from_env("real", RuntimeResources())
     worker = build_worker(deps, WorkerOptions(extraction=Kill()))
     url, queue = os.environ["RABBITMQ_URL"], os.environ["RABBITMQ_QUEUE_PROCESSING_REQUESTED"]
     await RabbitMqJobListener(url, queue, worker.process_job.execute).start()
@@ -198,7 +197,10 @@ async def test_job_of_a_killed_worker_is_finished_by_the_next_one(real_deps: Dep
     job = await real_deps.jobs.find_by_id("job-1")
     assert job is not None and job.status == JobStatus.PROCESSING
 
-    worker = worker_from_env()
+    # The document is text, which only the renderer of the tests reads.
+    built = build_worker(real_deps, text_worker_options())
+    listener = RabbitMqJobListener(os.environ["RABBITMQ_URL"], queue_name(), built.process_job.execute)
+    worker = Worker(built.process_job, built.dispatcher, built.original_cleanup, listener=listener)
     await worker.start()
     try:
         async with asyncio.timeout(20):
@@ -236,9 +238,10 @@ async def submit_and_finish(
                     "FAILED",
                 ):
                     await asyncio.sleep(0.1)
-            context = await http.get(f"/v1/ops/jobs/{created.json()['jobId']}/context")
-            assert context.json()["summary"]["status"] == status
-            body: dict[str, Any] = context.json()
+            body: dict[str, Any] = (await http.get(path)).json()
+            assert body["status"] == status
+            if status != "FAILED":
+                body["result"] = (await http.get(f"{path}/result")).json()
             return body
     finally:
         await api.stop()
@@ -295,11 +298,7 @@ async def test_the_original_leaves_the_storage_after_the_deadline(real_deps: Dep
 async def test_real_pdf_from_upload_to_result(real_deps: Dependencies) -> None:
     context = await submit_and_finish(real_deps, PDF_FIXTURE.read_bytes(), WorkerOptions())
     assert context["result"]["payload"].strip()
-    assert context["queuePublication"]["status"] == "PUBLISHED"
     assert [attempt["attemptNumber"] for attempt in context["attempts"]] == [1]
-    assert {"document-parser-orchestrator-api", "document-parser-test"} <= {
-        event["serviceName"] for event in context["telemetryEvents"]
-    }
 
 
 class UnavailableExtraction:
@@ -315,7 +314,7 @@ async def test_retries_are_exhausted_into_the_dead_letters(
     context = await submit_and_finish(
         real_deps, PDF_FIXTURE.read_bytes(), WorkerOptions(extraction=UnavailableExtraction())
     )
-    assert context["summary"]["status"] == "FAILED"
+    assert context["status"] == "FAILED"
     assert [attempt["attemptNumber"] for attempt in context["attempts"]][-1] >= 3
     assert context["attempts"][-1]["status"] == "MOVED_TO_DLQ"
     assert len(context["deadLetters"]) == 1

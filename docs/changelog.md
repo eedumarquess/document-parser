@@ -4,6 +4,26 @@ Todas as mudancas relevantes deste repositorio devem ser registradas aqui.
 
 O formato segue uma adaptacao simples de `Keep a Changelog` e usa as tags de contexto dos commits como apoio para rastreabilidade.
 
+## [2027-01-02] - Menos observabilidade e menos documentacao
+
+### Removed
+
+- Metricas, spans, exportador OTLP, a colecao `telemetry_events`, `GET /v1/ops/jobs/{jobId}/context` e o painel `/ops/jobs/{jobId}`. Saem `OBSERVABILITY_MODE` e `OTEL_*`.
+- `latencyMs` e `totalLatencyMs`, que eram calculados por uma formula e nao medidos.
+- `POST /v1/dev/parsing/jobs/submit-and-wait` e as variaveis `ENABLE_DEV_CONVENIENCE_ENDPOINTS` e `DEV_CONVENIENCE_*`.
+- A leitura de documentos em texto com marcadores (`[[TRANSIENT_FAILURE]]` e afins), que passou para os testes.
+- `docs/ddd/`, `docs/superpowers/`, `docs/plano-implementacao.md` e `docs/relatorio-logica-duplicacoes.md`.
+
+### Changed
+
+- `GET /v1/parsing/jobs/{jobId}` traz `errorCode`, `errorMessage`, `attempts` e `deadLetters`. E dali que a interface tira o motivo da falha.
+- Os logs continuam em JSON, um por linha. O fim de uma leitura registra `durationMs`, medido.
+
+### Technical Notes
+
+- A colecao `telemetry_events` que ja existe no MongoDB expira sozinha em 30 dias, pelo indice TTL.
+- Decisao no ADR 0006.
+
 ## [2027-01-02] - Sem fallback de LLM e sem classificacao por ancoras
 
 ### Removed

@@ -46,7 +46,6 @@ _SUPPORTED_MIME_TYPES = (_PDF, "image/jpeg", "image/png")
 
 _OPERATION = Operation(
     name="submit_document",
-    metric="orchestrator.submit_document",
     component="SubmitDocument",
     failure_message="Document submission failed",
 )
@@ -225,7 +224,6 @@ class SubmitDocument:
         await self.operations.succeeded(
             _OPERATION,
             context,
-            outcome="reused_result",
             message="Document submission reused a compatible result",
             job_id=job.job_id,
             document_id=document_id,
@@ -283,11 +281,9 @@ class SubmitDocument:
             )
 
         await self._commit(save, kept)
-        await self.queue.count_enqueued("submission", context)
         await self.operations.succeeded(
             _OPERATION,
             context,
-            outcome="accepted",
             message="Document submission accepted for asynchronous queue publication",
             job_id=job.job_id,
             document_id=job.document_id,

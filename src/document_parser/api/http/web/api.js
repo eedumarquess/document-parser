@@ -66,7 +66,6 @@ export function getJobs({ statuses, cursor }, signal) {
 
 export const getJob = (jobId, signal) => request(jobPath(jobId), json, { signal });
 export const getResult = (jobId, signal) => request(`${jobPath(jobId)}/result`, json, { signal });
-export const getContext = (jobId, signal) => request(`/v1/ops/jobs/${encodeURIComponent(jobId)}/context`, json, { signal });
 export const reprocess = (jobId, reason, signal) => sendJson("POST", `${jobPath(jobId)}/reprocess`, { reason }, signal);
 export const replay = (dlqEventId, reason, signal) =>
   sendJson("POST", `/v1/parsing/dead-letters/${encodeURIComponent(dlqEventId)}/replay`, { reason }, signal);

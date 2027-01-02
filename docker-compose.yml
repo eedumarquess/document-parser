@@ -28,7 +28,6 @@ services:
     command: ["document_parser.api"]
     environment:
       <<: *app-environment
-      ENABLE_DEV_CONVENIENCE_ENDPOINTS: "true"
     ports:
       - "${API_PORT:-3000}:3000"
 

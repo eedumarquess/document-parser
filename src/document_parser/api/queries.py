@@ -7,26 +7,37 @@ from ..kernel.audit import AuditRecorder
 from ..kernel.constants import JobStatus
 from ..kernel.errors import NotFoundError, ValidationError
 from ..processing.models import JobRecord
-from ..processing.ports import Clock, DocumentRepository, JobRepository, ResultRepository
+from ..processing.ports import (
+    AttemptRepository,
+    Clock,
+    DeadLetterRepository,
+    DocumentRepository,
+    JobRepository,
+    ResultRepository,
+)
 from .authorization import ensure_can_read
 from .operations import Operation, OperationRecorder, RequestContext
-from .responses import JobListItem, JobPage, JobResponse, ResultResponse
+from .responses import (
+    Attempt,
+    DeadLetter,
+    JobListItem,
+    JobPage,
+    JobStatusResponse,
+    ResultResponse,
+)
 
 _LIST = Operation(
     name="list_jobs",
-    metric="orchestrator.job_list",
     component="ListJobs",
     failure_message="Job list query failed",
 )
 _STATUS = Operation(
     name="get_job_status",
-    metric="orchestrator.job_status",
     component="GetJobStatus",
     failure_message="Job status query failed",
 )
 _RESULT = Operation(
     name="get_processing_result",
-    metric="orchestrator.processing_result",
     component="GetProcessingResult",
     failure_message="Processing result query failed",
 )
@@ -76,7 +87,6 @@ class ListJobs:
             await self.operations.succeeded(
                 _LIST,
                 context,
-                outcome="queried",
                 message="Jobs listed",
                 details={**details, "count": len(jobs)},
             )
@@ -90,11 +100,13 @@ class ListJobs:
 class GetJobStatus:
     clock: Clock
     jobs: JobRepository
+    attempts: AttemptRepository
+    dead_letters: DeadLetterRepository
     audit: AuditRecorder
     operations: OperationRecorder
 
-    async def execute(self, job_id: str, context: RequestContext) -> JobResponse:
-        async with self.operations.track(_STATUS, context, {"jobId": job_id}, job_id=job_id):
+    async def execute(self, job_id: str, context: RequestContext) -> JobStatusResponse:
+        async with self.operations.track(_STATUS, context, {"jobId": job_id}):
             ensure_can_read(context.actor)
             job = await load_job(self.jobs, job_id)
             await self.audit.record(
@@ -114,13 +126,20 @@ class GetJobStatus:
             await self.operations.succeeded(
                 _STATUS,
                 context,
-                outcome="queried",
                 message="Job status queried",
                 job_id=job_id,
                 document_id=job.document_id,
                 details={"status": job.status},
             )
-            return JobResponse.of(job)
+            attempts = await self.attempts.list_by_job_id(job_id)
+            dead_letters = await self.dead_letters.list_by_job_id(job_id)
+            return JobStatusResponse.model_validate(
+                job.to_document()
+                | {
+                    "attempts": [Attempt.of(attempt) for attempt in attempts],
+                    "deadLetters": [DeadLetter.of(record) for record in dead_letters],
+                }
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +151,7 @@ class GetProcessingResult:
     operations: OperationRecorder
 
     async def execute(self, job_id: str, context: RequestContext) -> ResultResponse:
-        async with self.operations.track(_RESULT, context, {"jobId": job_id}, job_id=job_id):
+        async with self.operations.track(_RESULT, context, {"jobId": job_id}):
             ensure_can_read(context.actor)
             job = await load_job(self.jobs, job_id)
             result = await self.results.find_by_job_id(job_id)
@@ -153,7 +172,6 @@ class GetProcessingResult:
             await self.operations.succeeded(
                 _RESULT,
                 context,
-                outcome="queried",
                 message="Processing result queried",
                 job_id=job_id,
                 document_id=job.document_id,

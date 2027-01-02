@@ -15,7 +15,7 @@ def page(
     unread_lines: int = 0,
 ) -> PageExtraction:
     return PageExtraction(
-        page=RenderedPage(number, source_text=text),
+        page=RenderedPage(number),
         ocr=OcrText(
             text,
             confidence,

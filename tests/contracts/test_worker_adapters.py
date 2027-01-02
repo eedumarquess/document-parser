@@ -19,7 +19,9 @@ from document_parser.templates.engines import TesseractParams
 from document_parser.worker.bootstrap import worker_from_env
 from document_parser.worker.extraction.heuristics import assess_quality
 from document_parser.worker.extraction.model import PageExtraction, RenderedPage
-from document_parser.worker.extraction.pages import DocumentOcrEngine, DocumentPageRenderer, read_marked_text
+from document_parser.worker.extraction.pages import DocumentOcrEngine, DocumentPageRenderer
+
+from ..support import read_marked_text
 
 PDF_FIXTURE = Path(__file__).parents[1] / "fixtures" / "clinical-one-page.pdf"
 ORIENTATION_TAG = 0x0112
@@ -57,9 +59,9 @@ async def test_resolution_goes_to_poppler() -> None:
 async def test_pdf_pages_are_rendered_and_read_by_the_native_tools() -> None:
     tools = FakeTools()
     pages = await DocumentPageRenderer(PopplerPdfTools(tools)).render("application/pdf", b"%PDF", 99)
-    assert [(page.page_number, page.image, page.source_text) for page in pages] == [
-        (1, b"page 2", ""),
-        (2, b"page 10", ""),
+    assert [(page.page_number, page.image) for page in pages] == [
+        (1, b"page 2"),
+        (2, b"page 10"),
     ]
     page = RenderedPage(1, image=encoded(Image.new("L", (40, 40), 255), "PNG"))
     ocr = await DocumentOcrEngine(TesseractOcrTools(tools)).extract(page)
@@ -131,7 +133,7 @@ def encoded(image: Image.Image, image_format: str, *, orientation: int | None = 
 
 async def rendered_image(mime_type: str, content: bytes) -> Image.Image:
     [page] = await DocumentPageRenderer().render(mime_type, content, 1)
-    assert (page.page_number, page.source_text, page.rendered_from) == (1, "", "image-page-renderer")
+    assert (page.page_number, page.rendered_from) == (1, "image-page-renderer")
     assert page.image is not None
     image = Image.open(io.BytesIO(page.image))
     assert image.format == "PNG"
@@ -189,10 +191,9 @@ async def test_an_image_too_large_to_decode_is_a_fatal_failure(monkeypatch: pyte
         await DocumentPageRenderer().render("image/png", content, 1)
 
 
-async def test_text_is_split_into_pages() -> None:
-    pages = await DocumentPageRenderer().render("text/plain", b" a [[PAGE_BREAK]]b\fc", 5)
-    assert [page.source_text for page in pages] == ["a", "b", "c", "", ""]
-    assert all(page.image is None for page in pages)
+async def test_other_types_are_refused() -> None:
+    with pytest.raises(FatalFailureError, match="Unsupported MIME type"):
+        await DocumentPageRenderer().render("text/plain", b"a", 1)
 
 
 @pytest.mark.parametrize(

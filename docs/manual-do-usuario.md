@@ -76,21 +76,14 @@ O **Papel**, no alto da página, muda o que você pode fazer: **Dono** faz tudo,
 
 ### Pela API
 
-Para integrar com outro programa, use as rotas em <http://localhost:3000/docs>. Há dois jeitos, e os dois aceitam as mesmas opções:
-
-| Rota | Quando usar |
-| --- | --- |
-| `POST /v1/dev/parsing/jobs/submit-and-wait` | Para testar: envia, espera e já mostra o resultado |
-| `POST /v1/parsing/jobs` | Para integrar com outro programa: devolve um `jobId` na hora, e você busca o resultado depois |
-
-Com o segundo jeito, copie o `jobId` da resposta e use:
+Para integrar com outro programa, use as rotas em <http://localhost:3000/docs>. `POST /v1/parsing/jobs` devolve um `jobId` na hora, e você busca o resultado depois. Copie o `jobId` da resposta e use:
 
 1. `GET /v1/parsing/jobs/{jobId}` para ver o andamento;
 2. `GET /v1/parsing/jobs/{jobId}/result` para pegar o texto. Antes de terminar, ele responde `Processing result not available yet`.
 
 Para listar as leituras, use `GET /v1/parsing/jobs`. Cada página tem até 20 (`limit`, no máximo 100). Se vier `nextCursor`, envie-o em `cursor` para pegar a página seguinte. Repita `status` para aceitar mais de um, como em `?status=FAILED&status=PARTIAL`.
 
-As opções:
+O envio aceita estas opções:
 
 - **forceReprocess:** escreva `true` para ler o documento de novo. Sem isso, um arquivo que já foi processado devolve o resultado guardado (`reusedResult: true`).
 - **templateId:** separa os campos com o [template](#separar-os-campos-com-um-template) escolhido. Vazio, o sistema só lê o texto.
@@ -156,13 +149,9 @@ As duas criam uma leitura nova do mesmo arquivo, com a versão do template publi
 
 Depois de 30 dias o arquivo original é apagado, e repetir não é mais possível. Envie o documento de novo.
 
-### Pelo painel técnico e pela API
+### Pela API
 
-Na página da leitura, clique em **Abrir o painel técnico**, ou abra `http://localhost:3000/ops/jobs/` seguido do código. Pela API, o `submit-and-wait` responde `Processing job failed before a result became available`, com o `jobId` ao lado.
-
-O painel, em inglês, mostra tudo o que aconteceu com o documento. O motivo da falha fica no quadro **Summary**, em **Error**.
-
-![Painel de um documento em branco que falhou](manual/painel.png)
+`GET /v1/parsing/jobs/{jobId}` mostra o motivo em `errorMessage`, as tentativas em `attempts` e, em `deadLetters`, o `dlqEventId` de cada falha.
 
 | Mensagem | O que fazer |
 | --- | --- |
@@ -170,12 +159,11 @@ O painel, em inglês, mostra tudo o que aconteceu com o documento. O motivo da f
 | `Image is not a valid PNG or JPEG` | O arquivo está corrompido ou é de outro formato, como HEIC, com o nome trocado. Abra-o e salve como PNG ou JPEG |
 | `No page fits the chosen template...` | Os rótulos do template não foram achados no lugar esperado. Confira se escolheu o template certo ou envie uma imagem melhor |
 | `No point of the template could be read` | Nada do template foi achado no documento. Confira se escolheu o template certo |
-| `Document did not match any published template` | O modo `required` está ligado e nenhum template serviu. Cadastre o template e repita |
 
 Para repetir pela API:
 
 - **Qualquer documento:** use `POST /v1/parsing/jobs/{jobId}/reprocess`.
-- **Um que falhou:** use `POST /v1/parsing/dead-letters/{dlqEventId}/replay`. O `dlqEventId` está no painel, na tabela **Dead Letters**, coluna **DLQ Event**. Cada falha só pode ser repetida uma vez por aqui.
+- **Um que falhou:** use `POST /v1/parsing/dead-letters/{dlqEventId}/replay`. O `dlqEventId` está em `deadLetters`, no status do job. Cada falha só pode ser repetida uma vez por aqui.
 
 As duas pedem um motivo no corpo, como `{"reason": "escaneado de novo"}`, e criam um `jobId` novo com o mesmo arquivo.
 

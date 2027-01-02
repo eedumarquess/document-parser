@@ -1,21 +1,19 @@
 """Builders and fakes shared by the tests."""
 
+import re
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from document_parser.kernel.constants import (
     DEFAULT_OUTPUT_VERSION,
+    DEFAULT_PAGE_DPI,
     DEFAULT_PIPELINE_VERSION,
     DEFAULT_PROCESSING_QUEUE_NAME,
     JobStatus,
     Role,
 )
-from document_parser.kernel.observability import (
-    InMemoryLogging,
-    InMemoryMetrics,
-    InMemoryTracing,
-    Observability,
-)
+from document_parser.kernel.errors import FatalFailureError, TransientFailureError
 from document_parser.kernel.records import AuditActor, JobRequestedMessage, ProcessingOutcome
 from document_parser.kernel.serialization import iso
 from document_parser.processing.lifecycle import (
@@ -38,6 +36,9 @@ from document_parser.templates.template import (
     publish_template_version,
     save_draft_version,
 )
+from document_parser.worker.bootstrap import WorkerOptions
+from document_parser.worker.extraction.model import OcrText, RenderedPage
+from document_parser.worker.extraction.pages import DocumentOcrEngine
 
 NOW = datetime(2026, 3, 25, 12, tzinfo=UTC)
 OWNER = AuditActor(actor_id="owner-1", role=Role.OWNER)
@@ -80,10 +81,6 @@ class RecordingPublisher:
     async def publish_retry(self, message: JobRequestedMessage, retry_attempt: int) -> None:
         await self.publish_requested(message)
         self.retry_messages.append((message, retry_attempt))
-
-
-def in_memory_observability() -> Observability:
-    return Observability(InMemoryLogging(), InMemoryMetrics(), InMemoryTracing())
 
 
 def published_template(name: str, definition: dict[str, Any]) -> TemplateRecord:
@@ -182,7 +179,6 @@ def build_result(**changes: Any) -> ResultRecord:
         "warnings": [],
         "payload": "texto consolidado",
         "engine_used": "OCR",
-        "total_latency_ms": 1000,
         "created_at": NOW,
         "updated_at": NOW,
         "retention_until": NOW + timedelta(days=90),
@@ -199,6 +195,62 @@ def build_outcome(**changes: Any) -> ProcessingOutcome:
         "payload": "texto consolidado",
         "artifacts": [],
         "normalization_version": "git:norm",
-        "total_latency_ms": 1200,
     }
     return ProcessingOutcome(**(values | changes))
+
+
+@dataclass(frozen=True, slots=True)
+class TextPage(RenderedPage):
+    """A page that is only text: there is no image for the OCR to read."""
+
+    source_text: str = ""
+
+
+def split_text_pages(original: bytes, page_count: int) -> list[RenderedPage]:
+    """Splits at [[PAGE_BREAK]] or form feed, with at least page_count pages."""
+    chunks = re.split(r"\[\[PAGE_BREAK\]\]|\f", original.decode("utf-8", errors="replace"))
+    chunks += [""] * (page_count - len(chunks))
+    return [TextPage(number, source_text=chunk.strip()) for number, chunk in enumerate(chunks, start=1)]
+
+
+class TextRenderer:
+    """Lets the real pipeline read the text of the fake documents, without Poppler.
+
+    [[TRANSIENT_FAILURE]] and [[FATAL_FAILURE]] exercise the retry and dead letter flows.
+    """
+
+    async def render(
+        self, mime_type: str, original: bytes, page_count: int, dpi: int = DEFAULT_PAGE_DPI
+    ) -> list[RenderedPage]:
+        if b"[[TRANSIENT_FAILURE]]" in original:
+            raise TransientFailureError("Deterministic extraction pipeline transient failure")
+        if b"[[FATAL_FAILURE]]" in original:
+            raise FatalFailureError("Simulated fatal failure")
+        return split_text_pages(original, page_count)
+
+
+def read_marked_text(source_text: str) -> OcrText:
+    """Deterministic OCR for text pages, with markers that simulate each reading problem."""
+    text = "" if "[[OCR_EMPTY]]" in source_text else source_text.strip()
+    if not text:
+        confidence = 0.12
+    elif "[[LOW_CONFIDENCE]]" in text:
+        confidence = 0.34
+    else:
+        confidence = 0.94
+    if "[[ILLEGIBLE]]" in source_text:
+        confidence = min(confidence, 0.62)
+    return OcrText(text, confidence, {"provider": "deterministic-ocr", "rawTextLength": len(text)})
+
+
+class MarkedTextOcr(DocumentOcrEngine):
+    """Reads text pages by their markers, and the others as the worker does."""
+
+    async def extract(self, page: RenderedPage) -> OcrText:
+        if isinstance(page, TextPage):
+            return read_marked_text(page.source_text)
+        return await super().extract(page)
+
+
+def text_worker_options(**changes: Any) -> WorkerOptions:
+    return WorkerOptions(**({"renderer": TextRenderer(), "ocr": MarkedTextOcr()} | changes))

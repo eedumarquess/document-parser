@@ -16,7 +16,6 @@ from ..support import NOW, OWNER, IncrementalIds, build_attempt
 
 def test_retention_windows() -> None:
     assert retention.original_retention_until(NOW) == NOW + timedelta(days=30)
-    assert retention.telemetry_retention_until(NOW) == NOW + timedelta(days=30)
     assert retention.result_retention_until(NOW) == NOW + timedelta(days=90)
     assert retention.audit_retention_until(NOW) == NOW + timedelta(days=180)
     assert retention.dead_letter_retention_until(NOW) == NOW + timedelta(days=180)
@@ -124,8 +123,8 @@ async def test_audit_recorder_needs_an_actor() -> None:
 
 
 def test_records_serialize_in_camel_case_without_empty_fields() -> None:
-    assert to_json(build_attempt(latency_ms=12)) == (
+    assert to_json(build_attempt(error_code="TIMEOUT")) == (
         '{"attemptId":"attempt-1","jobId":"job-1","attemptNumber":1,"pipelineVersion":"dev-sha",'
-        '"status":"QUEUED","latencyMs":12,"createdAt":"2026-03-25T12:00:00.000Z"}'
+        '"status":"QUEUED","errorCode":"TIMEOUT","createdAt":"2026-03-25T12:00:00.000Z"}'
     )
     assert to_json({"score": 1.0, "ratio": 0.5, "text": "ção"}) == '{"score":1,"ratio":0.5,"text":"ção"}'

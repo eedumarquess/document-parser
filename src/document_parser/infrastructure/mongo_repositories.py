@@ -6,7 +6,6 @@ from datetime import datetime, timedelta
 from pymongo import IndexModel, ReplaceOne, ReturnDocument
 
 from ..kernel.constants import FINISHED_JOB_STATUSES, AttemptStatus, JobStatus, OutboxStatus
-from ..kernel.observability import TelemetryEvent, telemetry_event_adapter
 from ..kernel.records import AuditEventRecord, OutboxRecord
 from ..processing.models import (
     ArtifactRecord,
@@ -276,9 +275,6 @@ class MongoDeadLetterRepository:
     async def list_by_job_id(self, job_id: str) -> list[DeadLetterRecord]:
         return await self._find({"jobId": job_id})
 
-    async def list_by_trace_id(self, trace_id: str) -> list[DeadLetterRecord]:
-        return await self._find({"traceId": trace_id})
-
     async def _find(self, query: Document) -> list[DeadLetterRecord]:
         stored = await self._collection.find(query, [("lastSeenAt", -1)])
         return [DeadLetterRecord.model_validate(item) for item in stored]
@@ -308,44 +304,9 @@ class MongoAuditRepository:
     async def list_by_job_id(self, job_id: str) -> list[AuditEventRecord]:
         return await self._find({"$or": [{"aggregateId": job_id}, {"metadata.jobId": job_id}]})
 
-    async def list_by_trace_id(self, trace_id: str) -> list[AuditEventRecord]:
-        return await self._find({"traceId": trace_id})
-
     async def _find(self, query: Document) -> list[AuditEventRecord]:
         stored = await self._collection.find(query, [("createdAt", -1)])
         return [AuditEventRecord.model_validate(item) for item in stored]
-
-
-class MongoTelemetryRepository:
-    def __init__(self, provider: MongoProvider) -> None:
-        self._collection = MongoCollection(
-            provider,
-            "telemetry_events",
-            [
-                _index("telemetryEventId", unique=True),
-                _index("jobId", "occurredAt"),
-                _index("traceId", "occurredAt"),
-                _index("attemptId", "occurredAt"),
-                _index("serviceName", "occurredAt"),
-                _expires_at_retention(),
-            ],
-        )
-
-    async def save(self, event: TelemetryEvent) -> None:
-        await self._collection.upsert({"telemetryEventId": event.telemetry_event_id}, event.to_document())
-
-    async def list_by_job_id(self, job_id: str) -> list[TelemetryEvent]:
-        return await self._find({"jobId": job_id})
-
-    async def list_by_trace_id(self, trace_id: str) -> list[TelemetryEvent]:
-        return await self._find({"traceId": trace_id})
-
-    async def list_by_attempt_id(self, attempt_id: str) -> list[TelemetryEvent]:
-        return await self._find({"attemptId": attempt_id})
-
-    async def _find(self, query: Document) -> list[TelemetryEvent]:
-        stored = await self._collection.find(query, [("occurredAt", 1)])
-        return [telemetry_event_adapter.validate_python(item) for item in stored]
 
 
 class MongoOutboxRepository:
@@ -368,10 +329,6 @@ class MongoOutboxRepository:
 
     async def find_by_id(self, outbox_id: str) -> OutboxRecord | None:
         stored = await self._collection.find_one({"outboxId": outbox_id})
-        return None if stored is None else OutboxRecord.model_validate(stored)
-
-    async def find_latest_by_job_id(self, job_id: str) -> OutboxRecord | None:
-        stored = await self._collection.find_one({"jobId": job_id}, [("createdAt", -1)])
         return None if stored is None else OutboxRecord.model_validate(stored)
 
     async def list_all(self) -> list[OutboxRecord]:

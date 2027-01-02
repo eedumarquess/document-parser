@@ -12,10 +12,6 @@ def original_retention_until(now: datetime) -> datetime:
     return now + timedelta(days=30)
 
 
-def telemetry_retention_until(now: datetime) -> datetime:
-    return now + timedelta(days=30)
-
-
 def audit_retention_until(now: datetime) -> datetime:
     return now + timedelta(days=180)
 

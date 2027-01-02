@@ -1,17 +1,8 @@
 """Environment parsing and the resources that must be closed on shutdown."""
 
 import os
-import sys
 from collections.abc import Awaitable, Callable
 from typing import Literal, cast
-
-from ..kernel.observability import (
-    JsonConsoleLogging,
-    JsonConsoleMetrics,
-    JsonConsoleTracing,
-    Observability,
-)
-from ..kernel.otlp import OtlpExporter, create_otlp_observability, parse_otlp_headers
 
 type RuntimeMode = Literal["memory", "real"]
 
@@ -61,33 +52,3 @@ def bool_env(name: str) -> bool:
     if value not in ("true", "false"):
         raise ValueError(f'Environment variable {name} must be "true" or "false"')
     return value == "true"
-
-
-def service_name(default: str) -> str:
-    return os.environ.get("OTEL_SERVICE_NAME", "").strip() or default
-
-
-def console_observability() -> Observability:
-    return Observability(JsonConsoleLogging(), JsonConsoleMetrics(), JsonConsoleTracing())
-
-
-def build_observability(name: str, resources: RuntimeResources) -> Observability:
-    """Console adapters, or OTLP when OBSERVABILITY_MODE=otlp and the endpoint is configured."""
-    mode = os.environ.get("OBSERVABILITY_MODE", "local").strip().lower()
-    if mode in ("", "local"):
-        return console_observability()
-    if mode != "otlp":
-        _warn(f'Unsupported OBSERVABILITY_MODE "{mode}". Falling back to local adapters.')
-        return console_observability()
-    endpoint = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip()
-    if not endpoint:
-        _warn("Missing OTEL_EXPORTER_OTLP_ENDPOINT. Falling back to local adapters.")
-        return console_observability()
-    headers = parse_otlp_headers(os.environ.get("OTEL_EXPORTER_OTLP_HEADERS"))
-    exporter = OtlpExporter(endpoint, name, headers)
-    resources.on_close(exporter.close)
-    return create_otlp_observability(exporter)
-
-
-def _warn(message: str) -> None:
-    print(message, file=sys.stderr, flush=True)

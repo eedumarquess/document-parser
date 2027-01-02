@@ -9,9 +9,8 @@ from ...kernel.constants import DEFAULT_REQUESTED_MODE, JobStatus
 from ...kernel.errors import ValidationError
 from ...kernel.serialization import Record
 from ..bootstrap import Api
-from ..responses import POINT_CROP_PATH, JobPage, JobResponse, ResultResponse, SubmitAndWaitResponse
+from ..responses import POINT_CROP_PATH, JobPage, JobResponse, JobStatusResponse, ResultResponse
 from ..submission import Submission, UploadedFile
-from ..submit_and_wait import SubmitDocumentAndWait
 from .rendering import JsonResponse
 from .request_context import Context
 
@@ -98,7 +97,7 @@ def jobs_router(api: Api) -> APIRouter:
         "/v1/parsing/jobs/{jobId}",
         tags=["Jobs"],
         summary="Get processing job status",
-        response_model=JobResponse,
+        response_model=JobStatusResponse,
     )
     async def get_status(jobId: str, context: Context) -> JsonResponse:
         return JsonResponse(await api.get_status.execute(jobId, context))
@@ -144,20 +143,5 @@ def jobs_router(api: Api) -> APIRouter:
     )
     async def replay(dlqEventId: str, context: Context, body: ReasonBody) -> JsonResponse:
         return _job_response(await api.replay.execute(dlqEventId, body.reason, context))
-
-    return router
-
-
-def dev_convenience_router(submit_and_wait: SubmitDocumentAndWait) -> APIRouter:
-    router = APIRouter()
-
-    @router.post(
-        "/v1/dev/parsing/jobs/submit-and-wait",
-        tags=["Jobs"],
-        summary="Dev-only helper that submits a file and waits for a terminal result",
-        response_model=SubmitAndWaitResponse,
-    )
-    async def submit_document_and_wait(context: Context, submission: SubmissionForm) -> JsonResponse:
-        return JsonResponse(await submit_and_wait.execute(submission, context))
 
     return router

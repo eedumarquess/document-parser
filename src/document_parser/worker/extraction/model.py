@@ -12,9 +12,8 @@ from .text import ILLEGIBLE
 @dataclass(frozen=True, slots=True)
 class RenderedPage:
     page_number: int
-    source_text: str = ""
     image: bytes | None = None
-    """PNG of the page; text sources have none."""
+    """PNG of the page."""
     mime_type: str = "image/png"
     rendered_from: str = "default-page-renderer"
 
@@ -25,7 +24,7 @@ class OcrText:
     confidence: float
     raw_payload: Metadata
     words: tuple[RecognizedWord, ...] | None = None
-    """None for text sources, where nothing is measured."""
+    """None when nothing is measured."""
     unread_lines: int = 0
 
 

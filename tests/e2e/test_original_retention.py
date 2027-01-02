@@ -170,7 +170,7 @@ async def test_the_next_run_finishes_a_deletion_that_failed(server: Server) -> N
     await server.worker.original_cleanup.run_once()
     assert len(originals(server)) == 1
     assert await deletions(server) == 0
-    logged = server.deps.observability.logging.entries  # type: ignore[attr-defined]
+    logged = server.deps.logging.entries  # type: ignore[attr-defined]
     assert "original/" not in str([entry for entry in logged if entry.context == "OriginalCleanup"])
 
     server.deps.storage.delete = delete  # type: ignore[method-assign]

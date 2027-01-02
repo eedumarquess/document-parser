@@ -167,13 +167,15 @@ async def test_every_opening_is_audited_with_who_opened_and_which_point(server: 
     await server.http.get(url.replace("fuma", "sono"))
     assert (await server.http.get(url, headers={"x-role": "GUEST"})).status_code == 400
 
-    context = (await server.http.get(f"/v1/ops/jobs/{job_id}/context")).json()
-    opened = [event for event in context["auditEvents"] if event["eventType"] == "POINT_CROP_VIEWED"]
-    assert [(event["actor"], event["metadata"]["pointKey"]) for event in opened] == [
+    events = await server.deps.audit.list_all()
+    opened = [event for event in events if event.event_type == "POINT_CROP_VIEWED"]
+    assert all(event.metadata and event.metadata["jobId"] == job_id for event in opened)
+    assert [
+        (event.actor.to_document(), event.metadata["pointKey"]) for event in opened if event.metadata
+    ] == [
         ({"actorId": "ana", "role": "OWNER"}, "fuma"),
         ({"actorId": "bia", "role": "OPERATOR"}, "fuma"),
     ]
-    assert all(event["metadata"]["jobId"] == job_id for event in opened)
 
 
 async def test_image_no_longer_exists_after_30_days(server: Server) -> None:
@@ -224,8 +226,8 @@ async def test_failure_to_store_does_not_stop_the_reading(
     assert calls == stored + 1  # the storage is not insisted on
     response = await server.http.get(f"/v1/parsing/jobs/{result['jobId']}/points/sono/crop")
     assert_gone(response, "no image to check")
-    context = (await server.http.get(f"/v1/ops/jobs/{result['jobId']}/context")).json()
-    assert "worker.point_crops.failed" in to_json(context["telemetryEvents"])
+    logged = [entry.message for entry in server.deps.logging.entries]  # type: ignore[attr-defined]
+    assert "The images of the points to check were not all stored" in logged
 
 
 async def test_image_that_cannot_be_opened_does_not_tell_where_it_is(server: Server) -> None:
@@ -234,14 +236,11 @@ async def test_image_that_cannot_be_opened_does_not_tell_where_it_is(server: Ser
     assert_gone(await server.http.get(points(result)["fuma"]["cropUrl"]), "could not be opened")
 
 
-async def test_operational_context_has_neither_the_image_nor_what_it_shows(server: Server) -> None:
+async def test_logs_and_audit_have_neither_the_image_nor_what_it_shows(server: Server) -> None:
     result = await send(server, await publish(server, *ANSWERS), draw_page(DOUBT), "PARTIAL")
     await open_crop(server, points(result)["fuma"])
-    context = (await server.http.get(f"/v1/ops/jobs/{result['jobId']}/context")).json()
-    (crop,) = [item for item in context["artifacts"] if item["artifactType"] == "POINT_CROP"]
-    assert not crop.get("previewText")
-    assert not crop.get("metadata")
-    seen = to_json([context["telemetryEvents"], context["auditEvents"], context["artifacts"]])
+    logged = server.deps.logging.entries  # type: ignore[attr-defined]
+    seen = to_json([*logged, *await server.deps.audit.list_all()])
     assert "Parei" not in seen
     assert "PNG" not in seen
     assert png(draw_page(DOUBT))[:4].hex() not in seen

@@ -151,5 +151,4 @@ class ProcessingOutcome(Record):
     payload: str
     artifacts: list[ArtifactReference]
     normalization_version: str | None = None
-    total_latency_ms: int
     template_match: TemplateMatchSnapshot | None = None

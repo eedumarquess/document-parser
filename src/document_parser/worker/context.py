@@ -14,7 +14,7 @@ from ..processing.ports import AttemptRepository, DocumentRepository, JobReposit
 
 
 def message_tags(message: JobRequestedMessage, operation: str) -> dict[str, str]:
-    """Correlation used by every span, metric and log of the worker."""
+    """Correlation used by every log of the worker."""
     return {
         "jobId": message.job_id,
         "documentId": message.document_id,

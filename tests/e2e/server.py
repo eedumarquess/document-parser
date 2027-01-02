@@ -14,10 +14,10 @@ from document_parser.kernel.records import ArtifactReference, ProcessingOutcome
 from document_parser.worker.bootstrap import Worker
 from document_parser.worker.context import ProcessingContext
 from document_parser.worker.extraction.model import RenderedPage
-from document_parser.worker.extraction.pages import split_text_pages
 
 from ..support import (
     FixedClock,
+    TextRenderer,
     build_outcome,
     pdf_bytes,
 )
@@ -69,15 +69,6 @@ class EchoExtraction:
                 for artifact_type, metadata in secrets.items()
             ],
         )
-
-
-class TextRenderer:
-    """Lets the real pipeline read the text of the fake PDFs, without Poppler."""
-
-    async def render(
-        self, mime_type: str, original: bytes, page_count: int, dpi: int = DEFAULT_PAGE_DPI
-    ) -> list[RenderedPage]:
-        return split_text_pages(original, page_count)
 
 
 class FailsOnce(TextRenderer):

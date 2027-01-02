@@ -149,7 +149,6 @@ class SuccessPersister:
             warnings=outcome.warnings,
             payload=outcome.payload,
             engine_used=outcome.engine_used,
-            total_latency_ms=outcome.total_latency_ms,
             normalization_version=outcome.normalization_version,
             template_match=outcome.template_match,
             created_at=now,

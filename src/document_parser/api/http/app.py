@@ -9,14 +9,14 @@ from starlette.exceptions import HTTPException
 from ...kernel.errors import ApplicationError
 from ..bootstrap import Api
 from ..responses import ErrorResponse
-from .jobs import dev_convenience_router, jobs_router
+from .jobs import jobs_router
 from .operations_api import operations_router
 from .rendering import handle_application_error, handle_http_exception, handle_invalid_request, render_error
 from .request_context import TRACE_ID_HEADER
 from .templates_api import templates_router
 from .web_interface import add_web_interface
 
-_TAGS = ["Jobs", "Results", "Operations", "Dead Letters", "Templates", "System"]
+_TAGS = ["Jobs", "Results", "Dead Letters", "Templates", "System"]
 
 
 def create_app(api: Api) -> FastAPI:
@@ -30,8 +30,7 @@ def create_app(api: Api) -> FastAPI:
 
     app = FastAPI(
         title="Document Parser API",
-        description="HTTP API for document submission, status, results, advanced operations and "
-        "local DX helpers.",
+        description="HTTP API for document submission, status, results and reprocessing.",
         version="1.0.0",
         openapi_tags=[{"name": tag} for tag in _TAGS],
         openapi_url="/docs-json",
@@ -60,8 +59,6 @@ def create_app(api: Api) -> FastAPI:
         return response
 
     app.include_router(jobs_router(api))
-    if api.submit_and_wait is not None:
-        app.include_router(dev_convenience_router(api.submit_and_wait))
     app.include_router(operations_router(api))
     app.include_router(templates_router(api))
     add_web_interface(app)

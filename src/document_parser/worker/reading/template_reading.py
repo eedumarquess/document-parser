@@ -10,7 +10,6 @@ from ...infrastructure.images import open_gray_page
 from ...infrastructure.native_tools import RecognizedWord
 from ...kernel.constants import DEFAULT_NORMALIZATION_VERSION, ExtractionWarning, JobStatus, PointReason
 from ...kernel.errors import FatalFailureError
-from ...kernel.observability import Observability
 from ...kernel.records import PointReading, PointSummary, ProcessingOutcome, TemplateChoice
 from ...templates.engines import AlignParams, AnchorDefinition
 from ...templates.points import (
@@ -26,7 +25,7 @@ from ...templates.use_cases import ChosenTemplates
 from ..context import ProcessingContext
 from ..extraction.heuristics import assess_quality, has_doubtful_words
 from ..extraction.model import PageExtraction
-from ..extraction.page_reader import PageReader, estimated_latency_ms, observed_stage, page_artifacts
+from ..extraction.page_reader import PageReader, page_artifacts
 from ..extraction.text import consolidate
 from .alignment import Placement, find_placement
 from .cleaning import clean_image, doubt_changed_answer, page_cleaner
@@ -55,7 +54,6 @@ class TemplateReading:
     pages: PageReader
     templates: ChosenTemplates
     engines: Mapping[str, ReadingEngine[Any]]
-    observability: Observability
     on_engine_read: EngineTimer = _ignore_time
     crops: PointCrops | None = None
     """Without it, no image is kept."""
@@ -76,25 +74,23 @@ class TemplateReading:
             "attemptId": context.attempt.attempt_id,
             **choice.to_document(),
         }
-        async with observed_stage(self.observability, context, "page_alignment"):
-            sheets = await open_sheets(chosen.definition, pages, self.retry_ocr)
+        sheets = await open_sheets(chosen.definition, pages, self.retry_ocr)
         alignment = preparation.alignment
         if alignment is not None and not any(sheets.get(anchor.page) for anchor in alignment.anchors):
             raise FatalFailureError(
                 "No page fits the chosen template: the document does not seem to be of this template", details
             )
-        async with observed_stage(self.observability, context, "point_reading"):
-            labelled = read_labelled_fields(_page_texts(pages, texts, sheets), chosen.definition)
-            found = {point.key: point for point, _ in labelled}
-            scanned = await _as_scanned(pages, sheets) if preparation.cleans else sheets
-            points = []
-            for point in chosen.definition.points:
-                answer = found.get(point.key) or await self._answer(chosen.definition, point, sheets)
-                if preparation.cleans and point.key not in found and answer.status == "CERTAIN":
-                    answer = doubt_changed_answer(
-                        point, answer, await self._answer(chosen.definition, point, scanned)
-                    )
-                points.append(answer)
+        labelled = read_labelled_fields(_page_texts(pages, texts, sheets), chosen.definition)
+        found = {point.key: point for point, _ in labelled}
+        scanned = await _as_scanned(pages, sheets) if preparation.cleans else sheets
+        points = []
+        for point in chosen.definition.points:
+            answer = found.get(point.key) or await self._answer(chosen.definition, point, sheets)
+            if preparation.cleans and point.key not in found and answer.status == "CERTAIN":
+                answer = doubt_changed_answer(
+                    point, answer, await self._answer(chosen.definition, point, scanned)
+                )
+            points.append(answer)
         match = chosen.snapshot(points)
         summary = match.summary
         if summary is None or summary.unread == summary.total:
@@ -109,15 +105,14 @@ class TemplateReading:
             warnings.append(ExtractionWarning.TEMPLATE_MOSTLY_UNREAD.value)
         artifacts = page_artifacts(context.job.job_id, pages)
         if self.crops is not None:
-            async with observed_stage(self.observability, context, "point_crops"):
-                points, crops = await self.crops.keep(
-                    context,
-                    points,
-                    chosen.definition,
-                    {point.key: page.number for point, page in labelled if page is not None},
-                    pages,
-                    scanned,
-                )
+            points, crops = await self.crops.keep(
+                context,
+                points,
+                chosen.definition,
+                {point.key: page.number for point, page in labelled if page is not None},
+                pages,
+                scanned,
+            )
             match = match.evolve(points=points)
             artifacts += crops
         return ProcessingOutcome(
@@ -128,7 +123,6 @@ class TemplateReading:
             payload=payload,
             artifacts=artifacts,
             normalization_version=DEFAULT_NORMALIZATION_VERSION,
-            total_latency_ms=estimated_latency_ms(len(pages), len(artifacts)),
             template_match=match,
         )
 

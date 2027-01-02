@@ -11,7 +11,7 @@ from uuid import uuid4
 from ..kernel.audit import AuditRecorder
 from ..kernel.constants import OutboxStatus
 from ..kernel.errors import error_message
-from ..kernel.observability import LogRecord, Observability
+from ..kernel.observability import LoggingPort, LogRecord
 from ..kernel.records import (
     AuditActor,
     JobMessageBase,
@@ -88,7 +88,6 @@ def build_outbox_record(
 @dataclass(frozen=True, slots=True)
 class DispatcherIdentity:
     owner_service: str
-    metric_prefix: str
     display_name: str
 
 
@@ -115,7 +114,7 @@ class OutboxDispatcher:
         publisher: JobPublisher,
         unit_of_work: UnitOfWork,
         audit: AuditRecorder,
-        observability: Observability,
+        logging: LoggingPort,
         on_publish_failed: PublishFailureHandler,
     ) -> None:
         self._identity = identity
@@ -128,9 +127,9 @@ class OutboxDispatcher:
         self._publisher = publisher
         self._unit_of_work = unit_of_work
         self._audit = audit
-        self._observability = observability
+        self._logging = logging
         self._on_publish_failed = on_publish_failed
-        self._lease_owner = f"{identity.metric_prefix}-outbox-dispatcher:{os.getpid()}:{uuid4()}"
+        self._lease_owner = f"{identity.owner_service}-outbox-dispatcher:{os.getpid()}:{uuid4()}"
         self._dispatching = asyncio.Lock()
         self._stopping = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -175,23 +174,14 @@ class OutboxDispatcher:
 
     async def _dispatch(self, record: OutboxRecord) -> None:
         published_at = self._clock.now()
-        metrics = self._observability.metrics
-        prefix = f"{self._identity.metric_prefix}.queue_publication_outbox"
-        tags = {
-            "ownerService": record.owner_service,
-            "flowType": record.flow_type,
-            "dispatchKind": record.dispatch_kind,
-        }
         try:
             await self._publish(record, published_at)
             await self._finalize(record, published_at)
-            await metrics.increment(f"{prefix}.published", tags=tags)
         except Exception as error:
             message = error_message(error, "Unexpected outbox dispatch failure")
             current = await self._outbox.find_by_id(record.outbox_id)
             if current is not None and current.status == OutboxStatus.PENDING:
                 await self._on_publish_failed(current, message)
-            await metrics.increment(f"{prefix}.publish_failed", tags=tags)
             await self._log_error(
                 f"{self._identity.display_name} outbox publication failed",
                 record.message_base.trace_id,
@@ -260,7 +250,7 @@ class OutboxDispatcher:
         )
 
     async def _log_error(self, message: str, trace_id: str, error: Exception, data: Metadata) -> None:
-        await self._observability.logging.log(
+        await self._logging.log(
             LogRecord(
                 level="error",
                 message=message,

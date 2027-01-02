@@ -5,20 +5,18 @@ from typing import Any
 
 import pytest
 
-from document_parser.api.artifact_preview import describe_artifact
 from document_parser.api.bootstrap import ApiOptions, build_api
 from document_parser.api.operations import RequestContext
-from document_parser.api.responses import JobPage, JobResponse, OperationalContext
+from document_parser.api.responses import JobPage, JobResponse
 from document_parser.api.submission import Submission, UploadedFile, ensure_acceptable
 from document_parser.infrastructure.dependencies import Dependencies
 from document_parser.infrastructure.memory_adapters import InMemoryBinaryStorage
 from document_parser.kernel.constants import MAX_FILE_SIZE_BYTES, ErrorCode, JobStatus, OutboxStatus
 from document_parser.kernel.errors import AuthorizationError, NotFoundError, ValidationError
-from document_parser.kernel.observability import InMemoryLogging, InMemoryMetrics, InMemoryTracing
+from document_parser.kernel.observability import InMemoryLogging
 from document_parser.kernel.records import AuditActor, AuditEventRecord, TemplateMatchSnapshot
 from document_parser.kernel.serialization import to_json
-from document_parser.processing.models import ArtifactRecord, DeadLetterRecord, JobRecord, ResultRecord
-from document_parser.worker.bootstrap import WorkerOptions, build_worker
+from document_parser.processing.models import DeadLetterRecord, JobRecord, ResultRecord
 
 from ..support import (
     NOW,
@@ -29,7 +27,6 @@ from ..support import (
     RecordingPublisher,
     build_result,
     count_fake_pages,
-    in_memory_observability,
     pdf_bytes,
 )
 
@@ -50,13 +47,13 @@ class Scenario:
         self.clock = FixedClock()
         self.publisher = RecordingPublisher()
         self.storage = InMemoryBinaryStorage()
-        self.observability = in_memory_observability()
+        self.logging = InMemoryLogging()
         self.deps = Dependencies(
             clock=self.clock,
             ids=IncrementalIds(),
             publisher=self.publisher,
             storage=self.storage,
-            observability=self.observability,
+            logging=self.logging,
         )
         for name, value in dependencies.items():
             setattr(self.deps, name, value)
@@ -93,16 +90,8 @@ class Scenario:
         await self.deps.jobs.save(job.evolve(status=result.status, warnings=result.warnings))
         return result
 
-    async def context(self, job_id: str) -> OperationalContext:
-        return await self.api.get_context.execute(job_id, as_actor(OPERATOR))
-
     async def audit_types(self) -> list[str]:
         return [event.event_type for event in await self.deps.audit.list_all()]
-
-    @property
-    def metric_names(self) -> list[str]:
-        assert isinstance(self.observability.metrics, InMemoryMetrics)
-        return [record.name for record in self.observability.metrics.records]
 
 
 class TestAcceptance:
@@ -131,7 +120,7 @@ class TestAcceptance:
         with pytest.raises(AuthorizationError, match="Only OWNER can submit"):
             await scenario.submit(actor=OPERATOR)
         assert (await scenario.deps.jobs.list_all(), scenario.storage.objects) == ([], {})
-        assert scenario.metric_names.count("orchestrator.submit_document.failed") == 4
+        assert [entry.message for entry in scenario.logging.entries].count("Document submission failed") == 4
 
     async def test_images_count_as_one_page_without_calling_the_pdf_tools(self) -> None:
         async def fail(_: bytes) -> int:
@@ -176,19 +165,10 @@ class TestSubmission:
         }
         assert await scenario.audit_types() == ["DOCUMENT_STORED", "DOCUMENT_ACCEPTED"]
 
-    async def test_every_step_is_observed(self) -> None:
+    async def test_acceptance_is_logged(self) -> None:
         scenario = Scenario()
         await scenario.submit()
-        assert scenario.metric_names == [
-            "orchestrator.queue_publication_outbox.enqueued",
-            "orchestrator.submit_document.accepted",
-            "orchestrator.submit_document.duration_ms",
-        ]
-        tracing, logging = scenario.observability.tracing, scenario.observability.logging
-        assert isinstance(tracing, InMemoryTracing)
-        assert isinstance(logging, InMemoryLogging)
-        assert [span.span_name for span in tracing.spans] == ["orchestrator.submit_document"]
-        [entry] = logging.entries
+        [entry] = scenario.logging.entries
         assert (entry.message, entry.trace_id) == (
             "Document submission accepted for asynchronous queue publication",
             "trace-1",
@@ -236,7 +216,6 @@ class TestReuse:
         assert copy.retention_until == scenario.clock.now() + timedelta(days=90)
         assert len(await scenario.deps.outbox.list_all()) == 1
         assert "COMPATIBLE_RESULT_REUSED" in await scenario.audit_types()
-        assert "orchestrator.submit_document.reused_result" in scenario.metric_names
 
     async def test_chained_reuse_points_to_the_job_that_processed(self) -> None:
         scenario = Scenario()
@@ -298,13 +277,9 @@ class TestDispatch:
         await scenario.api.dispatcher.dispatch_available()
         assert scenario.publisher.messages == []
 
-        context = await scenario.context(response.job_id)
-        assert context.summary.status == "FAILED"
-        assert context.queue_publication is not None
-        assert (context.queue_publication.status, context.queue_publication.last_error) == (
-            "FAILED",
-            "publisher offline",
-        )
+        assert (await scenario.job(response.job_id)).status == "FAILED"
+        [record] = await scenario.deps.outbox.list_all()
+        assert (record.status, record.last_error) == ("FAILED", "publisher offline")
 
 
 class TestReprocess:
@@ -407,7 +382,7 @@ class TestQueries:
         assert "payload" not in event.metadata
         assert event.redacted_payload is not None
         assert event.redacted_payload["payload"] == "[REDACTED]"
-        logging = scenario.observability.logging
+        logging = scenario.logging
         assert isinstance(logging, InMemoryLogging)
         assert "123.456.789-00" not in str([entry.data for entry in logging.entries])
 
@@ -418,7 +393,6 @@ class TestQueries:
         job = await scenario.submit()
         with pytest.raises(NotFoundError, match="not available yet"):
             await scenario.api.get_result.execute(job.job_id, as_actor(OWNER))
-        assert "orchestrator.processing_result.failed" in scenario.metric_names
 
 
 class TestJobList:
@@ -462,107 +436,23 @@ class TestJobList:
         [event] = [item for item in await scenario.deps.audit.list_all() if item.event_type == "JOBS_LISTED"]
         assert (event.actor, event.trace_id) == (OPERATOR, "trace-1")
         assert event.metadata == {"status": ["PUBLISH_PENDING"], "jobIds": [job.job_id]}
-        assert await scenario.deps.audit.list_by_job_id(job.job_id) != []
-        assert event not in await scenario.deps.audit.list_by_job_id(job.job_id)
-        assert isinstance(scenario.observability.logging, InMemoryLogging)
-        assert "sample.pdf" not in to_json(event) + to_json(scenario.observability.logging.entries)
-        assert "orchestrator.job_list.queried" in scenario.metric_names
+        by_job = await scenario.deps.audit.list_by_job_id(job.job_id)
+        assert by_job != [] and event not in by_job
+        assert "sample.pdf" not in to_json(event) + to_json(scenario.logging.entries)
 
     async def test_unknown_cursor(self) -> None:
         with pytest.raises(ValidationError, match="cursor"):
             await self.list_page(Scenario(), cursor="job-404")
 
 
-class TestOperationalContext:
-    async def test_joins_what_the_api_and_the_worker_registered(self) -> None:
-        scenario = Scenario()
-        worker = build_worker(scenario.deps, WorkerOptions())
-        response = await scenario.submit(b"image", mime_type="image/png")
-        document = await scenario.deps.documents.find_by_id(response.document_id)
-        assert document is not None
-        await scenario.deps.documents.save(document.evolve(mime_type="text/plain"))
-        await scenario.api.dispatcher.dispatch_available()
-        await worker.process_job.execute(scenario.publisher.messages[0])
-
-        context = await scenario.context(response.job_id)
-        assert context.summary.status == "COMPLETED"
-        assert [attempt.status for attempt in context.attempts] == ["COMPLETED"]
-        assert context.result is not None
-        assert context.result.payload == "image"
-        assert context.trace_ids == ["trace-1"]
-        assert {item.source for item in context.timeline} == {
-            "job",
-            "attempt",
-            "result",
-            "outbox",
-            "audit",
-            "telemetry",
-        }
-        moments = [item.occurred_at for item in context.timeline]
-        assert moments == sorted(moments)
-        ids = [event.telemetry_event_id for event in context.telemetry_events]
-        assert len(ids) == len(set(ids)) > 0
-        assert {artifact.artifact_type for artifact in context.artifacts} == {"RENDERED_IMAGE", "OCR_JSON"}
-
-    async def test_dead_letters_appear_in_the_timeline(self) -> None:
+class TestJobStatus:
+    async def test_shows_the_attempts_and_the_failures_that_can_be_replayed(self) -> None:
         scenario = Scenario()
         job = await scenario.submit()
         await save_dead_letter(scenario, job.job_id)
-        # Only the trace id ties this one to the job.
-        await save_dead_letter(scenario, "job-other", dlq_event_id="dlq-2", first_seen_at=NOW - timedelta(1))
+        await save_dead_letter(scenario, "job-other", dlq_event_id="dlq-2")
 
-        context = await scenario.context(job.job_id)
-        assert [record.dlq_event_id for record in context.dead_letters] == ["dlq-2", "dlq-1"]
-        assert context.trace_ids == ["trace-1", "trace-dlq"]
-        assert "DLQ DLQ_ERROR" in [item.title for item in context.timeline]
-
-
-class TestArtifactPreview:
-    @staticmethod
-    def describe(artifact_type: str, metadata: dict[str, Any]) -> Any:
-        return describe_artifact(
-            ArtifactRecord(
-                artifact_id="artifact-1",
-                artifact_type=artifact_type,
-                storage_bucket="artifacts",
-                storage_object_key="key",
-                mime_type="application/json",
-                metadata=metadata,
-                document_id="doc-1",
-                job_id="job-1",
-                created_at=NOW,
-                retention_until=NOW,
-            )
-        )
-
-    @pytest.mark.parametrize(
-        "text",
-        [
-            "%PDF-1.7 endstream FlateDecode",
-            "/Type /Page\n1 0 obj\n<< /Length 12 >>\nstream\nendobj",
-            "binary \x00 content",
-        ],
-    )
-    def test_pdf_bytes_have_no_preview(self, text: str) -> None:
-        assert self.describe("OCR_JSON", {"rawText": text}).preview_text is None
-
-    @pytest.mark.parametrize(
-        ("artifact_type", "key", "text"),
-        [
-            ("OCR_JSON", "rawText", "Paciente segue em stream de sinais vitais."),
-            ("OCR_JSON", "rawText", "Paciente relata termo endstream no texto reconhecido."),
-        ],
-    )
-    def test_ordinary_text_is_kept(self, artifact_type: str, key: str, text: str) -> None:
-        assert self.describe(artifact_type, {key: text}).preview_text == text
-
-    def test_preview_is_masked_and_short_and_raw_content_is_removed(self) -> None:
-        text = "cpf 123.456.789-00\n" + "a " * 300
-        artifact = self.describe("OCR_JSON", {"rawText": text, "pageNumber": 1})
-        assert artifact.preview_text.startswith("cpf [cpf] a a")
-        assert (len(artifact.preview_text), artifact.preview_text[-3:]) == (240, "...")
-        assert artifact.metadata == {"pageNumber": 1}
-
-    def test_type_without_text_has_no_preview(self) -> None:
-        artifact = self.describe("RENDERED_IMAGE", {})
-        assert (artifact.preview_text, artifact.metadata) == (None, None)
+        status = await scenario.api.get_status.execute(job.job_id, as_actor(OPERATOR))
+        assert [(attempt.attempt_number, attempt.status) for attempt in status.attempts] == [(1, "PENDING")]
+        [dead_letter] = status.dead_letters
+        assert (dead_letter.dlq_event_id, dead_letter.replayed_at) == ("dlq-1", None)

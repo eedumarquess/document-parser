@@ -1,12 +1,12 @@
 // A reading that failed: why, and how to repeat it.
 
-import { getContext } from "./api.js";
+import { getJob } from "./api.js";
 import { h, notice, spinner } from "./dom.js";
 import { errorNotice } from "./errors.js";
 import { explainFailure, formatDateTime, plural } from "./messages.js";
 import { replayForm } from "./repeat.js";
 
-/** The reason comes with the whole history of the job, and opening it is audited: only when asked. */
+/** Asking for the job again is audited: only when the person wants the reason. */
 export function failureSection(jobId, signal, onRepeated) {
   const button = h("button", { type: "button", class: "secondary" }, "Ver o motivo");
   const place = h("div", { role: "status" });
@@ -15,9 +15,9 @@ export function failureSection(jobId, signal, onRepeated) {
     button.disabled = true;
     button.replaceChildren(spinner(), "Abrindo…");
     try {
-      const context = await getContext(jobId, signal);
-      place.replaceChildren(reason(context));
-      button.replaceWith(...deadLetters(context, signal, onRepeated));
+      const job = await getJob(jobId, signal);
+      place.replaceChildren(reason(job));
+      button.replaceWith(...deadLetters(job, signal, onRepeated));
     } catch (error) {
       if (signal.aborted) return;
       place.replaceChildren(errorNotice(error));
@@ -35,8 +35,9 @@ export function failureSection(jobId, signal, onRepeated) {
   );
 }
 
-function reason({ summary, attempts }) {
-  const { text, original } = explainFailure(summary);
+function reason(job) {
+  const { text, original } = explainFailure(job);
+  const { attempts } = job;
   return h(
     "div",
     { class: "reason" },
@@ -47,13 +48,10 @@ function reason({ summary, attempts }) {
   );
 }
 
-/** The history follows the whole request, and may bring failures of other jobs. */
-function deadLetters({ summary, deadLetters }, signal, onRepeated) {
-  return deadLetters
-    .filter(({ jobId }) => jobId === summary.jobId)
-    .map(({ dlqEventId, replayedAt }) =>
-      replayedAt
-        ? notice("info", h("p", {}, `Esta falha já foi repetida em ${formatDateTime(replayedAt)}. Para tentar outra vez, use “Ler de novo”.`))
-        : replayForm(dlqEventId, signal, onRepeated),
-    );
+function deadLetters({ deadLetters }, signal, onRepeated) {
+  return deadLetters.map(({ dlqEventId, replayedAt }) =>
+    replayedAt
+      ? notice("info", h("p", {}, `Esta falha já foi repetida em ${formatDateTime(replayedAt)}. Para tentar outra vez, use “Ler de novo”.`))
+      : replayForm(dlqEventId, signal, onRepeated),
+  );
 }
