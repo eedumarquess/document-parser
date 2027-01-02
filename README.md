@@ -33,6 +33,8 @@ uv run python scripts/smoke.py caminho/arquivo.pdf
 
 Porta ocupada? Mude só ela: `RABBITMQ_PORT=5673 docker compose up`. As outras são `API_PORT`, `MONGODB_PORT`, `RABBITMQ_UI_PORT`, `MINIO_HOST_PORT` e `MINIO_UI_PORT`.
 
+Este `docker-compose.yml` é só para desenvolvimento: usa senhas padrão e abre as portas do banco e da fila. Para um servidor, use o de [`deploy/`](deploy/), explicado em [docs/producao.md](docs/producao.md).
+
 ### Desenvolver com reload
 
 No Windows, o script sobe a infraestrutura no Docker (direto ou pelo WSL) e abre a API e o worker em dois terminais:
